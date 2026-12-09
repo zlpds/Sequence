@@ -37,7 +37,7 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-The release workflow builds the installer and portable ZIP, then publishes them to GitHub Releases. The tag controls the version shown by the app and installer, so future releases only need a new tag such as `v0.2.1` or `v0.3.0`.
+The release workflow builds the installer and portable ZIP, then publishes them to GitHub Releases. The tag controls the version shown by the app and installer. See [docs/UPDATING.md](docs/UPDATING.md) for the full release checklist.
 
 ## Shortcuts
 
