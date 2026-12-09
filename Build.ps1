@@ -1,0 +1,110 @@
+$ErrorActionPreference = "Stop"
+$ProjectRoot = $PSScriptRoot
+$BuildsPath = [IO.Path]::GetFullPath((Join-Path $ProjectRoot "builds"))
+$OutputPath = [IO.Path]::GetFullPath((Join-Path $BuildsPath "Splice"))
+$CargoPath = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
+$FfmpegCachePath = Join-Path $BuildsPath "cache\ffmpeg"
+
+if (-not $OutputPath.StartsWith("$BuildsPath$([IO.Path]::DirectorySeparatorChar)", [StringComparison]::OrdinalIgnoreCase)) {
+    throw "The build output resolved outside the builds folder."
+}
+
+if (-not (Test-Path $CargoPath)) {
+    throw "Rust was not found. Install rustup from https://rustup.rs and run this script again."
+}
+
+$FfmpegPath = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $FfmpegPath) {
+    $FfmpegPath = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages") -Filter ffmpeg.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+}
+
+if (-not $FfmpegPath) {
+    $PreviousFfmpegPath = Join-Path $OutputPath "tools\ffmpeg.exe"
+    if (Test-Path $PreviousFfmpegPath) {
+        New-Item -ItemType Directory -Force -Path $FfmpegCachePath | Out-Null
+        Copy-Item $PreviousFfmpegPath $FfmpegCachePath -Force
+        $PreviousFfprobePath = Join-Path $OutputPath "tools\ffprobe.exe"
+        if (Test-Path $PreviousFfprobePath) {
+            Copy-Item $PreviousFfprobePath $FfmpegCachePath -Force
+        }
+    }
+}
+
+if (-not $FfmpegPath) {
+    $FfmpegPath = Join-Path $FfmpegCachePath "ffmpeg.exe"
+}
+
+if (-not (Test-Path $FfmpegPath)) {
+    $DownloadPath = Join-Path $env:TEMP "SpliceFfmpeg-$([Guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force -Path $DownloadPath | Out-Null
+    try {
+        $ArchivePath = Join-Path $DownloadPath "ffmpeg.zip"
+        $HashPath = Join-Path $DownloadPath "ffmpeg.zip.sha256"
+        Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $ArchivePath
+        Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256" -OutFile $HashPath
+        $ExpectedHash = ((Get-Content $HashPath -Raw).Trim() -split "\s+")[0]
+        $ActualHash = (Get-FileHash $ArchivePath -Algorithm SHA256).Hash
+        if ($ActualHash -ne $ExpectedHash) {
+            throw "The downloaded FFmpeg archive did not match its published SHA-256 hash."
+        }
+
+        Expand-Archive $ArchivePath -DestinationPath $DownloadPath
+        $DownloadedFfmpegPath = Get-ChildItem $DownloadPath -Filter ffmpeg.exe -Recurse | Select-Object -First 1 -ExpandProperty FullName
+        $DownloadedFfprobePath = Join-Path (Split-Path $DownloadedFfmpegPath) "ffprobe.exe"
+        New-Item -ItemType Directory -Force -Path $FfmpegCachePath | Out-Null
+        Copy-Item $DownloadedFfmpegPath $FfmpegPath -Force
+        Copy-Item $DownloadedFfprobePath $FfmpegCachePath -Force
+    }
+    finally {
+        Remove-Item -LiteralPath $DownloadPath -Recurse -Force
+    }
+}
+
+if (Test-Path -LiteralPath $OutputPath) {
+    Remove-Item -LiteralPath $OutputPath -Recurse -Force
+}
+
+& $CargoPath build --release --manifest-path (Join-Path $ProjectRoot "Cargo.toml")
+if ($LASTEXITCODE -ne 0) {
+    throw "The Rust media core did not build."
+}
+
+dotnet publish (Join-Path $ProjectRoot "src\Splice.App\Splice.App.csproj") `
+    --configuration Release `
+    --runtime win-x64 `
+    --self-contained true `
+    --output $OutputPath
+if ($LASTEXITCODE -ne 0) {
+    throw "The desktop app did not publish."
+}
+
+Copy-Item (Join-Path $ProjectRoot "target\release\splice_media_core.dll") $OutputPath -Force
+Copy-Item (Join-Path $ProjectRoot "THIRD_PARTY_NOTICES.md") $OutputPath -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $OutputPath "plugins") | Out-Null
+
+$ToolsPath = Join-Path $OutputPath "tools"
+New-Item -ItemType Directory -Force -Path $ToolsPath | Out-Null
+Copy-Item $FfmpegPath $ToolsPath -Force
+$FfprobePath = Join-Path (Split-Path $FfmpegPath) "ffprobe.exe"
+if (Test-Path $FfprobePath) {
+    Copy-Item $FfprobePath $ToolsPath -Force
+}
+
+$InnoCandidates = @(
+    (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+    (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+    (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+)
+$InnoPath = $InnoCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($InnoPath) {
+    & $InnoPath (Join-Path $ProjectRoot "installer\Splice.iss")
+    if ($LASTEXITCODE -ne 0) {
+        throw "The setup wizard did not compile."
+    }
+}
+
+Write-Host "Portable build: $OutputPath\Splice.exe"
+if (Test-Path (Join-Path $ProjectRoot "builds\SpliceSetup.exe")) {
+    Write-Host "Setup wizard: $(Join-Path $ProjectRoot 'builds\SpliceSetup.exe')"
+}
+

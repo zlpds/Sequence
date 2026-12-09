@@ -1,0 +1,377 @@
+<UserControl x:Class="Splice.App.Controls.TimelineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Splice.App.Controls">
+    <UserControl.Resources>
+        <local:ScaleConverter x:Key="Scale" />
+        <local:WaveformConverter x:Key="Waveform" />
+
+        <ContextMenu x:Key="ClipMenu">
+            <MenuItem Header="Split at playhead" InputGestureText="Ctrl+B" Click="SplitClick" />
+            <MenuItem Header="Duplicate" InputGestureText="Ctrl+D" Click="DuplicateClick" />
+            <MenuItem Header="Delete" InputGestureText="Del" Click="DeleteClick" />
+            <MenuItem Header="Ripple delete" InputGestureText="Shift+Del" Click="RippleDeleteClick" />
+            <MenuItem Header="Unlink audio and video" Click="UnlinkClick" />
+            <Separator />
+            <MenuItem Header="Frame">
+                <MenuItem Header="Fit inside the frame" Tag="Fit" Click="FitClick" />
+                <MenuItem Header="Crop to fill" Tag="Fill" Click="FitClick" />
+                <MenuItem Header="Fit over a blurred copy" Tag="Blur" Click="FitClick" />
+            </MenuItem>
+        </ContextMenu>
+
+        <DataTemplate x:Key="ClipTemplate">
+            <Border x:Name="Body"
+                    Height="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                    Background="{DynamicResource VideoClipBrush}"
+                    BorderBrush="#40000000"
+                    BorderThickness="1.5"
+                    CornerRadius="3"
+                    ClipToBounds="True"
+                    ContextMenu="{StaticResource ClipMenu}">
+                <Border.Width>
+                    <MultiBinding Converter="{StaticResource Scale}">
+                        <Binding Path="Duration" />
+                        <Binding Path="DataContext.PixelsPerSecond" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    </MultiBinding>
+                </Border.Width>
+                <Grid>
+                    <Rectangle x:Name="Filmstrip" Margin="0,17,0,0" Opacity="0.85" Visibility="Collapsed">
+                        <Rectangle.Fill>
+                            <ImageBrush ImageSource="{Binding Asset.ThumbnailPath}" TileMode="Tile" Stretch="UniformToFill" ViewportUnits="Absolute" Viewport="0,0,76,43" AlignmentX="Left" />
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Path x:Name="Wave" Margin="0,17,0,3" Fill="{DynamicResource WaveformBrush}" Stretch="Fill" Visibility="Collapsed">
+                        <Path.Data>
+                            <MultiBinding Converter="{StaticResource Waveform}">
+                                <Binding Path="Asset.Peaks" />
+                                <Binding Path="InPoint" />
+                                <Binding Path="OutPoint" />
+                            </MultiBinding>
+                        </Path.Data>
+                    </Path>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="5,2,4,0">
+                        <TextBlock Text="&#xE71B;" Style="{StaticResource Icon}" FontSize="10" Margin="0,0,4,0" Foreground="{DynamicResource ClipLabelBrush}"
+                                   Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+                        <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{DynamicResource ClipLabelBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Keyframes}" IsHitTestVisible="False" VerticalAlignment="Bottom" Height="10" Margin="0,0,0,2">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left">
+                                    <Setter.Value>
+                                        <MultiBinding Converter="{StaticResource Scale}">
+                                            <Binding Path="Time" />
+                                            <Binding Path="DataContext.InPoint" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                            <Binding Path="DataContext.PixelsPerSecond" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                        </MultiBinding>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Rectangle Width="7" Height="7" Margin="-3.5,1,0,0" Fill="{DynamicResource AccentBrush}" Stroke="#99000000" StrokeThickness="1">
+                                    <Rectangle.LayoutTransform>
+                                        <RotateTransform Angle="45" />
+                                    </Rectangle.LayoutTransform>
+                                </Rectangle>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="Video">
+                    <Setter TargetName="Filmstrip" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Image">
+                    <Setter TargetName="Filmstrip" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Audio">
+                    <Setter TargetName="Body" Property="Background" Value="{DynamicResource AudioClipBrush}" />
+                    <Setter TargetName="Wave" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Text">
+                    <Setter TargetName="Body" Property="Background" Value="{DynamicResource TextClipBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Body" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource PanelBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="34" />
+            <RowDefinition Height="26" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="164" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+            <DockPanel Margin="6,0" LastChildFill="False">
+                <TextBlock Text="{Binding PlayheadLabel}" FontFamily="{StaticResource MonoFont}" FontSize="15" Margin="6,0,14,0" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
+                <Button Content="&#xE7A7;" Style="{StaticResource IconButton}" ToolTip="Undo (Ctrl+Z)" Click="UndoClick" IsEnabled="{Binding CanUndo}" />
+                <Button Content="&#xE7A6;" Style="{StaticResource IconButton}" ToolTip="Redo (Ctrl+Shift+Z)" Click="RedoClick" IsEnabled="{Binding CanRedo}" />
+                <Border Width="1" Height="16" Background="{DynamicResource LineStrongBrush}" Margin="6,0" />
+                <Button Content="&#xE8C6;" Style="{StaticResource IconButton}" ToolTip="Split at playhead (Ctrl+B)" Click="SplitClick" />
+                <Button Content="&#xE74D;" Style="{StaticResource IconButton}" ToolTip="Delete (Del). Shift+Del closes the gap." Click="DeleteClick" />
+                <Button Content="&#xE8D2;" Style="{StaticResource IconButton}" ToolTip="Add text at playhead (Ctrl+T)" Click="AddTextClick" />
+                <Border Width="1" Height="16" Background="{DynamicResource LineStrongBrush}" Margin="6,0" />
+                <Button Content="&#xE7C3;" Style="{StaticResource IconButton}" ToolTip="Add marker (M)" Click="AddMarkerClick" />
+                <Button Style="{StaticResource IconButton}" Width="Auto" Padding="7,0" ToolTip="Set range in (I)" Click="SetRangeInClick">
+                    <TextBlock Text="I" FontFamily="{StaticResource UiFont}" FontSize="11" FontWeight="SemiBold" />
+                </Button>
+                <Button Style="{StaticResource IconButton}" Width="Auto" Padding="7,0" ToolTip="Set range out (O)" Click="SetRangeOutClick">
+                    <TextBlock Text="O" FontFamily="{StaticResource UiFont}" FontSize="11" FontWeight="SemiBold" />
+                </Button>
+                <TextBlock Text="{Binding RangeLabel}" Style="{StaticResource FieldLabel}" Margin="4,0,8,0" />
+                <Border Width="1" Height="16" Background="{DynamicResource LineStrongBrush}" Margin="6,0" />
+                <ToggleButton IsChecked="{Binding SnapEnabled}" Width="Auto" Padding="8,0" ToolTip="Snap to clip edges and the playhead (N)">
+                    <TextBlock Text="Snap" FontFamily="{StaticResource UiFont}" FontSize="11" Margin="8,0" />
+                </ToggleButton>
+
+                <Button DockPanel.Dock="Right" Content="&#xE9A6;" Style="{StaticResource IconButton}" ToolTip="Zoom to fit (Shift+Z)" Click="ZoomFitClick" />
+                <Button DockPanel.Dock="Right" Content="&#xE8A3;" Style="{StaticResource IconButton}" ToolTip="Zoom in (+)" Click="ZoomInClick" />
+                <Slider DockPanel.Dock="Right" Width="120" VerticalAlignment="Center" Margin="4,0"
+                        Minimum="{Binding MinimumZoomLevel, Mode=OneTime}" Maximum="{Binding MaximumZoomLevel, Mode=OneTime}" Value="{Binding ZoomLevel}" />
+                <Button DockPanel.Dock="Right" Content="&#xE71F;" Style="{StaticResource IconButton}" ToolTip="Zoom out (-)" Click="ZoomOutClick" />
+                <Border DockPanel.Dock="Right" Width="1" Height="16" Background="{DynamicResource LineStrongBrush}" Margin="6,0" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="Auto" Padding="8,0" ToolTip="Add an audio track" Click="AddAudioTrackClick">
+                    <TextBlock Text="+ Audio track" FontFamily="{StaticResource UiFont}" FontSize="11" />
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="Auto" Padding="8,0" ToolTip="Add a video track" Click="AddVideoTrackClick">
+                    <TextBlock Text="+ Video track" FontFamily="{StaticResource UiFont}" FontSize="11" />
+                </Button>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource RulerBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,1">
+            <TextBlock Text="{Binding DurationLabel, StringFormat=Length {0}}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextDimBrush}" Margin="10,0" VerticalAlignment="Center" />
+        </Border>
+
+        <Border x:Name="Ruler"
+                Grid.Row="1"
+                Grid.Column="1"
+                Background="{DynamicResource RulerBrush}"
+                BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="0,0,0,1"
+                ClipToBounds="True"
+                Cursor="IBeam"
+                MouseLeftButtonDown="RulerMouseDown"
+                MouseMove="RulerMouseMove"
+                MouseLeftButtonUp="RulerMouseUp">
+            <Canvas>
+                <Canvas.RenderTransform>
+                    <TranslateTransform x:Name="RulerShift" />
+                </Canvas.RenderTransform>
+                <Border Canvas.Left="{Binding RangeStartX}" Width="{Binding RangeWidth}" Height="26" Background="{DynamicResource SelectionBrush}" Opacity="0.65"
+                        Visibility="{Binding HasRange, Converter={StaticResource BooleanToVisibility}}" />
+                <ItemsControl ItemsSource="{Binding Project.Markers}" IsHitTestVisible="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource Scale}">
+                                        <Binding Path="Time" />
+                                        <Binding Path="DataContext.PixelsPerSecond" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Path Data="M 0,0 L 10,0 L 10,8 L 5,13 L 0,8 Z" Fill="{Binding Color}" Margin="-5,0,0,0" />
+                                <TextBlock Text="{Binding Name}" Margin="8,2,0,0" FontSize="10" Foreground="{DynamicResource TextBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl ItemsSource="{Binding RulerMarks}" IsHitTestVisible="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding X}" />
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Canvas>
+                                <Rectangle x:Name="Tick" Width="1" Height="5" Canvas.Top="20" Fill="{DynamicResource TextDimBrush}" />
+                                <TextBlock Text="{Binding Label}" Canvas.Left="4" Canvas.Top="3" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                            </Canvas>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsMajor}" Value="True">
+                                    <Setter TargetName="Tick" Property="Height" Value="25" />
+                                    <Setter TargetName="Tick" Property="Canvas.Top" Value="0" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Path Canvas.Left="{Binding PlayheadX}" Canvas.Top="12" Data="M -6,0 L 6,0 L 6,6 L 0,13 L -6,6 Z" Fill="{DynamicResource PlayheadBrush}" IsHitTestVisible="False" />
+            </Canvas>
+        </Border>
+
+        <ScrollViewer x:Name="HeaderScroll" Grid.Row="2" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,10" PreviewMouseWheel="TrackScrollWheel">
+            <ItemsControl ItemsSource="{Binding Project.Tracks}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Height="{Binding Height}" Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,1">
+                            <Border.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Add video track" Click="AddVideoTrackClick" />
+                                    <MenuItem Header="Add audio track" Click="AddAudioTrackClick" />
+                                    <Separator />
+                                    <MenuItem Header="Delete track" Click="DeleteTrackClick" />
+                                </ContextMenu>
+                            </Border.ContextMenu>
+                            <Grid Margin="10,0,2,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="30" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="2" Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="22" Height="22" VerticalAlignment="Top" Margin="0,4,0,0"
+                                        ToolTip="Delete this track and everything on it" Click="DeleteTrackClick" />
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding LongName}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                        <ToggleButton x:Name="Hide" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" IsChecked="{Binding Mute}" ToolTip="Hide this track" Visibility="Collapsed">
+                                            <TextBlock Text="&#xE890;" FontFamily="{StaticResource IconFont}" FontSize="10" />
+                                        </ToggleButton>
+                                        <ToggleButton x:Name="Mute" Content="M" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" IsChecked="{Binding Mute}" ToolTip="Mute" />
+                                        <ToggleButton x:Name="Solo" Content="S" Style="{StaticResource TrackToggle}" Tag="{DynamicResource SoloBrush}" IsChecked="{Binding Solo}" ToolTip="Solo" />
+                                        <ToggleButton Content="&#xE72E;" FontFamily="{StaticResource IconFont}" Style="{StaticResource TrackToggle}" IsChecked="{Binding Locked}" ToolTip="Lock edits on this track" Click="TrackLockClick" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Kind}" Value="Video">
+                                <Setter TargetName="Hide" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Mute" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Solo" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="TrackScroll"
+                      Grid.Row="2"
+                      Grid.Column="1"
+                      Background="{DynamicResource TimelineBrush}"
+                      HorizontalScrollBarVisibility="Visible"
+                      VerticalScrollBarVisibility="Auto"
+                      ScrollChanged="TrackScrollChanged"
+                      PreviewMouseWheel="TrackScrollWheel">
+            <Grid x:Name="Surface"
+                  Width="{Binding TimelineWidth}"
+                  MinHeight="{Binding ViewportHeight, ElementName=TrackScroll}"
+                  HorizontalAlignment="Left"
+                  Background="Transparent"
+                  AllowDrop="True"
+                  MouseLeftButtonDown="SurfaceMouseDown"
+                  PreviewMouseRightButtonDown="SurfaceRightButtonDown"
+                  MouseMove="SurfaceMouseMove"
+                  MouseLeftButtonUp="SurfaceMouseUp"
+                  DragOver="SurfaceDragOver"
+                  Drop="SurfaceDrop">
+                <ItemsControl x:Name="Lanes" ItemsSource="{Binding Project.Tracks}" VerticalAlignment="Top">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Lane" Height="{Binding Height}" Background="{DynamicResource TrackBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                                <ItemsControl ItemsSource="{Binding Clips}" Margin="0,2" ItemTemplate="{StaticResource ClipTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <Canvas />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="Canvas.Left">
+                                                <Setter.Value>
+                                                    <MultiBinding Converter="{StaticResource Scale}">
+                                                        <Binding Path="Start" />
+                                                        <Binding Path="DataContext.PixelsPerSecond" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                    </MultiBinding>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                </ItemsControl>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Kind}" Value="Audio">
+                                    <Setter TargetName="Lane" Property="Background" Value="{DynamicResource TrackAltBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Canvas IsHitTestVisible="False">
+                    <Rectangle Canvas.Left="{Binding RangeStartX}" Width="{Binding RangeWidth}" Height="{Binding ActualHeight, ElementName=Surface}" Fill="{DynamicResource SelectionBrush}" Opacity="0.22"
+                               Visibility="{Binding HasRange, Converter={StaticResource BooleanToVisibility}}" />
+                    <ItemsControl ItemsSource="{Binding Project.Markers}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left">
+                                    <Setter.Value>
+                                        <MultiBinding Converter="{StaticResource Scale}">
+                                            <Binding Path="Time" />
+                                            <Binding Path="DataContext.PixelsPerSecond" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                        </MultiBinding>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Rectangle Width="1" Height="{Binding ActualHeight, ElementName=Surface}" Fill="{Binding Color}" Opacity="0.75" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Rectangle x:Name="SnapLine" Width="1" Height="{Binding ActualHeight, ElementName=Surface}" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed" />
+                    <Rectangle Canvas.Left="{Binding PlayheadX}" Width="1" Height="{Binding ActualHeight, ElementName=Surface}" Fill="{DynamicResource PlayheadBrush}" />
+                </Canvas>
+                <TextBlock x:Name="EmptyHint"
+                           Text="Drag clips here from the media pool, or double-click them"
+                           Foreground="{DynamicResource TextDimBrush}"
+                           HorizontalAlignment="Left"
+                           VerticalAlignment="Center"
+                           Margin="24,0"
+                           IsHitTestVisible="False"
+                           Visibility="{Binding IsTimelineEmpty, Converter={StaticResource BooleanToVisibility}}" />
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

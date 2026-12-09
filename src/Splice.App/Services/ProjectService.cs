@@ -1,0 +1,170 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Win32;
+using Splice.App.Models;
+
+namespace Splice.App.Services;
+
+public sealed class ProjectService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() }
+    };
+    private readonly string RecoveryFolder;
+    private string? LastSavedState;
+    private string? LastRecoveryState;
+
+    public ProjectService(string? RecoveryFolder = null)
+    {
+        this.RecoveryFolder = RecoveryFolder ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "Recovery");
+    }
+
+    public string? CurrentPath { get; private set; }
+    public string RecoveryPath => RecoveryFor(CurrentPath);
+
+    public string RecoveryFor(string? ProjectPath)
+    {
+        string Key = ProjectPath is null ? "Untitled" : Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(ProjectPath).ToLowerInvariant())));
+        return Path.Combine(RecoveryFolder, $"{Key}{Config.ProjectExtension}");
+    }
+
+    public DateTime? AutosaveTime(string ProjectPath)
+    {
+        string Recovery = RecoveryFor(ProjectPath);
+        return File.Exists(Recovery) && File.GetLastWriteTimeUtc(Recovery) > File.GetLastWriteTimeUtc(ProjectPath)
+            ? File.GetLastWriteTime(Recovery)
+            : null;
+    }
+
+    public bool IsDirty(ProjectState Project) => Serialize(Project) != LastSavedState;
+
+    public async Task CreateAsync(ProjectState Project, string FilePath)
+    {
+        string State = Serialize(Project);
+        await WriteAtomicAsync(FilePath, State);
+        CurrentPath = FilePath;
+        LastSavedState = State;
+        LastRecoveryState = null;
+    }
+
+    public async Task<string?> SaveAsync(ProjectState Project, bool SaveAs)
+    {
+        string? FilePath = CurrentPath;
+        if (SaveAs || string.IsNullOrWhiteSpace(FilePath))
+        {
+            SaveFileDialog Dialog = new()
+            {
+                Title = "Save Splice project",
+                Filter = "Splice project|*.splice",
+                FileName = $"{Project.ProjectName}.splice",
+                InitialDirectory = ProjectLibrary.DefaultFolder
+            };
+
+            if (Dialog.ShowDialog() != true)
+            {
+                return null;
+            }
+
+            FilePath = Dialog.FileName;
+        }
+
+        DiscardRecovery();
+        await CreateAsync(Project, FilePath);
+        DiscardRecovery();
+        return FilePath;
+    }
+
+    public static string? ChooseProject()
+    {
+        OpenFileDialog Dialog = new()
+        {
+            Title = "Open Splice project",
+            Filter = "Splice project|*.splice",
+            InitialDirectory = ProjectLibrary.DefaultFolder
+        };
+
+        return Dialog.ShowDialog() == true ? Dialog.FileName : null;
+    }
+
+    public async Task<ProjectState> OpenPathAsync(string FilePath, bool FromAutosave = false)
+    {
+        string Saved = await File.ReadAllTextAsync(FilePath);
+        string State = FromAutosave ? await File.ReadAllTextAsync(RecoveryFor(FilePath)) : Saved;
+        ProjectState Project = Deserialize(State);
+        CurrentPath = FilePath;
+        LastSavedState = Saved;
+        LastRecoveryState = FromAutosave ? State : null;
+        return Project;
+    }
+
+    public async Task<bool> SaveRecoveryAsync(ProjectState Project)
+    {
+        string State = Serialize(Project);
+        if (State == LastSavedState || State == LastRecoveryState)
+        {
+            return false;
+        }
+
+        await WriteAtomicAsync(RecoveryPath, State);
+        LastRecoveryState = State;
+        return true;
+    }
+
+    public void DiscardRecovery(string? ProjectPath)
+    {
+        string Recovery = RecoveryFor(ProjectPath);
+        if (File.Exists(Recovery))
+        {
+            File.Delete(Recovery);
+        }
+    }
+
+    public void DiscardRecovery()
+    {
+        DiscardRecovery(CurrentPath);
+        LastRecoveryState = null;
+    }
+
+    public void Close()
+    {
+        CurrentPath = null;
+        LastSavedState = null;
+        LastRecoveryState = null;
+    }
+
+    public static string Serialize(ProjectState Project) => JsonSerializer.Serialize(Project, JsonOptions);
+
+    public static ProjectState Deserialize(string Json)
+    {
+        return JsonSerializer.Deserialize<ProjectState>(Json, JsonOptions) ?? throw new InvalidDataException("This project file is empty.");
+    }
+
+    public static async Task WriteAtomicAsync(string FilePath, string Contents)
+    {
+        string? DirectoryPath = Path.GetDirectoryName(FilePath);
+        if (!string.IsNullOrWhiteSpace(DirectoryPath))
+        {
+            Directory.CreateDirectory(DirectoryPath);
+        }
+
+        string TemporaryPath = $"{FilePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllTextAsync(TemporaryPath, Contents);
+            File.Move(TemporaryPath, FilePath, true);
+        }
+        finally
+        {
+            if (File.Exists(TemporaryPath))
+            {
+                File.Delete(TemporaryPath);
+            }
+        }
+    }
+}

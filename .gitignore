@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+target/
+builds/*
+!builds/README.md
+plugins/*.dll
+*.splice.user
+

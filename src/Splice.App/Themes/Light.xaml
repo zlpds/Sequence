@@ -1,0 +1,32 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBrush" Color="#D9D9DE" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#F3F3F5" />
+    <SolidColorBrush x:Key="PanelHeaderBrush" Color="#E9E9EC" />
+    <SolidColorBrush x:Key="ControlBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ControlHoverBrush" Color="#E4E4E8" />
+    <SolidColorBrush x:Key="ControlPressedBrush" Color="#D6D6DC" />
+    <SolidColorBrush x:Key="LineBrush" Color="#D3D3D8" />
+    <SolidColorBrush x:Key="LineStrongBrush" Color="#BDBDC4" />
+    <SolidColorBrush x:Key="TextBrush" Color="#1D1D21" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#5F5F68" />
+    <SolidColorBrush x:Key="TextDimBrush" Color="#8E8E96" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#2E8BD6" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#4A9DE0" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SelectionBrush" Color="#382E8BD6" />
+    <SolidColorBrush x:Key="TimelineBrush" Color="#E3E3E7" />
+    <SolidColorBrush x:Key="TrackBrush" Color="#EEEEF1" />
+    <SolidColorBrush x:Key="TrackAltBrush" Color="#E8E8EC" />
+    <SolidColorBrush x:Key="RulerBrush" Color="#E0E0E4" />
+    <SolidColorBrush x:Key="VideoClipBrush" Color="#7AA3D4" />
+    <SolidColorBrush x:Key="AudioClipBrush" Color="#64B48B" />
+    <SolidColorBrush x:Key="TextClipBrush" Color="#BC88B6" />
+    <SolidColorBrush x:Key="ClipLabelBrush" Color="#F2121216" />
+    <SolidColorBrush x:Key="WaveformBrush" Color="#B30A2A1A" />
+    <SolidColorBrush x:Key="ViewerBackdropBrush" Color="#1E1E21" />
+    <SolidColorBrush x:Key="PlayheadBrush" Color="#D93036" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#D93036" />
+    <SolidColorBrush x:Key="MuteBrush" Color="#C8701E" />
+    <SolidColorBrush x:Key="SoloBrush" Color="#C9A21E" />
+</ResourceDictionary>
