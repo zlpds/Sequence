@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -69,6 +70,7 @@ public static class Program
         Render(new ProjectSettingsWindow(Editor, true), Path.ChangeExtension(Arguments[0], ".export.png"));
         Render(new ProjectSettingsWindow(Editor, false), Path.ChangeExtension(Arguments[0], ".settings.png"));
         Render(new NewProjectWindow(), Path.ChangeExtension(Arguments[0], ".new.png"));
+        typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();
     }
@@ -97,7 +99,9 @@ public static class Program
         int Tracks = Editor.Project.Tracks.Count;
         Track Extra = Editor.AddTrack(TrackKind.Audio);
         Editor.DeleteTrack(Extra);
-        Check(Editor.Project.Tracks.Count == Tracks && Editor.AudioTracks.Last().Name == "A1", "Deleting a track should remove it and keep names in order");
+        Check(Editor.Project.Tracks.Count == Tracks
+            && Editor.AudioTracks.Select(Track => Track.Name).SequenceEqual(Enumerable.Range(1, Editor.AudioTracks.Count()).Select(Index => $"A{Index}")),
+            "Deleting a track should remove it and keep names in order");
         Check(Restored.Clips.Count == 1 && Math.Abs(Restored.Clips[0].Duration - Song.Duration) < 0.001, "Undo should restore the overwritten clip");
 
         Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
@@ -108,6 +112,7 @@ public static class Program
         Editor.Undo();
 
         Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Check(Editor.ClipAt(Editor.TrackOf(Video), Video.Start + 0.1) == Video, "The timeline index should resolve clips at the playhead");
         Track Locked = Editor.TrackOf(Video);
         Locked.Locked = true;
         Editor.SelectedClip = Video;

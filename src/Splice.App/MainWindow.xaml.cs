@@ -442,6 +442,10 @@ public partial class MainWindow : Window
 
     private void DuplicateClick(object Sender, RoutedEventArgs Event) => ViewModel.DuplicateSelected();
 
+    private void ApplyTransitionClick(object Sender, RoutedEventArgs Event) => ViewModel.ApplyDefaultTransition();
+
+    private void ApplyAudioCrossfadeClick(object Sender, RoutedEventArgs Event) => ViewModel.ApplyDefaultAudioCrossfade();
+
     private void DeleteClick(object Sender, RoutedEventArgs Event) => ViewModel.DeleteSelected(false);
 
     private void RippleDeleteClick(object Sender, RoutedEventArgs Event) => ViewModel.DeleteSelected(true);
@@ -566,7 +570,7 @@ public partial class MainWindow : Window
 
     private void GoToStartClick(object Sender, RoutedEventArgs Event) => SeekTo(0);
 
-    private void GoToEndClick(object Sender, RoutedEventArgs Event) => SeekTo(ViewModel.Project.Duration);
+    private void GoToEndClick(object Sender, RoutedEventArgs Event) => SeekTo(ViewModel.DurationSeconds);
 
     private void PreviousFrameClick(object Sender, RoutedEventArgs Event) => SeekTo(ViewModel.PlayheadSeconds - ViewModel.FrameSeconds);
 
@@ -575,7 +579,7 @@ public partial class MainWindow : Window
     private void SeekTo(double Seconds)
     {
         Engine.Pause();
-        ViewModel.PlayheadSeconds = Math.Clamp(Seconds, 0, Math.Max(ViewModel.Project.Duration, 0));
+        ViewModel.PlayheadSeconds = Math.Clamp(Seconds, 0, Math.Max(ViewModel.DurationSeconds, 0));
     }
 
     private void JumpToEdit(int Direction)
@@ -651,7 +655,7 @@ public partial class MainWindow : Window
                 SeekTo(0);
                 break;
             case Key.End:
-                SeekTo(ViewModel.Project.Duration);
+                SeekTo(ViewModel.DurationSeconds);
                 break;
             case Key.Z when Control && Shift:
             case Key.Y when Control:
@@ -671,8 +675,14 @@ public partial class MainWindow : Window
             case Key.Back:
                 ViewModel.DeleteSelected(Shift);
                 break;
+            case Key.D when Control && Shift:
+                ViewModel.ApplyDefaultAudioCrossfade();
+                break;
             case Key.D when Control:
                 ViewModel.DuplicateSelected();
+                break;
+            case Key.D when Shift:
+                ViewModel.ApplyDefaultTransition();
                 break;
             case Key.S when Control:
                 _ = SaveProject(Shift);

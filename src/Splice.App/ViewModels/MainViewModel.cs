@@ -14,6 +14,9 @@ public sealed class MainViewModel : ObservableObject
 
     private readonly List<string> UndoStack = [];
     private readonly List<string> RedoStack = [];
+    private readonly Dictionary<Track, TimelineClip[]> TimelineIndex = [];
+    private double[] VideoEditPoints = [];
+    private double DurationValue;
     private string? GestureState;
     private ProjectState ProjectValue = new();
     private ICollectionView AssetViewValue;
@@ -38,6 +41,7 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel()
     {
         AssetViewValue = CreateAssetView();
+        RebuildTimelineIndex();
     }
 
     public ProjectState Project
@@ -46,11 +50,13 @@ public sealed class MainViewModel : ObservableObject
         private set
         {
             ProjectValue = value;
+            Dictionary<Guid, MediaAsset> Assets = value.Assets.ToDictionary(Asset => Asset.Id);
             foreach (TimelineClip Clip in value.AllClips)
             {
-                Clip.Asset = value.Assets.FirstOrDefault(Asset => Asset.Id == Clip.AssetId);
+                Clip.Asset = Assets.GetValueOrDefault(Clip.AssetId);
             }
 
+            RebuildTimelineIndex();
             AssetViewValue = CreateAssetView();
             OnPropertyChanged(nameof(Project));
             OnPropertyChanged(nameof(AssetView));
@@ -71,6 +77,7 @@ public sealed class MainViewModel : ObservableObject
     public IReadOnlyList<string> TextColors => Config.TextColors;
     public IReadOnlyList<string> MarkerColors => Config.MarkerColors;
     public IReadOnlyList<TransitionKind> Transitions { get; } = Enum.GetValues<TransitionKind>();
+    public IReadOnlyList<CrossfadeCurve> CrossfadeCurves { get; } = Enum.GetValues<CrossfadeCurve>();
     public IReadOnlyList<TextAlignmentMode> TextAlignments { get; } = Enum.GetValues<TextAlignmentMode>();
     public double MaximumFadeSeconds => Config.MaximumFadeSeconds;
     public double MaximumCrossfadeSeconds => Config.MaximumCrossfadeSeconds;
@@ -163,10 +170,11 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public string PlayheadLabel => Timecode.Format(PlayheadSeconds, Project.FramesPerSecond);
-    public string DurationLabel => Timecode.Format(Project.Duration, Project.FramesPerSecond);
+    public string DurationLabel => Timecode.Format(DurationSeconds, Project.FramesPerSecond);
     public double PlayheadX => PlayheadSeconds * PixelsPerSecond;
-    public double TimelineWidth => Math.Max(ViewportWidth, (Project.Duration + Config.TimelineTailSeconds) * PixelsPerSecond);
+    public double TimelineWidth => Math.Max(ViewportWidth, (DurationSeconds + Config.TimelineTailSeconds) * PixelsPerSecond);
     public bool IsTimelineEmpty => !Project.AllClips.Any();
+    public double DurationSeconds => DurationValue;
     public double FrameSeconds => 1 / Math.Max(1, Project.FramesPerSecond);
     public bool HasRange => Project.RangeIn is { } Start && Project.RangeOut is { } End && End > Start;
     public double RangeStartX => (Project.RangeIn ?? 0) * PixelsPerSecond;
@@ -481,7 +489,7 @@ public sealed class MainViewModel : ObservableObject
         double Time = PlayheadSeconds;
         List<TimelineClip> Targets = SelectedClip is not null && SelectedClip.Start < Time && SelectedClip.End > Time
             ? [SelectedClip, .. Partners(SelectedClip)]
-            : Project.Tracks.Select(Track => Track.ClipAt(Time)).OfType<TimelineClip>().ToList();
+            : Project.Tracks.Select(Track => ClipAt(Track, Time)).OfType<TimelineClip>().ToList();
         if (SelectedClip is not null && Targets.Any(Clip => !CanEdit(Clip)))
         {
             Status = "Unlock the linked tracks before splitting this clip";
@@ -599,6 +607,38 @@ public sealed class MainViewModel : ObservableObject
         }
 
         Checkpoint(() => Clip.Fit = Mode);
+    }
+
+    public void ApplyDefaultTransition()
+    {
+        if (SelectedClip is not { IsVisual: true } Clip || !CanEdit(Clip))
+        {
+            Status = "Select an unlocked picture clip first";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            Clip.Transition = TransitionKind.Dissolve;
+            Clip.TransitionSeconds = Config.DissolveSeconds;
+        });
+        Status = "Applied a dissolve";
+    }
+
+    public void ApplyDefaultAudioCrossfade()
+    {
+        if (SelectedClip is not { Kind: MediaKind.Audio } Clip || !CanEdit(Clip))
+        {
+            Status = "Select an unlocked audio clip first";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            Clip.CrossfadeSeconds = Math.Min(Config.DissolveSeconds, Clip.Duration);
+            Clip.CrossfadeCurve = CrossfadeCurve.EqualPower;
+        });
+        Status = "Applied an equal-power crossfade";
     }
 
     public void ApplyFormat(PlatformPreset Preset, FitMode? Mode)
@@ -806,6 +846,32 @@ public sealed class MainViewModel : ObservableObject
 
     public Track TrackOf(TimelineClip Clip) => Project.Tracks.First(Track => Track.Clips.Contains(Clip));
 
+    public TimelineClip? ClipAt(Track Track, double Seconds)
+    {
+        if (!TimelineIndex.TryGetValue(Track, out TimelineClip[]? Clips) || Clips.Length == 0)
+        {
+            return null;
+        }
+
+        int Low = 0;
+        int High = Clips.Length - 1;
+        while (Low <= High)
+        {
+            int Middle = Low + (High - Low) / 2;
+            if (Clips[Middle].Start <= Seconds)
+            {
+                Low = Middle + 1;
+            }
+            else
+            {
+                High = Middle - 1;
+            }
+        }
+
+        TimelineClip? Result = High >= 0 ? Clips[High] : null;
+        return Result is not null && Seconds < Result.End ? Result : null;
+    }
+
     public bool CanEdit(TimelineClip Clip) => !TrackOf(Clip).Locked;
 
     public void NotifyTrackLockChanged()
@@ -1005,7 +1071,7 @@ public sealed class MainViewModel : ObservableObject
 
     public void ZoomToFit()
     {
-        PixelsPerSecond = ViewportWidth * 0.95 / Math.Max(1, Project.Duration);
+        PixelsPerSecond = ViewportWidth * 0.95 / Math.Max(1, DurationSeconds);
     }
 
     public void UpdateRuler(double Offset, double Width)
@@ -1029,7 +1095,7 @@ public sealed class MainViewModel : ObservableObject
         List<TimelineClip> Texts = [];
         foreach (Track Track in VideoTracks.Where(Track => !Track.Mute))
         {
-            if (Track.ClipAt(Time) is not { } Clip)
+            if (ClipAt(Track, Time) is not { } Clip)
             {
                 continue;
             }
@@ -1049,7 +1115,18 @@ public sealed class MainViewModel : ObservableObject
         ViewerClip = Visual;
         if (Visual is not null)
         {
-            ViewerRect = Reframe.Layout(Visual, Project.CanvasWidth, Project.CanvasHeight, SourceTimeAtPlayhead(Visual));
+            Rect Layout = Reframe.Layout(Visual, Project.CanvasWidth, Project.CanvasHeight, SourceTimeAtPlayhead(Visual));
+            double TransitionProgress = Math.Clamp((Time - Visual.Start) / Visual.TransitionSeconds, 0, 1);
+            if (Visual.Transition == TransitionKind.SlideLeft)
+            {
+                Layout.X += (1 - TransitionProgress) * Project.CanvasWidth;
+            }
+            else if (Visual.Transition == TransitionKind.SlideRight)
+            {
+                Layout.X -= (1 - TransitionProgress) * (Layout.X + Layout.Width);
+            }
+
+            ViewerRect = Layout;
             ViewerBackdrop = Reframe.Backdrop(Visual, Project.CanvasWidth, Project.CanvasHeight);
             OnPropertyChanged(nameof(ViewerShowsBlur));
         }
@@ -1069,13 +1146,11 @@ public sealed class MainViewModel : ObservableObject
     public TimelineClip? NextVisualClip()
     {
         double Time = PlayheadSeconds + 1e-6;
-        double Edit = VideoTracks.SelectMany(Track => Track.Clips)
-            .SelectMany(Clip => new[] { Clip.Start, Clip.End })
-            .Where(Edge => Edge > Time)
-            .DefaultIfEmpty(-1)
-            .Min();
+        int Index = Array.BinarySearch(VideoEditPoints, Time);
+        Index = Index < 0 ? ~Index : Index + 1;
+        double Edit = Index < VideoEditPoints.Length ? VideoEditPoints[Index] : -1;
         return Edit < 0 ? null : VideoTracks.Where(Track => !Track.Mute)
-            .Select(Track => Track.ClipAt(Edit))
+            .Select(Track => ClipAt(Track, Edit))
             .LastOrDefault(Clip => Clip is not null && Clip.Kind != MediaKind.Text);
     }
 
@@ -1083,8 +1158,7 @@ public sealed class MainViewModel : ObservableObject
     {
         double TransitionFade = Clip.Transition switch
         {
-            TransitionKind.Fade => Config.FadeTransitionSeconds,
-            TransitionKind.Dissolve => Config.DissolveSeconds,
+            TransitionKind.Fade or TransitionKind.Dissolve => Clip.TransitionSeconds,
             _ => 0
         };
         return Clip.FadeLevelAt(Time - Clip.Start, TransitionFade);
@@ -1133,11 +1207,31 @@ public sealed class MainViewModel : ObservableObject
 
     public void NotifyTimelineChanged()
     {
+        RebuildTimelineIndex();
         OnPropertyChanged(nameof(TimelineWidth));
         OnPropertyChanged(nameof(DurationLabel));
         OnPropertyChanged(nameof(IsTimelineEmpty));
         OnPropertyChanged(nameof(RangeStartX));
         OnPropertyChanged(nameof(RangeWidth));
+    }
+
+    private void RebuildTimelineIndex()
+    {
+        TimelineIndex.Clear();
+        foreach (Track Track in Project.Tracks)
+        {
+            TimelineIndex[Track] = Track.Clips.OrderBy(Clip => Clip.Start).ToArray();
+        }
+
+        VideoEditPoints = Project.Tracks
+            .Where(Track => Track.Kind == TrackKind.Video)
+            .SelectMany(Track => TimelineIndex[Track])
+            .SelectMany(Clip => new[] { Clip.Start, Clip.End })
+            .Distinct()
+            .Order()
+            .ToArray();
+        DurationValue = TimelineIndex.Values.SelectMany(Clips => Clips).Select(Clip => Clip.End).DefaultIfEmpty(0).Max();
+        OnPropertyChanged(nameof(DurationSeconds));
     }
 
     private void Travel(List<string> From, List<string> To, string Message)
@@ -1172,9 +1266,9 @@ public sealed class MainViewModel : ObservableObject
 
     private IEnumerable<Track> VideoTracks => Project.Tracks.Where(Track => Track.Kind == TrackKind.Video).Reverse();
 
-    private Track VideoTrack(int Lane) => VideoTracks.ElementAtOrDefault(Lane) ?? VideoTracks.FirstOrDefault() ?? AddTrack(TrackKind.Video);
+    private Track VideoTrack(int Lane) => VideoTracks.ElementAtOrDefault(Lane) ?? AddTrack(TrackKind.Video);
 
-    private Track AudioTrack(int Lane) => AudioTracks.ElementAtOrDefault(Lane) ?? AudioTracks.FirstOrDefault() ?? AddTrack(TrackKind.Audio);
+    private Track AudioTrack(int Lane) => AudioTracks.ElementAtOrDefault(Lane) ?? AddTrack(TrackKind.Audio);
 
     private static TimelineClip CreateClip(MediaAsset Asset, MediaKind Kind, double Start)
     {

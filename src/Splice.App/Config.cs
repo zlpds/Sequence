@@ -20,8 +20,12 @@ public static class Config
     public const double MinimumClipSeconds = 0.1;
     public const double DissolveSeconds = 0.5;
     public const double FadeTransitionSeconds = 0.35;
+    public const double MinimumTransitionSeconds = 0.05;
+    public const double MaximumTransitionSeconds = 5;
     public const double MaximumFadeSeconds = 5;
     public const double MaximumCrossfadeSeconds = 5;
+    public const double MinimumFilterHz = 20;
+    public const double MaximumFilterHz = 20_000;
 
     public const double VideoTrackHeight = 62;
     public const double AudioTrackHeight = 54;
@@ -37,6 +41,7 @@ public static class Config
     public const double MinimumZoom = 0.5;
     public const double MaximumZoom = 4;
     public const int PeaksPerSecond = 100;
+    public const int WaveformMemoryMegabytes = 256;
     public const int UndoLimit = 200;
     public const double PlaybackVideoDriftSeconds = 1;
     public const double PlaybackClockFollowRate = 0.1;
@@ -47,6 +52,7 @@ public static class Config
     public const double PlaybackResumeToleranceSeconds = 0.3;
     public const int AutosaveSeconds = 30;
     public const int AutoCpuMaxPixels = 1280 * 720;
+    public static readonly int ImportWorkers = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
     public static readonly IReadOnlyList<string> Themes = ["Dark", "Midnight", "Light"];
 

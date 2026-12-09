@@ -424,6 +424,7 @@ public sealed class TimelineClip : ObservableObject
     private double OutPointValue = Config.DefaultClipSeconds;
     private Guid LinkIdValue;
     private TransitionKind TransitionValue;
+    private double TransitionSecondsValue = Config.DissolveSeconds;
     private double VolumeValue = 1;
     private double FadeInValue;
     private double FadeOutValue;
@@ -431,6 +432,20 @@ public sealed class TimelineClip : ObservableObject
     private double LowEqValue;
     private double MidEqValue;
     private double HighEqValue;
+    private CrossfadeCurve CrossfadeCurveValue = CrossfadeCurve.EqualPower;
+    private double HighPassHzValue;
+    private double LowPassHzValue;
+    private bool NoiseGateValue;
+    private double NoiseGateThresholdDbValue = -45;
+    private bool CompressorValue;
+    private double CompressorThresholdDbValue = -18;
+    private double CompressorRatioValue = 4;
+    private double CompressorAttackMsValue = 20;
+    private double CompressorReleaseMsValue = 250;
+    private double CompressorMakeupDbValue;
+    private bool LimiterValue;
+    private double LimiterCeilingDbValue = -1;
+    private double RoomValue;
     private FitMode FitValue;
     private double ZoomValue = 1;
     private double FocalXValue = 0.5;
@@ -520,6 +535,12 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref TransitionValue, value);
     }
 
+    public double TransitionSeconds
+    {
+        get => TransitionSecondsValue;
+        set => SetField(ref TransitionSecondsValue, Math.Clamp(value, Config.MinimumTransitionSeconds, Math.Min(Config.MaximumTransitionSeconds, Math.Max(Config.MinimumTransitionSeconds, Duration))));
+    }
+
     public double Volume
     {
         get => VolumeValue;
@@ -560,6 +581,90 @@ public sealed class TimelineClip : ObservableObject
     {
         get => HighEqValue;
         set => SetField(ref HighEqValue, value);
+    }
+
+    public CrossfadeCurve CrossfadeCurve
+    {
+        get => CrossfadeCurveValue;
+        set => SetField(ref CrossfadeCurveValue, value);
+    }
+
+    public double HighPassHz
+    {
+        get => HighPassHzValue;
+        set => SetField(ref HighPassHzValue, value <= 0 ? 0 : Math.Clamp(value, Config.MinimumFilterHz, Config.MaximumFilterHz));
+    }
+
+    public double LowPassHz
+    {
+        get => LowPassHzValue;
+        set => SetField(ref LowPassHzValue, value <= 0 ? 0 : Math.Clamp(value, Config.MinimumFilterHz, Config.MaximumFilterHz));
+    }
+
+    public bool NoiseGate
+    {
+        get => NoiseGateValue;
+        set => SetField(ref NoiseGateValue, value);
+    }
+
+    public double NoiseGateThresholdDb
+    {
+        get => NoiseGateThresholdDbValue;
+        set => SetField(ref NoiseGateThresholdDbValue, Math.Clamp(value, -80, -1));
+    }
+
+    public bool Compressor
+    {
+        get => CompressorValue;
+        set => SetField(ref CompressorValue, value);
+    }
+
+    public double CompressorThresholdDb
+    {
+        get => CompressorThresholdDbValue;
+        set => SetField(ref CompressorThresholdDbValue, Math.Clamp(value, -60, 0));
+    }
+
+    public double CompressorRatio
+    {
+        get => CompressorRatioValue;
+        set => SetField(ref CompressorRatioValue, Math.Clamp(value, 1, 20));
+    }
+
+    public double CompressorAttackMs
+    {
+        get => CompressorAttackMsValue;
+        set => SetField(ref CompressorAttackMsValue, Math.Clamp(value, 0.01, 2_000));
+    }
+
+    public double CompressorReleaseMs
+    {
+        get => CompressorReleaseMsValue;
+        set => SetField(ref CompressorReleaseMsValue, Math.Clamp(value, 1, 9_000));
+    }
+
+    public double CompressorMakeupDb
+    {
+        get => CompressorMakeupDbValue;
+        set => SetField(ref CompressorMakeupDbValue, Math.Clamp(value, 0, 24));
+    }
+
+    public bool Limiter
+    {
+        get => LimiterValue;
+        set => SetField(ref LimiterValue, value);
+    }
+
+    public double LimiterCeilingDb
+    {
+        get => LimiterCeilingDbValue;
+        set => SetField(ref LimiterCeilingDbValue, Math.Clamp(value, -20, 0));
+    }
+
+    public double Room
+    {
+        get => RoomValue;
+        set => SetField(ref RoomValue, Math.Clamp(value, 0, 1));
     }
 
     public FitMode Fit
@@ -757,12 +862,13 @@ public sealed class TimelineClip : ObservableObject
         FadeInSeconds = Math.Min(FadeInSeconds, MaximumFade);
         FadeOutSeconds = Math.Min(FadeOutSeconds, MaximumFade);
         CrossfadeSeconds = Math.Min(CrossfadeSeconds, MaximumFade);
+        TransitionSeconds = Math.Min(TransitionSeconds, Math.Max(Config.MinimumTransitionSeconds, MaximumFade));
         OnPropertyChanged(nameof(Duration));
         OnPropertyChanged(nameof(End));
     }
 }
 
-public readonly record struct CrossfadeSpan(double Start, double Duration);
+public readonly record struct CrossfadeSpan(double Start, double Duration, CrossfadeCurve Curve);
 
 public static class AudioCrossfade
 {
@@ -773,13 +879,13 @@ public static class AudioCrossfade
         if (FadeIn > 0 && Time < Clip.Start + FadeIn)
         {
             double Progress = Math.Clamp((Time - Clip.Start) / FadeIn, 0, 1);
-            Level *= Math.Sin(Progress * Math.PI / 2);
+            Level *= FadeInLevel(Clip.CrossfadeCurve, Progress);
         }
 
         if (FadeOut(Project, Owner, Clip, AnySolo) is { } Out && Time >= Out.Start)
         {
             double Progress = Math.Clamp((Time - Out.Start) / Out.Duration, 0, 1);
-            Level *= Math.Cos(Progress * Math.PI / 2);
+            Level *= FadeOutLevel(Out.Curve, Progress);
         }
 
         return Level;
@@ -835,13 +941,27 @@ public static class AudioCrossfade
                 double Duration = Math.Min(Incoming.CrossfadeSeconds, Math.Min(Clip.End, Incoming.End) - Incoming.Start);
                 if (Duration > 0 && (Result is null || Incoming.Start < Result.Value.Start))
                 {
-                    Result = new CrossfadeSpan(Incoming.Start, Duration);
+                    Result = new CrossfadeSpan(Incoming.Start, Duration, Incoming.CrossfadeCurve);
                 }
             }
         }
 
         return Result;
     }
+
+    private static double FadeInLevel(CrossfadeCurve Curve, double Progress) => Curve switch
+    {
+        CrossfadeCurve.Linear => Progress,
+        CrossfadeCurve.Exponential => Math.Pow(10, -5 * (1 - Progress)),
+        _ => Math.Sin(Progress * Math.PI / 2)
+    };
+
+    private static double FadeOutLevel(CrossfadeCurve Curve, double Progress) => Curve switch
+    {
+        CrossfadeCurve.Linear => 1 - Progress,
+        CrossfadeCurve.Exponential => Math.Pow(10, -5 * Progress),
+        _ => Math.Cos(Progress * Math.PI / 2)
+    };
 }
 
 public sealed record FocalKeyframe(double Time, double X, double Y);
@@ -973,7 +1093,16 @@ public enum TransitionKind
 {
     None,
     Fade,
-    Dissolve
+    Dissolve,
+    SlideLeft,
+    SlideRight
+}
+
+public enum CrossfadeCurve
+{
+    EqualPower,
+    Linear,
+    Exponential
 }
 
 public enum FitMode

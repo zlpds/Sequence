@@ -30,6 +30,10 @@ double EqualPower = Math.Sqrt(0.5);
 Check(Math.Abs(AudioCrossfade.LevelAt(CrossfadeProject, CrossfadeOutTrack, CrossfadeOut, 2.5, false) - EqualPower) < 0.001
     && Math.Abs(AudioCrossfade.LevelAt(CrossfadeProject, CrossfadeInTrack, CrossfadeIn, 2.5, false) - EqualPower) < 0.001,
     "Overlapping audio tracks should use an equal-power crossfade");
+CrossfadeIn.CrossfadeCurve = CrossfadeCurve.Linear;
+Check(Math.Abs(AudioCrossfade.LevelAt(CrossfadeProject, CrossfadeOutTrack, CrossfadeOut, 2.5, false) - 0.5) < 0.001
+    && Math.Abs(AudioCrossfade.LevelAt(CrossfadeProject, CrossfadeInTrack, CrossfadeIn, 2.5, false) - 0.5) < 0.001,
+    "Linear crossfades should match on both sides");
 
 Rect Wide = Reframe.Layout(1920, 1080, 1080, 1920, FitMode.Fill, 1, 0, 0.5);
 Check(Wide.Width == 3414 && Wide.Height == 1920 && Wide.X == 0, "Fill should cover a vertical frame and clamp to the left edge");
@@ -72,6 +76,7 @@ try
     MediaAsset Second = await Probe(SecondPath, MediaKind.Video);
     MediaAsset Music = await Probe(MusicPath, MediaKind.Audio);
     Check(First.Width == 1280 && First.HasAudio && First.VideoCodec == "h264" && Math.Abs(First.FramesPerSecond - 30) < 0.01 && Math.Abs(First.Duration - 3) < 0.1, "Probe should read video metadata, audio and duration");
+    Check(First.Peaks is { Length: > 250 } && First.Peaks.Any(Peak => Peak > 0), "Waveform peaks should stream from audio sources");
 
     ProjectState SmartProject = new() { ProjectName = "Smart", CanvasWidth = 1280, CanvasHeight = 720, FramesPerSecond = 30 };
     SmartProject.Assets.Add(First);
@@ -103,10 +108,23 @@ try
     Project.Tracks.Insert(0, V2);
     Project.Tracks.Add(A2);
     V1.Clips.Add(Clip(First, MediaKind.Video, 0, 2, Clip => { Clip.Fit = FitMode.Fill; Clip.Keyframes = [new(0, 0, 0.5), new(2, 1, 0.5)]; }));
-    V1.Clips.Add(Clip(Second, MediaKind.Video, 2, 2, Clip => { Clip.Fit = FitMode.Blur; Clip.Transition = TransitionKind.Dissolve; }));
+    V1.Clips.Add(Clip(Second, MediaKind.Video, 2, 2, Clip => { Clip.Fit = FitMode.Blur; Clip.Transition = TransitionKind.SlideLeft; Clip.TransitionSeconds = 0.4; }));
     A1.Clips.Add(Clip(First, MediaKind.Audio, 0, 2, _ => { }));
     A1.Clips.Add(Clip(Second, MediaKind.Audio, 2, 2, Clip => Clip.Transition = TransitionKind.Dissolve));
-    A2.Clips.Add(Clip(Music, MediaKind.Audio, 0.5, 3, Clip => { Clip.CrossfadeSeconds = 0.5; Clip.FadeOutSeconds = 1; }));
+    A2.Clips.Add(Clip(Music, MediaKind.Audio, 0.5, 3, Clip =>
+    {
+        Clip.CrossfadeSeconds = 0.5;
+        Clip.CrossfadeCurve = CrossfadeCurve.Exponential;
+        Clip.FadeOutSeconds = 1;
+        Clip.HighPassHz = 80;
+        Clip.LowPassHz = 16_000;
+        Clip.NoiseGate = true;
+        Clip.NoiseGateThresholdDb = -60;
+        Clip.Compressor = true;
+        Clip.CompressorMakeupDb = 3;
+        Clip.Limiter = true;
+        Clip.Room = 0.15;
+    }));
     A2.Pan = -0.5;
     V2.Clips.Add(new TimelineClip
     {
@@ -144,12 +162,18 @@ try
     Check(RecoveredText.TextBold && RecoveredText.TextItalic && RecoveredText.TextBackground && RecoveredText.TextAlignment == TextAlignmentMode.Left,
         "Recovery should preserve text styling");
     Check(Recovered.AllClips.Any(Clip => Clip.CrossfadeSeconds == 0.5), "Recovery should preserve cross-track fades");
+    Check(Recovered.AllClips.Any(Clip => Clip.Compressor && Clip.Limiter && Clip.HighPassHz == 80), "Recovery should preserve audio effects");
     Recovery.DiscardRecovery();
     Check(Recovery.AutosaveTime(ProjectPath) is null, "Discarding should remove the autosave");
 
     IReadOnlyList<string> Arguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[3], TestPath);
     Check(Arguments.Count(Argument => Argument == "-i") == 5, "The complex export should include every media stream");
-    Check(Arguments.Any(Argument => Argument.Contains("curve=qsin", StringComparison.Ordinal)), "Cross-track audio fades should be included in the export graph");
+    Check(Arguments.Any(Argument => Argument.Contains("curve=exp", StringComparison.Ordinal)), "The selected crossfade curve should be included in the export graph");
+    Check(Arguments.Any(Argument => Argument.Contains("highpass=f=80", StringComparison.Ordinal)
+        && Argument.Contains("acompressor=", StringComparison.Ordinal)
+        && Argument.Contains("alimiter=", StringComparison.Ordinal)
+        && Argument.Contains("aecho=", StringComparison.Ordinal)), "Audio cleanup and dynamics should be included in the export graph");
+    Check(Arguments.Any(Argument => Argument.Contains("clip((t-2)/0.4", StringComparison.Ordinal)), "Slide transitions should be included in the export graph");
     Check(Arguments.Any(Argument => Argument.Contains("box=1", StringComparison.Ordinal) && Argument.Contains("text_align=L", StringComparison.Ordinal)), "Text styling should be included in the export graph");
     Project.EncoderPreference = "CPU (libx264)";
     IReadOnlyList<string> CpuArguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[4], TestPath);

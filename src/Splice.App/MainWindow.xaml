@@ -70,6 +70,8 @@
                             <Separator />
                             <MenuItem Header="Split at playhead" InputGestureText="Ctrl+B" Click="SplitClick" />
                             <MenuItem Header="Duplicate" InputGestureText="Ctrl+D" Click="DuplicateClick" />
+                            <MenuItem Header="Apply dissolve" InputGestureText="Shift+D" Click="ApplyTransitionClick" />
+                            <MenuItem Header="Apply audio crossfade" InputGestureText="Ctrl+Shift+D" Click="ApplyAudioCrossfadeClick" />
                             <MenuItem Header="Delete" InputGestureText="Del" Click="DeleteClick" />
                             <MenuItem Header="Ripple delete" InputGestureText="Shift+Del" Click="RippleDeleteClick" />
                             <MenuItem Header="Unlink audio and video" Click="UnlinkClick" />

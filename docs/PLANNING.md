@@ -134,6 +134,7 @@ Project Settings is the canonical surface for resolution, computed aspect ratio,
 ## Known limits of the current build
 
 - The viewer plays the top picture layer through Windows media support, so dissolves, blurred fills of moving video, and see-through upper tracks only show up exactly in the export.
+- EQ, cleanup, dynamics, and room effects are rendered in exports; preview currently plays the source audio with level, pan, fades, and crossfades.
 - Zoom is fixed per clip. Only the focus point can be keyframed.
 - Projects saved by the first sequential build don't open, because clip times are now stored as seconds on tracks.
 - Phone footage with rotation metadata exports upright, but the viewer may show it sideways.

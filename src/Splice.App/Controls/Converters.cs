@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -48,6 +49,28 @@ public sealed class EqualsConverter : IValueConverter
 
         return TargetType.IsEnum ? Enum.Parse(TargetType, Parameter.ToString()!) : Parameter;
     }
+}
+
+public sealed class EnumLabelConverter : IValueConverter
+{
+    public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture)
+    {
+        string Name = Value.ToString() ?? "";
+        StringBuilder Label = new(Name.Length + 4);
+        for (int Index = 0; Index < Name.Length; Index++)
+        {
+            if (Index > 0 && char.IsUpper(Name[Index]) && char.IsLower(Name[Index - 1]))
+            {
+                Label.Append(' ');
+            }
+
+            Label.Append(Name[Index]);
+        }
+
+        return Label.ToString();
+    }
+
+    public object ConvertBack(object Value, Type TargetType, object Parameter, CultureInfo Culture) => throw new NotSupportedException();
 }
 
 public sealed class UniformThicknessConverter : IValueConverter

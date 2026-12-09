@@ -67,7 +67,7 @@ public sealed class PlaybackEngine : IDisposable
     public void Play()
     {
         bool Restarted = false;
-        if (ViewModel.PlayheadSeconds >= ViewModel.Project.Duration - 0.01)
+        if (ViewModel.PlayheadSeconds >= ViewModel.DurationSeconds - 0.01)
         {
             ViewModel.PlayheadSeconds = 0;
             Restarted = true;
@@ -90,7 +90,7 @@ public sealed class PlaybackEngine : IDisposable
 
         ViewModel.IsPlaying = false;
         WaitingForVideo = false;
-        ViewModel.PlayheadSeconds = Math.Min(ViewModel.Project.Duration, Clock.Pause());
+        ViewModel.PlayheadSeconds = Math.Min(ViewModel.DurationSeconds, Clock.Pause());
         Video.Pause();
         StopVoices();
         Video.ScrubbingEnabled = true;
@@ -134,9 +134,9 @@ public sealed class PlaybackEngine : IDisposable
             }
 
             double Time = Clock.Position;
-            if (Time >= ViewModel.Project.Duration)
+            if (Time >= ViewModel.DurationSeconds)
             {
-                ViewModel.PlayheadSeconds = ViewModel.Project.Duration;
+                ViewModel.PlayheadSeconds = ViewModel.DurationSeconds;
                 Pause();
             }
             else
@@ -313,7 +313,7 @@ public sealed class PlaybackEngine : IDisposable
                 Voices[Track] = Voice;
             }
 
-            TimelineClip? Clip = Track.ClipAt(Time);
+            TimelineClip? Clip = ViewModel.ClipAt(Track, Time);
             TimelineClip? Previous = Voice.Clip;
             bool ClipChanged = Previous != Clip;
             bool Seamless = ClipChanged && Previous is not null && Clip is not null && Continues(Previous, Clip);

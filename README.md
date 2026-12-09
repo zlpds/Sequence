@@ -4,7 +4,7 @@ Splice is a local-first video and audio editor with no generative features, acco
 
 Export is built around the quickest safe path. The Fastest preset copies untouched H.264 and HEVC video directly into MP4 or MOV instead of encoding it again. Cut-only timelines use a compact concat render path, while changed projects can use NVIDIA NVENC, Intel Quick Sync, AMD AMF, or a CPU fallback. Auto keeps small renders on the CPU and tests hardware encoders for larger frames, and the progress line shows which one is doing the work.
 
-The current Windows build has a multi-track timeline with linked video and audio, trimming, snapping, splitting, duplication, ripple delete, track locking, markers, in/out ranges, and undo. It also has a mixer with per-track faders, pan, mute, solo and meters, equal-power crossfades between audio tracks, styled text clips, three-band EQ, fades and dissolves. It opens in a dark theme, and Midnight and Light are under View > Theme.
+The current Windows build has a multi-track timeline with linked video and audio, trimming, snapping, splitting, duplication, ripple delete, track locking, markers, in/out ranges, and undo. It also has a mixer with per-track faders, pan, mute, solo and meters, adjustable audio crossfades, styled text clips, three-band EQ, high- and low-pass filters, a noise gate, compressor, limiter, room effect, fades, dissolves, and slide transitions. It opens in a dark theme, and Midnight and Light are under View > Theme.
 
 Every project shows up on the projects screen with a thumbnail, its length and its shape. The thumbnail is the first shot on the timeline unless you give the project a cover image, which is handy for planning a video before any footage exists. The gear next to a project's name opens its settings, both on that screen and in the editor's title bar. New projects are saved to Documents\Splice Projects the moment you create them.
 
@@ -35,6 +35,7 @@ The script builds the Rust media core, publishes a ReadyToRun self-contained Win
 | Up / Down | Previous or next edit point |
 | Ctrl+B or Ctrl+K | Split at the playhead |
 | Ctrl+D | Duplicate the selected clip and linked audio |
+| Shift+D, Ctrl+Shift+D | Apply a dissolve, apply an audio crossfade |
 | Del, Shift+Del | Delete, ripple delete |
 | M, Shift+M | Add a marker, jump to the next marker |
 | I, O, Alt+X | Set range in, set range out, clear the range |

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -26,7 +25,12 @@ public sealed class MediaImportService
         ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"
     };
 
-    private static readonly ConcurrentDictionary<string, float[]> PeakCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, float[]> PeakCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly LinkedList<string> PeakOrder = [];
+    private static readonly Dictionary<string, LinkedListNode<string>> PeakNodes = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object PeakCacheLock = new();
+    private static readonly SemaphoreSlim ProbeWorkers = new(Config.ImportWorkers);
+    private static long PeakCacheBytes;
 
     private static readonly string ThumbnailFolder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "Thumbnails");
@@ -91,23 +95,31 @@ public sealed class MediaImportService
             return;
         }
 
-        string FfprobePath = Path.Combine(Path.GetDirectoryName(FfmpegPath) ?? "", "ffprobe.exe");
-        if (File.Exists(FfprobePath))
+        await ProbeWorkers.WaitAsync();
+        try
         {
-            string Json = Encoding.UTF8.GetString(await RunAsync(FfprobePath,
-                ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate:stream_side_data=rotation:format=duration", "-of", "json", Asset.FilePath]));
-            ApplyProbe(Asset, Json);
-        }
+            string FfprobePath = Path.Combine(Path.GetDirectoryName(FfmpegPath) ?? "", "ffprobe.exe");
+            if (File.Exists(FfprobePath))
+            {
+                string Json = Encoding.UTF8.GetString(await RunAsync(FfprobePath,
+                    ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate:stream_side_data=rotation:format=duration", "-of", "json", Asset.FilePath]));
+                ApplyProbe(Asset, Json);
+            }
 
-        Task Thumbnail = Asset.Kind == MediaKind.Audio ? Task.CompletedTask : CreateThumbnailAsync(Asset, FfmpegPath);
-        Task Peaks = Asset.HasAudio ? LoadPeaksAsync(Asset, FfmpegPath) : Task.CompletedTask;
-        Task Proxy = Asset is { Kind: MediaKind.Video, HasAudio: true } ? CreateAudioProxyAsync(Asset, FfmpegPath) : Task.CompletedTask;
-        await Task.WhenAll(Thumbnail, Peaks, Proxy);
+            Task Thumbnail = Asset.Kind == MediaKind.Audio ? Task.CompletedTask : CreateThumbnailAsync(Asset, FfmpegPath);
+            Task Peaks = Asset.HasAudio ? LoadPeaksAsync(Asset, FfmpegPath) : Task.CompletedTask;
+            Task Proxy = Asset is { Kind: MediaKind.Video, HasAudio: true } ? CreateAudioProxyAsync(Asset, FfmpegPath) : Task.CompletedTask;
+            await Task.WhenAll(Thumbnail, Peaks, Proxy);
+        }
+        finally
+        {
+            ProbeWorkers.Release();
+        }
     }
 
     public static void RestoreCached(MediaAsset Asset)
     {
-        if (PeakCache.TryGetValue(Asset.FilePath, out float[]? Peaks))
+        if (TryGetPeaks(Asset.FilePath, out float[]? Peaks))
         {
             Asset.Peaks = Peaks;
         }
@@ -225,12 +237,13 @@ public sealed class MediaImportService
 
     private static async Task LoadPeaksAsync(MediaAsset Asset, string FfmpegPath)
     {
-        if (!PeakCache.TryGetValue(Asset.FilePath, out float[]? Peaks))
+        if (!TryGetPeaks(Asset.FilePath, out float[]? Peaks))
         {
             const int SampleRate = 8000;
-            byte[] Samples = await RunAsync(FfmpegPath, ["-v", "error", "-i", Asset.FilePath, "-vn", "-ac", "1", "-ar", SampleRate.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "-"]);
-            Peaks = ComputePeaks(Samples, SampleRate / Config.PeaksPerSecond);
-            PeakCache[Asset.FilePath] = Peaks;
+            Peaks = await ReadPeaksAsync(FfmpegPath,
+                ["-v", "error", "-i", Asset.FilePath, "-vn", "-ac", "1", "-ar", SampleRate.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "-"],
+                SampleRate / Config.PeaksPerSecond);
+            CachePeaks(Asset.FilePath, Peaks);
         }
 
         Asset.Peaks = Peaks;
@@ -255,6 +268,111 @@ public sealed class MediaImportService
 
     public static string ThumbnailFor(string FilePath) => CachePathFor(FilePath, ThumbnailFolder, ".jpg");
 
+    private static bool TryGetPeaks(string FilePath, out float[]? Peaks)
+    {
+        lock (PeakCacheLock)
+        {
+            if (!PeakCache.TryGetValue(FilePath, out Peaks))
+            {
+                return false;
+            }
+
+            PeakOrder.Remove(PeakNodes[FilePath]);
+            PeakNodes[FilePath] = PeakOrder.AddLast(FilePath);
+            return true;
+        }
+    }
+
+    private static void CachePeaks(string FilePath, float[] Peaks)
+    {
+        lock (PeakCacheLock)
+        {
+            if (PeakCache.Remove(FilePath, out float[]? Existing))
+            {
+                PeakCacheBytes -= Existing.LongLength * sizeof(float);
+                PeakOrder.Remove(PeakNodes[FilePath]);
+                PeakNodes.Remove(FilePath);
+            }
+
+            PeakCache[FilePath] = Peaks;
+            PeakNodes[FilePath] = PeakOrder.AddLast(FilePath);
+            PeakCacheBytes += Peaks.LongLength * sizeof(float);
+            long Limit = Config.WaveformMemoryMegabytes * 1024L * 1024L;
+            while (PeakCacheBytes > Limit && PeakOrder.First is { } Oldest)
+            {
+                string RemovedPath = Oldest.Value;
+                PeakOrder.RemoveFirst();
+                PeakNodes.Remove(RemovedPath);
+                if (PeakCache.Remove(RemovedPath, out float[]? Removed))
+                {
+                    PeakCacheBytes -= Removed.LongLength * sizeof(float);
+                }
+            }
+        }
+    }
+
+    private static async Task<float[]> ReadPeaksAsync(string FileName, IEnumerable<string> Arguments, int SamplesPerPeak)
+    {
+        ProcessStartInfo StartInfo = StartInfoFor(FileName, Arguments);
+        try
+        {
+            using Process Process = Process.Start(StartInfo)!;
+            Task ErrorDrain = Process.StandardError.ReadToEndAsync();
+            Stream Output = Process.StandardOutput.BaseStream;
+            byte[] Buffer = new byte[32 * 1024];
+            List<float> Peaks = [];
+            float Peak = 0;
+            int Samples = 0;
+            int Pending = -1;
+            while (await Output.ReadAsync(Buffer) is int Read && Read > 0)
+            {
+                int Offset = 0;
+                if (Pending >= 0)
+                {
+                    AddSample((short)(Pending | Buffer[0] << 8));
+                    Pending = -1;
+                    Offset = 1;
+                }
+
+                for (; Offset + 1 < Read; Offset += 2)
+                {
+                    AddSample(BitConverter.ToInt16(Buffer, Offset));
+                }
+
+                if (Offset < Read)
+                {
+                    Pending = Buffer[Offset];
+                }
+            }
+
+            if (Samples > 0)
+            {
+                Peaks.Add(Peak);
+            }
+
+            await ErrorDrain;
+            await Process.WaitForExitAsync();
+            return Peaks.ToArray();
+
+            void AddSample(short Sample)
+            {
+                Peak = Math.Max(Peak, Math.Abs(Sample / 32768f));
+                if (++Samples < SamplesPerPeak)
+                {
+                    return;
+                }
+
+                Peaks.Add(Peak);
+                Peak = 0;
+                Samples = 0;
+            }
+        }
+        catch (Exception Exception) when (Exception is System.ComponentModel.Win32Exception or IOException)
+        {
+            return [];
+        }
+    }
+
     private static string CachePathFor(string FilePath, string Folder, string Extension)
     {
         string Stamp = File.Exists(FilePath) ? File.GetLastWriteTimeUtc(FilePath).Ticks.ToString(CultureInfo.InvariantCulture) : "";
@@ -264,17 +382,7 @@ public sealed class MediaImportService
 
     private static async Task<byte[]> RunAsync(string FileName, IEnumerable<string> Arguments)
     {
-        ProcessStartInfo StartInfo = new(FileName)
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        foreach (string Argument in Arguments)
-        {
-            StartInfo.ArgumentList.Add(Argument);
-        }
+        ProcessStartInfo StartInfo = StartInfoFor(FileName, Arguments);
 
         try
         {
@@ -290,5 +398,22 @@ public sealed class MediaImportService
         {
             return [];
         }
+    }
+
+    private static ProcessStartInfo StartInfoFor(string FileName, IEnumerable<string> Arguments)
+    {
+        ProcessStartInfo StartInfo = new(FileName)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        foreach (string Argument in Arguments)
+        {
+            StartInfo.ArgumentList.Add(Argument);
+        }
+
+        return StartInfo;
     }
 }

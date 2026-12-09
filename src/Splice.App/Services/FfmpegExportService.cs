@@ -196,6 +196,12 @@ public sealed partial class FfmpegExportService
             || Sound.LowEq != 0
             || Sound.MidEq != 0
             || Sound.HighEq != 0
+            || Sound.HighPassHz != 0
+            || Sound.LowPassHz != 0
+            || Sound.NoiseGate
+            || Sound.Compressor
+            || Sound.Limiter
+            || Sound.Room != 0
             || Sound.FadeInSeconds != 0
             || Sound.FadeOutSeconds != 0
             || Sound.CrossfadeSeconds != 0
@@ -476,7 +482,8 @@ public sealed partial class FfmpegExportService
                     double Length = Clip.Duration + Tail;
                     int Input = AddInput(Clip, Length);
                     string Enable = $"enable='between(t,{Number(Clip.Start)},{Number(Clip.Start + Length)})'";
-                    string Fades = AlphaFades(FadeIn, Tail > 0 ? 0 : Clip.FadeOutSeconds, Length);
+                    double AlphaFadeIn = Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight ? Clip.FadeInSeconds : FadeIn;
+                    string Fades = AlphaFades(AlphaFadeIn, Tail > 0 ? 0 : Clip.FadeOutSeconds, Length);
                     string Format = Fades.Length == 0 ? "format=yuv420p" : $"format=yuva420p{Fades}";
                     string Shift = $"setpts=PTS-STARTPTS+{Number(Clip.Start)}/TB";
                     string Source = $"{Input}:v";
@@ -499,6 +506,7 @@ public sealed partial class FfmpegExportService
                     Rect Layout = Reframe.Layout(Clip, Width, Height, Clip.InPoint);
                     string X = PositionExpression(Clip, Width, Layout.Width, Keyframe => Keyframe.X, Layout.X);
                     string Y = PositionExpression(Clip, Height, Layout.Height, Keyframe => Keyframe.Y, Layout.Y);
+                    X = TransitionX(Clip, X, Width, Layout.Width, FadeIn);
                     string Scaled = Label();
                     Graph.Append($"[{Source}]scale={Number(Layout.Width)}:{Number(Layout.Height)},setsar=1,fps={Fps},{Format},{Shift}[{Scaled}];");
                     Graph.Append($"[{Current}][{Scaled}]overlay=x='{X}':y='{Y}':eof_action=pass:{Enable}[{Next}];");
@@ -640,15 +648,16 @@ public sealed partial class FfmpegExportService
                     AppendEq(120, Clip.LowEq);
                     AppendEq(1000, Clip.MidEq);
                     AppendEq(8000, Clip.HighEq);
+                    AppendAudioEffects(Clip);
                     if (FadeIn > 0)
                     {
-                        string Curve = CrossfadeIn > 0 ? ":curve=qsin" : "";
+                        string Curve = CrossfadeIn > 0 ? $":curve={FadeCurve(Clip.CrossfadeCurve)}" : "";
                         Graph.Append($",afade=t=in:st=0:d={Number(FadeIn)}{Curve}");
                     }
 
                     if (CrossfadeOut is { } Out)
                     {
-                        Graph.Append($",afade=t=out:st={Number(Out.Start - Clip.Start)}:d={Number(Out.Duration)}:curve=qsin");
+                        Graph.Append($",afade=t=out:st={Number(Out.Start - Clip.Start)}:d={Number(Out.Duration)}:curve={FadeCurve(Out.Curve)}");
                     }
                     else if (FadeOut > 0)
                     {
@@ -684,21 +693,27 @@ public sealed partial class FfmpegExportService
             TimelineClip Clip = Clips[Index];
             TimelineClip? Previous = Index > 0 ? Clips[Index - 1] : null;
             TimelineClip? Following = Index + 1 < Clips.Count ? Clips[Index + 1] : null;
-            double Tail = Following is not null && Following.Transition == TransitionKind.Dissolve && Math.Abs(Following.Start - Clip.End) < 0.001
-                ? DissolveLength(Clip, Following)
+            double Tail = Following is not null && IsOverlapTransition(Following.Transition) && Math.Abs(Following.Start - Clip.End) < 0.001
+                ? TransitionLength(Clip, Following)
                 : 0;
             double FadeIn = Clip.Transition switch
             {
-                TransitionKind.Fade => Config.FadeTransitionSeconds,
-                TransitionKind.Dissolve when Previous is not null && Math.Abs(Clip.Start - Previous.End) < 0.001 => DissolveLength(Previous, Clip),
+                TransitionKind.Fade => Clip.TransitionSeconds,
+                TransitionKind.Dissolve when Previous is not null && Math.Abs(Clip.Start - Previous.End) < 0.001 => TransitionLength(Previous, Clip),
+                TransitionKind.SlideLeft or TransitionKind.SlideRight when Previous is not null && Math.Abs(Clip.Start - Previous.End) < 0.001 => TransitionLength(Previous, Clip),
                 _ => 0
             };
             return (Tail, Math.Max(FadeIn, Clip.FadeInSeconds));
         }
 
-        private static double DissolveLength(TimelineClip Outgoing, TimelineClip Incoming)
+        private static bool IsOverlapTransition(TransitionKind Transition)
         {
-            return Math.Min(Config.DissolveSeconds, Math.Min(Outgoing.Duration, Incoming.Duration) / 2);
+            return Transition is TransitionKind.Dissolve or TransitionKind.SlideLeft or TransitionKind.SlideRight;
+        }
+
+        private static double TransitionLength(TimelineClip Outgoing, TimelineClip Incoming)
+        {
+            return Math.Min(Incoming.TransitionSeconds, Math.Min(Outgoing.Duration, Incoming.Duration) / 2);
         }
 
         private static string AlphaFades(double FadeIn, double FadeOut, double Length)
@@ -728,6 +743,19 @@ public sealed partial class FfmpegExportService
 
             Focal = $"if(lt({SourceTime},{Number(Keys[0].Time)}),{Number(Axis(Keys[0]))},{Focal})";
             return $"round(clip({Number(Canvas / 2)}-({Focal})*{Number(Size)},{Number(Canvas - Size)},0))";
+        }
+
+        private static string TransitionX(TimelineClip Clip, string X, double CanvasWidth, double ClipWidth, double FadeIn)
+        {
+            if (FadeIn <= 0 || Clip.Transition is not (TransitionKind.SlideLeft or TransitionKind.SlideRight))
+            {
+                return X;
+            }
+
+            string Progress = $"clip((t-{Number(Clip.Start)})/{Number(FadeIn)},0,1)";
+            return Clip.Transition == TransitionKind.SlideLeft
+                ? $"({X})+(1-{Progress})*{Number(CanvasWidth)}"
+                : $"({X})-(1-{Progress})*(({X})+{Number(ClipWidth)})";
         }
 
         private string DrawText(TimelineClip Clip)
@@ -766,6 +794,48 @@ public sealed partial class FfmpegExportService
                 Graph.Append($",equalizer=f={Frequency}:t=q:w=1:g={Number(Gain)}");
             }
         }
+
+        private void AppendAudioEffects(TimelineClip Clip)
+        {
+            if (Clip.HighPassHz > 0)
+            {
+                Graph.Append($",highpass=f={Number(Clip.HighPassHz)}");
+            }
+
+            if (Clip.LowPassHz > 0)
+            {
+                Graph.Append($",lowpass=f={Number(Clip.LowPassHz)}");
+            }
+
+            if (Clip.NoiseGate)
+            {
+                Graph.Append($",agate=threshold={Number(Track.DecibelsToGain(Clip.NoiseGateThresholdDb))}:ratio=8:attack=10:release=120");
+            }
+
+            if (Clip.Compressor)
+            {
+                Graph.Append($",acompressor=threshold={Number(Track.DecibelsToGain(Clip.CompressorThresholdDb))}:ratio={Number(Clip.CompressorRatio)}:attack={Number(Clip.CompressorAttackMs)}:release={Number(Clip.CompressorReleaseMs)}:makeup={Number(Track.DecibelsToGain(Clip.CompressorMakeupDb))}");
+            }
+
+            if (Clip.Room > 0)
+            {
+                double Delay = 35 + Clip.Room * 45;
+                double Decay = 0.1 + Clip.Room * 0.45;
+                Graph.Append($",aecho=in_gain=0.9:out_gain=0.85:delays={Number(Delay)}:decays={Number(Decay)}");
+            }
+
+            if (Clip.Limiter)
+            {
+                Graph.Append($",alimiter=limit={Number(Track.DecibelsToGain(Clip.LimiterCeilingDb))}:attack=5:release=50");
+            }
+        }
+
+        private static string FadeCurve(CrossfadeCurve Curve) => Curve switch
+        {
+            CrossfadeCurve.Linear => "tri",
+            CrossfadeCurve.Exponential => "exp",
+            _ => "qsin"
+        };
 
         private int AddInput(TimelineClip Clip, double Length)
         {
