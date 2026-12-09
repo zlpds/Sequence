@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Prepare build tools
+        shell: pwsh
+        run: |
+          rustup update stable
+          rustup default stable
+          choco install innosetup --yes --no-progress
+
+      - name: Build Splice
+        shell: pwsh
+        run: .\Build.ps1 -Version "${{ github.ref_name }}"
+
+      - name: Package portable build
+        shell: pwsh
+        run: |
+          $Version = "${{ github.ref_name }}".TrimStart("v")
+          Compress-Archive -Path builds\Splice\* -DestinationPath "builds\Splice-$Version-win-x64.zip"
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $Tag = "${{ github.ref_name }}"
+          $Version = $Tag.TrimStart("v")
+          gh release create $Tag builds\SpliceSetup.exe "builds\Splice-$Version-win-x64.zip" --verify-tag --generate-notes --title "Splice $Version"

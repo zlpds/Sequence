@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Net.Http;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,6 +28,7 @@ public partial class MainWindow : Window
     private readonly ProjectService ProjectService = new();
     private readonly FfmpegExportService ExportService = new();
     private readonly PluginService PluginService = new();
+    private readonly UpdateService UpdateService = new();
     private readonly PlaybackEngine Engine;
     private readonly DispatcherTimer AutosaveTimer;
     private CancellationTokenSource? ExportCancellation;
@@ -36,6 +39,7 @@ public partial class MainWindow : Window
     private Rect DragRect;
     private TimelineClip? DragClip;
     private bool CloseConfirmed;
+    private bool CheckingForUpdates;
 
     public MainWindow()
     {
@@ -306,6 +310,11 @@ public partial class MainWindow : Window
         {
             await OpenProjectAsync(ProjectPath);
         }
+
+        if (ShowInTaskbar && UpdateService.CheckAutomatically)
+        {
+            await CheckForUpdatesAsync(false);
+        }
     }
 
     private void AdoptLegacyRecovery()
@@ -476,6 +485,121 @@ public partial class MainWindow : Window
 
     private void ThemeClick(object Sender, RoutedEventArgs Event) => ThemeService.Apply((string)((FrameworkElement)Sender).Tag);
 
+    private async void CheckUpdatesClick(object Sender, RoutedEventArgs Event) => await CheckForUpdatesAsync(true);
+
+    private void AutomaticUpdatesClick(object Sender, RoutedEventArgs Event)
+    {
+        UpdateService.SetCheckAutomatically(AutomaticUpdatesMenu.IsChecked);
+    }
+
+    private void HelpMenuOpened(object Sender, RoutedEventArgs Event)
+    {
+        AutomaticUpdatesMenu.IsChecked = UpdateService.CheckAutomatically;
+        VersionMenu.Header = $"Splice {UpdateService.CurrentVersionText}";
+    }
+
+    private void ViewReleasesClick(object Sender, RoutedEventArgs Event) => OpenUrl(Config.ReleasesUrl);
+
+    private async Task CheckForUpdatesAsync(bool Manual)
+    {
+        if (CheckingForUpdates)
+        {
+            return;
+        }
+
+        CheckingForUpdates = true;
+        bool ShowErrors = Manual;
+        try
+        {
+            if (Manual)
+            {
+                ViewModel.Status = "Checking for updates…";
+            }
+
+            UpdateRelease Release = await UpdateService.GetLatestAsync();
+            if (!UpdateService.IsNewer(Release.Tag, UpdateService.CurrentVersion))
+            {
+                if (Manual)
+                {
+                    ViewModel.Status = $"Splice {UpdateService.CurrentVersionText} is up to date";
+                    PromptWindow.Ask(this, "Splice is up to date", $"You're running the latest version, {UpdateService.CurrentVersionText}.", "Done", null, null);
+                }
+
+                return;
+            }
+
+            if (!Manual && UpdateService.IsSkipped(Release))
+            {
+                return;
+            }
+
+            bool CanInstall = Release.Installer?.Digest?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true;
+            string Notes = Release.Notes.ReplaceLineEndings(" ").Trim();
+            if (Notes.Length > 500)
+            {
+                Notes = $"{Notes[..500].Trim()}…";
+            }
+
+            string Message = $"Splice {Release.Version} is ready."
+                + (Notes.Length > 0 ? $"\n\n{Notes}" : "")
+                + (CanInstall ? "\n\nThe installer will be verified before it opens." : "\n\nThis release can be downloaded from GitHub.");
+            PromptChoice Choice = PromptWindow.Ask(this, "Update available", Message, CanInstall ? "Download and install" : "Open release", "Skip this version", "Later");
+            if (Choice == PromptChoice.Secondary)
+            {
+                UpdateService.Skip(Release.Tag);
+                ViewModel.Status = $"Skipped Splice {Release.Version}";
+                return;
+            }
+
+            if (Choice != PromptChoice.Primary)
+            {
+                ViewModel.Status = $"Splice {Release.Version} is available";
+                return;
+            }
+
+            ShowErrors = true;
+            if (!CanInstall)
+            {
+                OpenUrl(Release.PageUrl.ToString());
+                return;
+            }
+
+            ViewModel.Status = $"Downloading Splice {Release.Version}…";
+            Progress<double> Progress = new(Value => ViewModel.Status = $"Downloading Splice {Release.Version} · {Value:P0}");
+            string InstallerPath = await UpdateService.DownloadInstallerAsync(Release, Progress);
+            if (!await ConfirmLeaveAsync())
+            {
+                ViewModel.Status = "Update ready when you are";
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo(InstallerPath) { UseShellExecute = true });
+            CloseConfirmed = true;
+            Close();
+        }
+        catch (Exception Exception) when (Exception is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception)
+        {
+            ViewModel.Status = "Couldn't finish the update";
+            if (ShowErrors)
+            {
+                PromptChoice Choice = PromptWindow.Ask(this, "Couldn't finish the update", "Splice couldn't reach GitHub, verify the installer, or open it. You can download the release from GitHub instead.", "Open releases", null, "Close");
+                if (Choice == PromptChoice.Primary)
+                {
+                    OpenUrl(Config.ReleasesUrl);
+                }
+            }
+        }
+        finally
+        {
+            CheckingForUpdates = false;
+        }
+    }
+
+    private static void OpenUrl(string Url)
+    {
+        Process.Start(new ProcessStartInfo(Url) { UseShellExecute = true });
+    }
+
     private void ViewMenuOpened(object Sender, RoutedEventArgs Event)
     {
         foreach (MenuItem Item in ThemeMenu.Items.OfType<MenuItem>())
@@ -618,10 +742,17 @@ public partial class MainWindow : Window
         bool Alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         if (!IsEditing)
         {
-            Event.Handled = Control && Event.Key is Key.N or Key.O;
+            Event.Handled = Control && Event.Key is Key.N or Key.O or Key.U;
             if (Event.Handled)
             {
-                _ = Event.Key == Key.N ? NewProjectAsync() : BrowseProjectAsync();
+                if (Event.Key == Key.U)
+                {
+                    _ = CheckForUpdatesAsync(true);
+                }
+                else
+                {
+                    _ = Event.Key == Key.N ? NewProjectAsync() : BrowseProjectAsync();
+                }
             }
 
             return;
@@ -720,6 +851,9 @@ public partial class MainWindow : Window
                 break;
             case Key.T when Control:
                 ViewModel.AddText();
+                break;
+            case Key.U when Control:
+                _ = CheckForUpdatesAsync(true);
                 break;
             case Key.OemPlus:
             case Key.Add:

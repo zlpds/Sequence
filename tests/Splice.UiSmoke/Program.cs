@@ -24,6 +24,7 @@ public static class Program
         Splice.App.App Application = new();
         Application.InitializeComponent();
         CheckPlaybackResume();
+        CheckUpdates();
 
         MainWindow Window = new()
         {
@@ -135,6 +136,30 @@ public static class Program
         Check(!PlaybackEngine.NeedsStartSeek(true, 4, 4.2, 1d / 30), "Resuming playback should keep a decoder that is already near the paused frame");
         Check(PlaybackEngine.NeedsStartSeek(true, 4, 4.5, 1d / 30), "Resuming playback should correct meaningful decoder drift");
         Check(PlaybackEngine.NeedsStartSeek(false, 0, 1, 1d / 30), "Starting a new source should seek to the requested frame");
+    }
+
+    private static void CheckUpdates()
+    {
+        const string Json = """
+            {
+              "tag_name": "v0.3.0",
+              "name": "Splice 0.3.0",
+              "body": "Release notes",
+              "html_url": "https://github.com/zlpds/Splice/releases/tag/v0.3.0",
+              "assets": [
+                {
+                  "name": "SpliceSetup.exe",
+                  "browser_download_url": "https://github.com/zlpds/Splice/releases/download/v0.3.0/SpliceSetup.exe",
+                  "size": 1024,
+                  "digest": "sha256:2151b604e3429bff440b9fbc03eb3617bc2603cda96c95b9bb05277f9ddba255"
+                }
+              ]
+            }
+            """;
+        UpdateRelease Release = UpdateService.ParseRelease(Json);
+        Check(UpdateService.CurrentVersion == new Version(0, 2, 0), "The app version should come from the shared build version");
+        Check(UpdateService.IsNewer(Release.Tag, UpdateService.CurrentVersion) && !UpdateService.IsNewer("v0.2.0", UpdateService.CurrentVersion), "Update versions should compare numerically");
+        Check(Release.Installer is { Size: 1024, Digest: not null }, "GitHub release assets should include the installer digest");
     }
 
     private static void Check(bool Condition, string Message)

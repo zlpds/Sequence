@@ -1,9 +1,17 @@
+param([string]$Version)
+
 $ErrorActionPreference = "Stop"
 $ProjectRoot = $PSScriptRoot
 $BuildsPath = [IO.Path]::GetFullPath((Join-Path $ProjectRoot "builds"))
 $OutputPath = [IO.Path]::GetFullPath((Join-Path $BuildsPath "Splice"))
 $CargoPath = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
 $FfmpegCachePath = Join-Path $BuildsPath "cache\ffmpeg"
+$BuildProperties = [xml](Get-Content (Join-Path $ProjectRoot "Directory.Build.props") -Raw)
+$BuildVersion = if ($Version) { $Version.TrimStart("v") } else { [string]$BuildProperties.Project.PropertyGroup.Version }
+
+if ($BuildVersion -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
+    throw "Version '$BuildVersion' is not a valid release version."
+}
 
 if (-not $OutputPath.StartsWith("$BuildsPath$([IO.Path]::DirectorySeparatorChar)", [StringComparison]::OrdinalIgnoreCase)) {
     throw "The build output resolved outside the builds folder."
@@ -73,6 +81,7 @@ dotnet publish (Join-Path $ProjectRoot "src\Splice.App\Splice.App.csproj") `
     --configuration Release `
     --runtime win-x64 `
     --self-contained true `
+    -p:Version=$BuildVersion `
     --output $OutputPath
 if ($LASTEXITCODE -ne 0) {
     throw "The desktop app did not publish."
@@ -97,7 +106,7 @@ $InnoCandidates = @(
 )
 $InnoPath = $InnoCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($InnoPath) {
-    & $InnoPath (Join-Path $ProjectRoot "installer\Splice.iss")
+    & $InnoPath "/DAppVersion=$BuildVersion" (Join-Path $ProjectRoot "installer\Splice.iss")
     if ($LASTEXITCODE -ne 0) {
         throw "The setup wizard did not compile."
     }

@@ -26,6 +26,19 @@ Build.cmd
 
 The script builds the Rust media core, publishes a ReadyToRun self-contained Windows app, bundles FFmpeg, and creates `builds/SpliceSetup.exe` when Inno Setup is installed.
 
+The installer always adds Splice to the Start menu and offers a desktop shortcut. Installed copies check GitHub Releases when they open. Updates can also be checked from Help or with Ctrl+U, and each downloaded installer is checked against GitHub's SHA-256 digest before it runs.
+
+## Release an update
+
+Use a three-part version and push a matching tag:
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The release workflow builds the installer and portable ZIP, then publishes them to GitHub Releases. The tag controls the version shown by the app and installer, so future releases only need a new tag such as `v0.2.1` or `v0.3.0`.
+
 ## Shortcuts
 
 | Keys | Action |

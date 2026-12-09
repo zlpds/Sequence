@@ -8,6 +8,11 @@ public static class Config
     public const string ProjectExtension = ".splice";
     public const string PluginFolderName = "plugins";
     public const string DefaultTheme = "Dark";
+    public const string RepositoryUrl = "https://github.com/zlpds/Splice";
+    public const string ReleasesUrl = "https://github.com/zlpds/Splice/releases";
+    public const string LatestReleaseApiUrl = "https://api.github.com/repos/zlpds/Splice/releases/latest";
+    public const string UpdateInstallerName = "SpliceSetup.exe";
+    public const int UpdateTimeoutSeconds = 15;
 
     public const double DefaultClipSeconds = 10;
     public const double DefaultImageSeconds = 5;

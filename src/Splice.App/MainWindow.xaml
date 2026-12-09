@@ -47,6 +47,8 @@
                           Fill="{DynamicResource AccentBrush}" Height="15" Stretch="Uniform" Margin="0,0,10,0" />
                     <Button x:Name="HomeButton" Content="&#xE80F;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="All projects" AutomationProperties.Name="All projects"
                             Click="HomeClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <Button Content="&#xE895;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="Check for updates (Ctrl+U)" AutomationProperties.Name="Check for updates"
+                            Click="CheckUpdatesClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <Menu x:Name="EditorMenu" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <MenuItem Header="_File">
                             <MenuItem Header="All projects" Click="HomeClick" />
@@ -125,6 +127,13 @@
                                 </MenuItem.ItemContainerStyle>
                             </MenuItem>
                             <MenuItem Header="Plugin components are loaded from the plugins folder" IsEnabled="False" />
+                        </MenuItem>
+                        <MenuItem Header="_Help" SubmenuOpened="HelpMenuOpened">
+                            <MenuItem Header="Check for updates…" InputGestureText="Ctrl+U" Click="CheckUpdatesClick" />
+                            <MenuItem x:Name="AutomaticUpdatesMenu" Header="Check automatically" IsCheckable="True" Click="AutomaticUpdatesClick" />
+                            <Separator />
+                            <MenuItem Header="View releases on GitHub" Click="ViewReleasesClick" />
+                            <MenuItem x:Name="VersionMenu" IsEnabled="False" />
                         </MenuItem>
                     </Menu>
                 </StackPanel>

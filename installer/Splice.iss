@@ -1,5 +1,7 @@
 #define AppName "Splice"
-#define AppVersion "0.1.0"
+#ifndef AppVersion
+#define AppVersion "0.2.0"
+#endif
 #define AppPublisher "Splice"
 #define AppExeName "Splice.exe"
 
@@ -8,8 +10,12 @@ AppId={{766B85AA-1858-4C67-9F5E-D790072BB2E5}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
+AppPublisherURL=https://github.com/zlpds/Splice
+AppSupportURL=https://github.com/zlpds/Splice/issues
+AppUpdatesURL=https://github.com/zlpds/Splice/releases
 DefaultDirName={autopf}\Splice
 DefaultGroupName=Splice
+DisableProgramGroupPage=yes
 OutputDir=..\builds
 OutputBaseFilename=SpliceSetup
 SetupIconFile=..\src\Splice.App\Assets\Splice.ico
@@ -19,7 +25,10 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
+CloseApplications=yes
+RestartApplications=no
 UninstallDisplayIcon={app}\{#AppExeName}
+ChangesAssociations=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -32,6 +41,7 @@ Source: "..\builds\Splice\*"; DestDir: "{app}"; Flags: ignoreversion recursesubd
 
 [Icons]
 Name: "{group}\Splice"; Filename: "{app}\{#AppExeName}"
+Name: "{group}\Uninstall Splice"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Splice"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
