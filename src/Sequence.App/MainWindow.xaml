@@ -62,6 +62,7 @@
                             <MenuItem Header="Remove unused media" Click="RemoveUnusedMediaClick" />
                             <MenuItem Header="Export…" InputGestureText="Ctrl+M" Click="ExportClick" />
                             <MenuItem Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
+                            <MenuItem Header="Export selected clip…" Click="ExportClipClick" IsEnabled="{Binding HasSelection}" />
                             <Separator />
                             <MenuItem Header="Project settings…" Click="ProjectSettingsClick" />
                             <Separator />

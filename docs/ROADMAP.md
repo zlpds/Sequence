@@ -59,7 +59,7 @@ Stage 6 status after 0.5.0:
 | P11.4 Plugin management | Done: manager window, on/off, API version ranges, one load context per plugin, crashing plugins turned off with a message. Unloading without a restart isn't possible yet |
 | P11.5 Docs and compatibility | Done: PROJECT_FORMAT.md, PLUGIN_API.md and a pre-version project fixture checked on every run |
 | P10.3 Full configuration | Partly done: every setting is listed before rendering. Codec, profile, bitrate mode and bit depth choices are still to come |
-| P10.4 More outputs | Partly done: marked range export, and a WAV of the mix from the same render. Image sequences, transparent video and single-clip export are still to come |
+| P10.4 More outputs | Partly done: marked range export, selected clip export, and a WAV of the mix from the same render. Image sequences and transparent video are still to come |
 | P9.4 Multicam and source monitor | Not started |
 | P9.5 Templates and search | Search across clips, text and markers is done. Project presets and importing from other projects are still to come |
 | P12.4 Comparisons | Blocked on Premiere Pro and VEGAS licenses |

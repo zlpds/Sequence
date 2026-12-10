@@ -179,6 +179,22 @@ public sealed class ProjectService
         return Copy;
     }
 
+    public static ProjectState IsolateClips(ProjectState Project, IReadOnlyCollection<TimelineClip> Keep)
+    {
+        HashSet<Guid> Kept = Keep.Select(Clip => Clip.Id).ToHashSet();
+        ProjectState Copy = CropToRange(Project, Keep.Min(Clip => Clip.Start), Keep.Max(Clip => Clip.End));
+        foreach (Track Track in Copy.Tracks)
+        {
+            foreach (TimelineClip Clip in Track.Clips.Where(Clip => !Kept.Contains(Clip.Id)).ToList())
+            {
+                Track.Clips.Remove(Clip);
+            }
+        }
+
+        Copy.Markers.Clear();
+        return Copy;
+    }
+
     public static ProjectState Deserialize(string Json)
     {
         ProjectState Project = JsonSerializer.Deserialize<ProjectState>(Json, JsonOptions) ?? throw new InvalidDataException("This project file is empty.");

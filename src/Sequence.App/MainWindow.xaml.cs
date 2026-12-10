@@ -353,11 +353,20 @@ public partial class MainWindow : Window
 
     private void RemoveUnusedMediaClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveUnusedMedia();
 
-    private void ExportClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(false);
+    private enum ExportScope
+    {
+        Timeline,
+        Range,
+        Clip
+    }
 
-    private void ExportRangeClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(true);
+    private void ExportClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(ExportScope.Timeline);
 
-    private async Task ExportAsync(bool RangeOnly)
+    private void ExportRangeClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(ExportScope.Range);
+
+    private void ExportClipClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(ExportScope.Clip);
+
+    private async Task ExportAsync(ExportScope Scope)
     {
         if (ViewModel.IsExporting)
         {
@@ -382,16 +391,24 @@ public partial class MainWindow : Window
         {
             Title = "Export",
             Filter = HasPicture ? $"{VideoFormats}|{AudioFormats}" : $"{AudioFormats}|{VideoFormats}",
-            FileName = RangeOnly ? $"{ViewModel.Project.ProjectName} range" : ViewModel.Project.ProjectName
+            FileName = Scope switch
+            {
+                ExportScope.Range => $"{ViewModel.Project.ProjectName} range",
+                ExportScope.Clip => ViewModel.SelectedClip?.Name ?? ViewModel.Project.ProjectName,
+                _ => ViewModel.Project.ProjectName
+            }
         };
         if (Dialog.ShowDialog(this) != true)
         {
             return;
         }
 
-        ProjectState Project = RangeOnly && ViewModel.HasRange
-            ? ProjectService.CropToRange(ViewModel.Project, ViewModel.Project.RangeIn!.Value, ViewModel.Project.RangeOut!.Value)
-            : ViewModel.Project;
+        ProjectState Project = Scope switch
+        {
+            ExportScope.Range when ViewModel.HasRange => ProjectService.CropToRange(ViewModel.Project, ViewModel.Project.RangeIn!.Value, ViewModel.Project.RangeOut!.Value),
+            ExportScope.Clip when ViewModel.SelectedClip is { } Clip => ProjectService.IsolateClips(ViewModel.Project, [Clip, .. ViewModel.Partners(Clip)]),
+            _ => ViewModel.Project
+        };
         ExportCancellation = new CancellationTokenSource();
         try
         {

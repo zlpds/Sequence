@@ -227,6 +227,11 @@ public static class Program
             "Cropping to a range should trim the edge clips, shift them to zero and keep their media linked");
         Check(Range.Markers.Count == 1 && Math.Abs(Range.Markers[0].Time - 7) < 1e-9, "Cropping should keep markers inside the range and shift them");
 
+        TimelineClip Middle = Editor.Project.AllClips.Single(Clip => Clip.Start == Before[1]);
+        ProjectState Single = ProjectService.IsolateClips(Editor.Project, [Middle]);
+        Check(Single.AllClips.Count() == 1 && Single.AllClips.Single() is { Start: 0, Asset: not null } Only && Only.Duration == Middle.Duration && Single.Markers.Count == 0,
+            "Exporting one clip should leave just that clip, starting at zero");
+
         Editor.PlayheadSeconds = 0;
         Check(Editor.FindNext("b") && Editor.PlayheadSeconds == Before[1] && Editor.SelectedClip?.Name == "B", "Search should jump to and select a matching clip");
         Check(Editor.FindNext("MARKER") && Editor.PlayheadSeconds == 12 && Editor.FindNext("marker") && Editor.PlayheadSeconds == 25 && Editor.FindNext("marker") && Editor.PlayheadSeconds == 12,

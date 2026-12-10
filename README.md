@@ -16,7 +16,7 @@ Turning a wide video into a short takes two steps. Pick Vertical short from the 
 
 Sequence is split into replaceable layers instead of one large editor executable. The WPF shell, project format, C# plugin SDK, Rust media core, and codec backend have narrow boundaries. Plugins can register exporters, effects, importers, commands, and workspace descriptors, and since API 1.3 they can read and edit the timeline as a single undo step. Plugins > Manage plugins shows each plugin's state, turns plugins on or off, and a plugin that crashes is turned off without taking the editor down. [docs/PLUGIN_API.md](docs/PLUGIN_API.md) has the details, and `samples/RoughCutPlugin` builds a rough cut from your markers.
 
-The timeline toolbar has a search box (Ctrl+F) that steps through clips, text and markers that match. File > Export marked range exports just the in/out range, and the export settings can save the mix as a WAV next to the video from the same render. Every setting the export will use is listed before you pick where to save.
+The timeline toolbar has a search box (Ctrl+F) that steps through clips, text and markers that match. File > Export marked range exports just the in/out range, Export selected clip exports one clip with its linked sound, and the export settings can save the mix as a WAV next to the video from the same render. Every setting the export will use is listed before you pick where to save.
 
 Sequence can also export without opening a window:
 
