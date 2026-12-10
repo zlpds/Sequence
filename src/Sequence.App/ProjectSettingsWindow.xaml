@@ -77,7 +77,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
                         <TextBlock x:Name="Estimate" FontSize="13" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Project.FormatLabel}" Style="{StaticResource Hint}" />
+                        <TextBlock x:Name="Summary" Style="{StaticResource Hint}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
             </Border>

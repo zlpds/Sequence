@@ -30,6 +30,13 @@ public partial class ProjectSettingsWindow : Window
             ConfirmButton.Content = "Choose where to save…";
             GeneralSection.Visibility = Visibility.Collapsed;
             ExportSection.Visibility = Visibility.Visible;
+            Project.PropertyChanged += SettingChanged;
+            ViewModel.PropertyChanged += SettingChanged;
+            Closed += (_, _) =>
+            {
+                Project.PropertyChanged -= SettingChanged;
+                ViewModel.PropertyChanged -= SettingChanged;
+            };
             UpdateEstimate();
         }
         else
@@ -40,12 +47,25 @@ public partial class ProjectSettingsWindow : Window
 
     private void PresetChanged(object Sender, SelectionChangedEventArgs Event) => UpdateEstimate();
 
+    private void SettingChanged(object? Sender, System.ComponentModel.PropertyChangedEventArgs Event) => UpdateEstimate();
+
     private void UpdateEstimate()
     {
         if (ViewModel is null)
         {
             return;
         }
+
+        uint VideoKbps = (uint)Math.Max(500, Math.Round(Project.VideoBitrateKbps * ViewModel.SelectedPreset.BitrateScale));
+        Summary.Text = string.Join("  ·  ", new[]
+        {
+            Project.FormatLabel,
+            $"H.264 ({Project.EncoderPreference}), VP9 for WebM",
+            $"{VideoKbps:N0} kb/s video",
+            $"AAC {Project.AudioBitrateKbps} kb/s, {Project.AudioSampleRate / 1000.0:0.#} kHz {Project.ChannelLayout}",
+            Project.ColorSpace,
+            ViewModel.ExportAudioCopy ? "plus a WAV of the sound" : ""
+        }.Where(Part => Part.Length > 0));
 
         if (ViewModel.SelectedPreset.Speed == ExportSpeed.Fastest
             && FfmpegExportService.CanSmartCopy(Project, Path.Combine(Path.GetTempPath(), "SequenceSmartCopy.mp4")))
