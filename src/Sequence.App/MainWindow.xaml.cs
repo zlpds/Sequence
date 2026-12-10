@@ -402,8 +402,11 @@ public partial class MainWindow : Window
                 ViewModel.ExportProgress = Value;
                 ViewModel.Status = $"Exporting {Value:P0} · {ExportService.ActiveEncoderName} · Esc cancels";
             });
-            await ExportService.ExportAsync(Project, Dialog.FileName, ViewModel.SelectedPreset, Progress, ExportCancellation.Token);
-            ViewModel.Status = $"Exported {Path.GetFileName(Dialog.FileName)}";
+            string? AudioCopy = ViewModel.ExportAudioCopy && !FfmpegExportService.AudioExtensions.Contains(Path.GetExtension(Dialog.FileName))
+                ? Path.ChangeExtension(Dialog.FileName, ".wav")
+                : null;
+            await ExportService.ExportAsync(Project, Dialog.FileName, ViewModel.SelectedPreset, Progress, ExportCancellation.Token, AudioCopy);
+            ViewModel.Status = AudioCopy is null ? $"Exported {Path.GetFileName(Dialog.FileName)}" : $"Exported {Path.GetFileName(Dialog.FileName)} and {Path.GetFileName(AudioCopy)}";
         }
         catch (OperationCanceledException)
         {

@@ -73,6 +73,7 @@
                         <TextBlock Text="Quality" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
                         <ComboBox ItemsSource="{Binding ExportPresets}" SelectedItem="{Binding SelectedPreset}" SelectionChanged="PresetChanged" />
                         <TextBlock Text="Fastest uses the quickest available encoder and skips video re-encoding when an untouched source can be copied safely." Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        <CheckBox Content="Also save the sound as a WAV file" IsChecked="{Binding ExportAudioCopy}" Margin="0,10,0,0" ToolTip="Writes the mixed sound next to a video export, from the same render" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
                         <TextBlock x:Name="Estimate" FontSize="13" FontWeight="SemiBold" />

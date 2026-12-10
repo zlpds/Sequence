@@ -15,13 +15,14 @@ internal static class BatchExport
         string? Source = Value(Arguments, Flag);
         if (Source is null || !File.Exists(Source) && !Directory.Exists(Source))
         {
-            Output.WriteLine("Usage: Sequence.exe --export <project.sequence or folder> [--out <folder>] [--preset <name>] [--format mp4|mov|webm|mp3|wav|flac|ogg] [--range]");
+            Output.WriteLine("Usage: Sequence.exe --export <project.sequence or folder> [--out <folder>] [--preset <name>] [--format mp4|mov|webm|mp3|wav|flac|ogg] [--range] [--wav]");
             return 2;
         }
 
         string? Folder = Value(Arguments, "--out");
         string Format = (Value(Arguments, "--format") ?? "mp4").TrimStart('.');
         bool RangeOnly = Arguments.Contains("--range", StringComparer.OrdinalIgnoreCase);
+        bool AudioCopy = Arguments.Contains("--wav", StringComparer.OrdinalIgnoreCase) && !FfmpegExportService.AudioExtensions.Contains($".{Format}");
         string PresetName = Value(Arguments, "--preset") ?? FfmpegExportService.Presets[1].Name;
         ExportPreset? Preset = FfmpegExportService.Presets.FirstOrDefault(Item => Item.Name.Equals(PresetName, StringComparison.OrdinalIgnoreCase));
         if (Preset is null)
@@ -60,7 +61,7 @@ internal static class BatchExport
                     }
                 });
                 Output.WriteLine($"Exporting {Path.GetFileName(ProjectPath)} to {OutputPath}");
-                await new FfmpegExportService().ExportAsync(Project, OutputPath, Preset, Progress, CancellationToken.None);
+                await new FfmpegExportService().ExportAsync(Project, OutputPath, Preset, Progress, CancellationToken.None, AudioCopy ? Path.ChangeExtension(OutputPath, ".wav") : null);
                 Output.WriteLine($"Done: {OutputPath}");
             }
             catch (Exception Exception) when (Exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)

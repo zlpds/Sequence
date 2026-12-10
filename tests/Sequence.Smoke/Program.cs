@@ -106,8 +106,10 @@ try
     FlatProject.EncoderPreference = "CPU (libx264)";
     IReadOnlyList<string> FlatArguments = FfmpegExportService.BuildArguments(FlatProject, FlatOutputPath, FfmpegExportService.Presets[4], TestPath);
     Check(FlatArguments.Any(Argument => Argument.Contains("concat=n=2:v=1:a=0", StringComparison.Ordinal)), "Single-track cuts should use the flat concat render path");
-    await new FfmpegExportService().ExportAsync(FlatProject, FlatOutputPath, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None);
+    string FlatAudioPath = Path.ChangeExtension(FlatOutputPath, ".wav");
+    await new FfmpegExportService().ExportAsync(FlatProject, FlatOutputPath, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None, FlatAudioPath);
     Check(File.Exists(FlatOutputPath), "Flat timeline export should finish");
+    Check(new FileInfo(FlatAudioPath).Length > 44, "A video export with a WAV copy should write the sound too");
 
     Track V1 = Project.Tracks[0];
     Track A1 = Project.Tracks[1];

@@ -34,6 +34,7 @@ public sealed class MainViewModel : ObservableObject
     private string StatusValue = "Ready";
     private double ExportProgressValue = -1;
     private ExportPreset SelectedPresetValue = FfmpegExportService.Presets[1];
+    private bool ExportAudioCopyValue;
     private TimelineClip? ViewerClipValue;
     private Rect ViewerRectValue;
     private Rect ViewerBackdropValue;
@@ -257,6 +258,12 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public bool IsExporting => ExportProgress >= 0;
+
+    public bool ExportAudioCopy
+    {
+        get => ExportAudioCopyValue;
+        set => SetField(ref ExportAudioCopyValue, value);
+    }
 
     public ExportPreset SelectedPreset
     {

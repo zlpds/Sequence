@@ -38,7 +38,7 @@ public sealed partial class FfmpegExportService
             .FirstOrDefault(File.Exists);
     }
 
-    public async Task ExportAsync(ProjectState Project, string OutputPath, ExportPreset Preset, IProgress<double> Progress, CancellationToken CancellationToken)
+    public async Task ExportAsync(ProjectState Project, string OutputPath, ExportPreset Preset, IProgress<double> Progress, CancellationToken CancellationToken, string? AudioCopyPath = null)
     {
         string FfmpegPath = FindFfmpeg()
             ?? throw new FileNotFoundException("FFmpeg wasn't found. Install it or put ffmpeg.exe in the tools folder next to Sequence.");
@@ -60,10 +60,17 @@ public sealed partial class FfmpegExportService
         {
             string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
             IReadOnlyList<string> Arguments;
+            bool AudioCopySeparately = false;
+            if (AudioCopyPath is not null && AudioExtensions.Contains(Extension))
+            {
+                throw new InvalidOperationException("An audio export already is the sound. Pick a video format to save a WAV alongside it.");
+            }
+
             if (Preset.Speed == ExportSpeed.Fastest && TryBuildSmartCopyArguments(Project, OutputPath, out IReadOnlyList<string>? SmartArguments))
             {
                 ActiveEncoderName = "Smart copy · no video re-encode";
                 Arguments = SmartArguments;
+                AudioCopySeparately = AudioCopyPath is not null;
             }
             else
             {
@@ -71,7 +78,7 @@ public sealed partial class FfmpegExportService
                     ? VideoEncoder.Cpu
                     : await ResolveVideoEncoderAsync(Project, Extension, FfmpegPath, CancellationToken);
                 ActiveEncoderName = Encoder.DisplayName;
-                Arguments = BuildArguments(Project, OutputPath, Preset, WorkPath, Encoder);
+                Arguments = BuildArguments(Project, OutputPath, Preset, WorkPath, Encoder, AudioCopyPath);
             }
 
             ProcessStartInfo StartInfo = new(FfmpegPath)
@@ -133,6 +140,11 @@ public sealed partial class FfmpegExportService
                 }
 
                 throw new InvalidOperationException($"FFmpeg stopped with exit code {Process.ExitCode}.{Environment.NewLine}{Detail}");
+            }
+
+            if (AudioCopySeparately)
+            {
+                await ExportAsync(Project, AudioCopyPath!, Preset, new Progress<double>(), CancellationToken);
             }
         }
         finally
@@ -230,11 +242,16 @@ public sealed partial class FfmpegExportService
         return BuildArguments(Project, OutputPath, Preset, WorkPath, ResolveConfiguredEncoder(Project, Extension));
     }
 
-    private static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset, string WorkPath, VideoEncoder Encoder)
+    private static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset, string WorkPath, VideoEncoder Encoder, string? AudioCopyPath = null)
     {
         GraphBuilder Builder = new(Project, WorkPath);
         bool AudioOnly = AudioExtensions.Contains(Path.GetExtension(OutputPath));
+        bool AudioCopy = AudioCopyPath is not null && !AudioOnly;
         string Graph = AudioOnly ? Builder.BuildAudio() : $"{Builder.BuildVideo()};{Builder.BuildAudio()}";
+        if (AudioCopy)
+        {
+            Graph += ";[AudioOut]asplit=2[AudioMain][AudioCopy]";
+        }
 
         List<string> Arguments = ["-y", "-hide_banner", "-nostdin"];
         Arguments.AddRange(Builder.Inputs);
@@ -249,7 +266,7 @@ public sealed partial class FfmpegExportService
             Arguments.AddRange(["-map", "[VideoOut]"]);
         }
 
-        Arguments.AddRange(["-map", "[AudioOut]"]);
+        Arguments.AddRange(["-map", AudioCopy ? "[AudioMain]" : "[AudioOut]"]);
         string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
         if (AudioOnly)
         {
@@ -288,6 +305,11 @@ public sealed partial class FfmpegExportService
 
         Arguments.AddRange(["-ar", Number(Project.AudioSampleRate), "-ac", Number(AudioChannels(Project)), "-threads", Number(Project.RenderThreads)]);
         Arguments.AddRange(["-t", Number(Project.Duration), OutputPath]);
+        if (AudioCopy)
+        {
+            Arguments.AddRange(["-map", "[AudioCopy]", "-c:a", "pcm_s16le", "-ar", Number(Project.AudioSampleRate), "-ac", Number(AudioChannels(Project)), "-t", Number(Project.Duration), AudioCopyPath!]);
+        }
+
         return Arguments;
     }
 

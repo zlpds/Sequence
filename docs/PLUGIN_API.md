@@ -101,10 +101,10 @@ Track indexes follow the snapshot's `Tracks` list: video tracks first, top layer
 Sequence can export without opening a window, which suits scripts and scheduled jobs:
 
 ```
-Sequence.exe --export <project.sequence or folder> [--out <folder>] [--preset <name>] [--format mp4|mov|webm|mp3|wav|flac|ogg] [--range]
+Sequence.exe --export <project.sequence or folder> [--out <folder>] [--preset <name>] [--format mp4|mov|webm|mp3|wav|flac|ogg] [--range] [--wav]
 ```
 
-Each project is written as `<project name>.<format>` in `--out`, or next to the project. `--range` exports only the marked range when a project has one. Presets are `High quality`, `Balanced` (the default), `Smaller file`, `Fast export` and `Fastest`. The exit code is 0 when every project exported, 1 when any failed and 2 for bad arguments.
+Each project is written as `<project name>.<format>` in `--out`, or next to the project. `--range` exports only the marked range when a project has one. `--wav` also writes the mixed sound as a WAV next to a video export, from the same render. Presets are `High quality`, `Balanced` (the default), `Smaller file`, `Fast export` and `Fastest`. The exit code is 0 when every project exported, 1 when any failed and 2 for bad arguments.
 
 ## Compatibility
 
