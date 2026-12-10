@@ -26,7 +26,7 @@ Build.cmd
 
 The script builds the Rust media core, publishes a ReadyToRun self-contained Windows app, bundles FFmpeg, and creates `builds/SequenceSetup.exe` when Inno Setup is installed.
 
-The installer always adds Sequence to the Start menu and offers a desktop shortcut. Installed copies check GitHub Releases when they open. Updates can also be checked from Help or with Ctrl+U, and each downloaded installer is checked against GitHub's SHA-256 digest before it runs.
+The installer always adds Sequence to the Start menu and offers a desktop shortcut. Installed copies check GitHub Releases when they open. Updates can also be checked from Help or with Ctrl+U, and each downloaded installer is checked against GitHub's SHA-256 digest before it runs. Clicking Update now closes Sequence, installs the new version in place and opens it again, and the downloaded installer is deleted on the next launch.
 
 ## Release an update
 
