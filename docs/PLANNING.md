@@ -1,23 +1,23 @@
-# Splice planning
+# Sequence planning
 
 ## Product direction
 
-Splice is a local-first video and audio editor for people who want direct tools without generative features, accounts, or cloud processing. The interface should feel made by a small team: warm, quick, readable, and willing to expose useful controls without becoming a cockpit.
+Sequence is a local-first video and audio editor for people who want direct tools without generative features, accounts, or cloud processing. The interface should feel made by a small team: warm, quick, readable, and willing to expose useful controls without becoming a cockpit.
 
 The long-term goal is one editing shell with replaceable media engines, effects, importers, exporters, workspace panels, and automation plugins. Projects remain portable JSON documents with file references. Destructive source edits are never required.
 
 ## Experience principles
 
 - Keep the familiar editor map: assets at the left, a large program monitor in the center, properties at the right, and the timeline across the bottom.
-- Use a small token system for color, spacing, type, borders, and radii so new plugin surfaces look native to Splice.
+- Use a small token system for color, spacing, type, borders, and radii so new plugin surfaces look native to Sequence.
 - Keep primary actions visible and name them plainly. Put advanced tuning in Project Settings instead of hiding it in export-only dialogs.
 - Show format, aspect ratio, performance mode, and export quality before a long render starts.
-- Preserve Windows resize, snap, drag, maximize, and keyboard behavior while drawing Splice's own window chrome.
+- Preserve Windows resize, snap, drag, maximize, and keyboard behavior while drawing Sequence's own window chrome.
 - Prefer calm density: compact editing controls, generous separation between work areas, and blue reserved for actions and selection.
 
 ## Performance position
 
-Splice should feel immediate on launch, remain responsive on hour-long timelines, and stream exports with bounded memory. Performance claims must be backed by repeatable fixtures rather than splash-screen language.
+Sequence should feel immediate on launch, remain responsive on hour-long timelines, and stream exports with bounded memory. Performance claims must be backed by repeatable fixtures rather than splash-screen language.
 
 ### Release targets
 
@@ -40,9 +40,9 @@ The current build already avoids startup network calls, publishes ReadyToRun, in
 | Plugin SDK | C# / .NET | Versioned interfaces for effects and exporters |
 | Media core | Rust | Stable C ABI for performance-sensitive math, buffers, graphs, caching, and decoding work |
 | Codec backend | FFmpeg | Mainstream media probing, decoding, filtering, encoding, and containers |
-| Project format | JSON | Human-readable `.splice` document with assets, clips, text, and settings |
+| Project format | JSON | Human-readable `.sequence` document with assets, clips, text, and settings |
 
-The UI references only editor models and services. Native code is reached through a narrow adapter, and plugins reference `Splice.PluginSdk` rather than the app. That lets the Rust core, FFmpeg command graph, and desktop UI evolve independently.
+The UI references only editor models and services. Native code is reached through a narrow adapter, and plugins reference `Sequence.PluginSdk` rather than the app. That lets the Rust core, FFmpeg command graph, and desktop UI evolve independently.
 
 ## First usable slice
 
@@ -52,7 +52,7 @@ The UI references only editor models and services. Native code is reached throug
 - Add assets to a sequential timeline, select clips, remove clips, and split at the playhead.
 - Apply clip volume, audio fades, three-band EQ, video fades, and dissolves.
 - Add centered text layers with editable copy, font, size, start, and duration.
-- Save and open portable `.splice` project files.
+- Save and open portable `.sequence` project files.
 - Export MP4, MOV, WebM, MP3, WAV, FLAC, and Ogg through FFmpeg.
 - Choose high-quality, balanced, smaller-file, fast, or fastest export presets.
 - Discover exporter and effect plugins from the app's `plugins` folder.

@@ -1,0 +1,525 @@
+<UserControl x:Class="Sequence.App.Controls.InspectorPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Sequence.App.Controls">
+    <UserControl.Resources>
+        <local:EqualsConverter x:Key="Equals" />
+        <local:InvertConverter x:Key="Invert" />
+        <local:EnumLabelConverter x:Key="EnumLabel" />
+        <Style x:Key="Row" TargetType="Grid">
+            <Setter Property="Margin" Value="0,3" />
+        </Style>
+        <Style x:Key="Value" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Section" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="14,0,14,12" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource PanelBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="34" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Border Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+            <DockPanel Margin="12,0" LastChildFill="False">
+                <TextBlock Text="Inspector" Style="{StaticResource PanelTitle}" />
+                <TextBlock Text="{Binding SelectionKindLabel}" DockPanel.Dock="Right" Style="{StaticResource FieldLabel}" />
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <StackPanel Margin="14,12" Visibility="{Binding HasSelection, Converter={StaticResource BooleanToVisibility}}">
+                    <TextBox Text="{Binding SelectedClip.Name, UpdateSourceTrigger=PropertyChanged}" FontSize="13" FontWeight="SemiBold" Style="{StaticResource BareTextBox}" Padding="0" />
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0">
+                        <Run Text="{Binding SelectedClip.Duration, StringFormat={}{0:0.00} s, Mode=OneWay}" /><Run Text="  ·  starts at " /><Run Text="{Binding SelectedClip.Start, StringFormat={}{0:0.00} s, Mode=OneWay}" />
+                    </TextBlock>
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}">
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Frame" Style="{StaticResource SectionTitle}" />
+                            <Border Style="{StaticResource SegmentGroup}" HorizontalAlignment="Stretch">
+                                <UniformGrid Rows="1">
+                                    <RadioButton Content="Fit" Style="{StaticResource Segment}" GroupName="Fit" ToolTip="Show the whole picture, with bars if the shape differs"
+                                                 IsChecked="{Binding SelectedClip.Fit, Converter={StaticResource Equals}, ConverterParameter=Fit}" />
+                                    <RadioButton Content="Fill" Style="{StaticResource Segment}" GroupName="Fit" ToolTip="Crop to fill the frame. Drag in the viewer to choose what stays in shot."
+                                                 IsChecked="{Binding SelectedClip.Fit, Converter={StaticResource Equals}, ConverterParameter=Fill}" />
+                                    <RadioButton Content="Blur fill" Style="{StaticResource Segment}" GroupName="Fit" ToolTip="Fit the picture over a blurred, cropped copy of itself"
+                                                 IsChecked="{Binding SelectedClip.Fit, Converter={StaticResource Equals}, ConverterParameter=Blur}" />
+                                </UniformGrid>
+                            </Border>
+
+                            <Grid Style="{StaticResource Row}" Margin="0,10,0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Zoom" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0.5" Maximum="4" Value="{Binding SelectedClip.Zoom}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Zoom, StringFormat={}{0:0.00}×}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Focus X" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.FocalX}" IsEnabled="{Binding SelectedClip.Keyframes.Count, Converter={StaticResource Equals}, ConverterParameter=0}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.FocalX, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Focus Y" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.FocalY}" IsEnabled="{Binding SelectedClip.Keyframes.Count, Converter={StaticResource Equals}, ConverterParameter=0}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.FocalY, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Drag the picture in the viewer to move it and scroll to zoom. Add keyframes to pan across a shot while it plays." />
+
+                            <DockPanel Margin="0,12,0,0" LastChildFill="False">
+                                <TextBlock Style="{StaticResource FieldLabel}">
+                                    <Run Text="Keyframes" /><Run Text="  " /><Run Text="{Binding SelectedClip.Keyframes.Count, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
+                                </TextBlock>
+                                <Button DockPanel.Dock="Right" Content="&#xE76C;" Style="{StaticResource IconButton}" FontSize="11" ToolTip="Next keyframe" Click="NextKeyframeClick" />
+                                <Button DockPanel.Dock="Right" Content="&#xE76B;" Style="{StaticResource IconButton}" FontSize="11" ToolTip="Previous keyframe" Click="PreviousKeyframeClick" />
+                            </DockPanel>
+                            <UniformGrid Rows="1" Margin="0,4,0,0">
+                                <Button Content="Set key" Margin="0,0,4,0" ToolTip="Add or update a keyframe at the playhead" Click="AddKeyframeClick" />
+                                <Button Content="Remove" Margin="2,0" ToolTip="Remove the keyframe under the playhead" Click="RemoveKeyframeClick" />
+                                <Button Content="Clear" Margin="4,0,0,0" ToolTip="Remove every keyframe on this clip" Click="ClearKeyframesClick" />
+                            </UniformGrid>
+                            <Button Content="Reset framing" Margin="0,8,0,0" HorizontalAlignment="Left" Click="ResetFramingClick" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Transition in" Style="{StaticResource SectionTitle}" />
+                            <ComboBox ItemsSource="{Binding Transitions}" SelectedItem="{Binding SelectedClip.Transition}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Grid Style="{StaticResource Row}" Margin="0,8,0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Length" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0.05" Maximum="5" Value="{Binding SelectedClip.TransitionSeconds}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TransitionSeconds, StringFormat={}{0:0.00} s}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Dissolve and slide transitions blend with the previous clip in exports." />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <Border Style="{StaticResource Section}" Visibility="{Binding IsTextSelected, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Text" Style="{StaticResource SectionTitle}" />
+                        <TextBox Text="{Binding SelectedClip.Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalContentAlignment="Top" Padding="6,5" />
+                        <Grid Style="{StaticResource Row}" Margin="0,10,0,3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Font" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Fonts}" SelectedItem="{Binding SelectedClip.FontFamily}" />
+                        </Grid>
+                        <UniformGrid Rows="1" Margin="64,3,0,3">
+                            <CheckBox Content="Bold" IsChecked="{Binding SelectedClip.TextBold}" />
+                            <CheckBox Content="Italic" IsChecked="{Binding SelectedClip.TextItalic}" />
+                        </UniformGrid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Size" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="{Binding MinimumTextSize}" Maximum="{Binding MaximumTextSize}" Value="{Binding SelectedClip.FontSize}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.FontSize, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Align" Style="{StaticResource FieldLabel}" />
+                            <Border Grid.Column="1" Style="{StaticResource SegmentGroup}" HorizontalAlignment="Stretch">
+                                <UniformGrid Rows="1">
+                                    <RadioButton Content="Left" Style="{StaticResource Segment}" GroupName="TextAlign" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Left}" />
+                                    <RadioButton Content="Center" Style="{StaticResource Segment}" GroupName="TextAlign" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Center}" />
+                                    <RadioButton Content="Right" Style="{StaticResource Segment}" GroupName="TextAlign" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Right}" />
+                                </UniformGrid>
+                            </Border>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Color" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="ColorClick" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Opacity" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.TextOpacity}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextOpacity, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <CheckBox Content="Black outline" IsChecked="{Binding SelectedClip.Outline}" Margin="64,6,0,4" />
+                        <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.Outline}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Outline" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaximumTextOutline}" Value="{Binding SelectedClip.TextOutline}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextOutline, StringFormat={}{0:0.#}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <CheckBox Content="Background box" IsChecked="{Binding SelectedClip.TextBackground}" Margin="64,8,0,4" />
+                        <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.TextBackground}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Box color" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="BackgroundColorClick" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.TextBackground}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Box alpha" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.TextBackgroundOpacity}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextBackgroundOpacity, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.TextBackground}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Padding" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaximumTextPadding}" Value="{Binding SelectedClip.TextPadding}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextPadding, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Across" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.PositionX}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.PositionX, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Down" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.PositionY}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.PositionY, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <UniformGrid Rows="1" Margin="64,6,0,0">
+                            <Button Content="Top" Tag="0.15" Margin="0,0,4,0" Click="TextPlacementClick" />
+                            <Button Content="Middle" Tag="0.5" Margin="2,0" Click="TextPlacementClick" />
+                            <Button Content="Bottom" Tag="0.8" Margin="4,0,0,0" Click="TextPlacementClick" />
+                        </UniformGrid>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="You can also drag text around in the viewer. Trim the clip on the timeline to change how long it stays up." />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Visibility="{Binding IsAudioSelected, Converter={StaticResource BooleanToVisibility}}">
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Level" Style="{StaticResource SectionTitle}" />
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Volume" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="2" Value="{Binding SelectedClip.Volume}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Volume, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Crossfade" Style="{StaticResource SectionTitle}" />
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Fade in" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaximumCrossfadeSeconds}" Value="{Binding SelectedClip.CrossfadeSeconds}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.CrossfadeSeconds, StringFormat={}{0:0.0} s}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <ComboBox Margin="64,4,0,0" ItemsSource="{Binding CrossfadeCurves}" SelectedItem="{Binding SelectedClip.CrossfadeCurve}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Overlap this clip with one on another audio track, then set how quickly they blend." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Equalizer" Style="{StaticResource SectionTitle}" />
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Low" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding SelectedClip.LowEq}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.LowEq, StringFormat={}{0:+0.0;-0.0;0} dB}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Mid" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding SelectedClip.MidEq}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.MidEq, StringFormat={}{0:+0.0;-0.0;0} dB}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="High" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding SelectedClip.HighEq}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.HighEq, StringFormat={}{0:+0.0;-0.0;0} dB}" Style="{StaticResource Value}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Cleanup" Style="{StaticResource SectionTitle}" />
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="High-pass" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1000" Value="{Binding SelectedClip.HighPassHz}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.HighPassHz, StringFormat={}{0:0} Hz}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Low-pass" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="20000" Value="{Binding SelectedClip.LowPassHz}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.LowPassHz, StringFormat={}{0:0} Hz}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Margin="64,2,0,4" Text="0 Hz leaves a filter off." />
+                            <CheckBox Content="Noise gate" IsChecked="{Binding SelectedClip.NoiseGate}" Margin="64,6,0,2" />
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.NoiseGate}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Threshold" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-80" Maximum="-1" Value="{Binding SelectedClip.NoiseGateThresholdDb}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.NoiseGateThresholdDb, StringFormat={}{0:0} dB}" Style="{StaticResource Value}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Dynamics" Style="{StaticResource SectionTitle}" />
+                            <CheckBox Content="Compressor" IsChecked="{Binding SelectedClip.Compressor}" Margin="64,0,0,2" />
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.Compressor}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Threshold" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-60" Maximum="0" Value="{Binding SelectedClip.CompressorThresholdDb}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.CompressorThresholdDb, StringFormat={}{0:0} dB}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.Compressor}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Ratio" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="1" Maximum="20" Value="{Binding SelectedClip.CompressorRatio}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.CompressorRatio, StringFormat={}{0:0.0}:1}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.Compressor}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Attack" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0.1" Maximum="200" Value="{Binding SelectedClip.CompressorAttackMs}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.CompressorAttackMs, StringFormat={}{0:0} ms}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.Compressor}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Release" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="20" Maximum="2000" Value="{Binding SelectedClip.CompressorReleaseMs}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.CompressorReleaseMs, StringFormat={}{0:0} ms}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.Compressor}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Makeup" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="24" Value="{Binding SelectedClip.CompressorMakeupDb}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.CompressorMakeupDb, StringFormat={}{0:0.0} dB}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <CheckBox Content="Limiter" IsChecked="{Binding SelectedClip.Limiter}" Margin="64,8,0,2" />
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.Limiter}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Ceiling" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-20" Maximum="0" Value="{Binding SelectedClip.LimiterCeilingDb}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.LimiterCeilingDb, StringFormat={}{0:0.0} dB}" Style="{StaticResource Value}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Space" Style="{StaticResource SectionTitle}" />
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Room" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.Room}" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Room, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <Border Style="{StaticResource Section}" Visibility="{Binding HasSelection, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Clip fades" Style="{StaticResource SectionTitle}" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Fade in" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaximumFadeSeconds}" Value="{Binding SelectedClip.FadeInSeconds}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.FadeInSeconds, StringFormat={}{0:0.0} s}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Fade out" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaximumFadeSeconds}" Value="{Binding SelectedClip.FadeOutSeconds}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.FadeOutSeconds, StringFormat={}{0:0.0} s}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Picture and text fade visually. Audio fades change the clip's volume." />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Margin="14,14">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasSelection}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="Format" Style="{StaticResource FieldLabel}" />
+                    <TextBlock Text="{Binding Project.FormatLabel}" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
+                    <Button Content="Change format…" HorizontalAlignment="Left" Margin="0,10,0,0" Click="ChangeFormatClick" />
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,14,0,0" Text="Turning a wide video into a short: pick Vertical short, choose how clips should fill the taller frame, then select a clip and drag in the viewer to keep your subject in shot." />
+                    <Button Content="Project settings…" HorizontalAlignment="Left" Margin="0,16,0,0" Click="ProjectSettingsClick" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -4,5 +4,5 @@ target/
 builds/*
 !builds/README.md
 plugins/*.dll
-*.splice.user
+*.sequence.user
 

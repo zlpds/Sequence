@@ -1,0 +1,490 @@
+<Window x:Class="Sequence.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Sequence.App.Controls"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Sequence"
+        Icon="Assets/Sequence.ico"
+        Style="{StaticResource AppWindow}"
+        Width="1600"
+        Height="960"
+        MinWidth="1100"
+        MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        AllowDrop="True"
+        Drop="WindowDrop"
+        DragOver="WindowDragOver"
+        PreviewKeyDown="WindowPreviewKeyDown">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <controls:ScaleConverter x:Key="Scale" />
+        <controls:InvertConverter x:Key="Invert" />
+        <controls:UniformThicknessConverter x:Key="UniformThickness" />
+        <controls:ColorOpacityConverter x:Key="ColorOpacity" />
+    </Window.Resources>
+
+    <Border x:Name="Root" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="24" />
+            </Grid.RowDefinitions>
+
+            <Grid MouseLeftButtonDown="TitleBarMouseDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Path Data="M 0,9 C 0,3 4,0 9,0 L 16,0 L 16,5 L 9,5 C 7,5 5,6.5 5,9 C 5,11.5 7,13 9,13 L 11,13 C 15,13 18,15.5 18,19.5 C 18,24 14.5,27 10,27 L 2,27 L 2,22 L 10,22 C 11.6,22 13,21 13,19.5 C 13,18 11.6,17 10,17 L 9,17 C 4,17 0,14 0,9 Z"
+                          Fill="{DynamicResource AccentBrush}" Height="15" Stretch="Uniform" Margin="0,0,10,0" />
+                    <Button x:Name="HomeButton" Content="&#xE80F;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="All projects" AutomationProperties.Name="All projects"
+                            Click="HomeClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <Button Content="&#xE895;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="Check for updates (Ctrl+U)" AutomationProperties.Name="Check for updates"
+                            Click="CheckUpdatesClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <Menu x:Name="EditorMenu" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <MenuItem Header="_File">
+                            <MenuItem Header="All projects" Click="HomeClick" />
+                            <MenuItem Header="New project…" InputGestureText="Ctrl+N" Click="NewClick" />
+                            <MenuItem Header="Open…" InputGestureText="Ctrl+O" Click="OpenClick" />
+                            <MenuItem Header="Save" InputGestureText="Ctrl+S" Click="SaveClick" />
+                            <MenuItem Header="Save as…" InputGestureText="Ctrl+Shift+S" Click="SaveAsClick" />
+                            <Separator />
+                            <MenuItem Header="Import media…" InputGestureText="Ctrl+I" Click="ImportClick" />
+                            <MenuItem Header="Relink selected media…" Click="RelinkMediaClick" />
+                            <MenuItem Header="Remove unused media" Click="RemoveUnusedMediaClick" />
+                            <MenuItem Header="Export…" InputGestureText="Ctrl+M" Click="ExportClick" />
+                            <Separator />
+                            <MenuItem Header="Project settings…" Click="ProjectSettingsClick" />
+                            <Separator />
+                            <MenuItem Header="Exit" Click="CloseWindowClick" />
+                        </MenuItem>
+                        <MenuItem Header="_Edit">
+                            <MenuItem Header="Undo" InputGestureText="Ctrl+Z" Click="UndoClick" IsEnabled="{Binding CanUndo}" />
+                            <MenuItem Header="Redo" InputGestureText="Ctrl+Shift+Z" Click="RedoClick" IsEnabled="{Binding CanRedo}" />
+                            <Separator />
+                            <MenuItem Header="Split at playhead" InputGestureText="Ctrl+B" Click="SplitClick" />
+                            <MenuItem Header="Duplicate" InputGestureText="Ctrl+D" Click="DuplicateClick" />
+                            <MenuItem Header="Apply dissolve" InputGestureText="Shift+D" Click="ApplyTransitionClick" />
+                            <MenuItem Header="Apply audio crossfade" InputGestureText="Ctrl+Shift+D" Click="ApplyAudioCrossfadeClick" />
+                            <MenuItem Header="Delete" InputGestureText="Del" Click="DeleteClick" />
+                            <MenuItem Header="Ripple delete" InputGestureText="Shift+Del" Click="RippleDeleteClick" />
+                            <MenuItem Header="Unlink audio and video" Click="UnlinkClick" />
+                        </MenuItem>
+                        <MenuItem Header="_Timeline">
+                            <MenuItem Header="Add text" InputGestureText="Ctrl+T" Click="AddTextClick" />
+                            <MenuItem Header="Add video track" Click="AddVideoTrackClick" />
+                            <MenuItem Header="Add audio track" Click="AddAudioTrackClick" />
+                            <Separator />
+                            <MenuItem Header="Change format…" Click="FormatClick" />
+                            <Separator />
+                            <MenuItem Header="Add marker" InputGestureText="M" Click="AddMarkerClick" />
+                            <MenuItem Header="Previous marker" Click="PreviousMarkerClick" />
+                            <MenuItem Header="Next marker" InputGestureText="Shift+M" Click="NextMarkerClick" />
+                            <MenuItem Header="Remove marker at playhead" Click="DeleteMarkerClick" />
+                            <Separator />
+                            <MenuItem Header="Set range in" InputGestureText="I" Click="SetRangeInClick" />
+                            <MenuItem Header="Set range out" InputGestureText="O" Click="SetRangeOutClick" />
+                            <MenuItem Header="Clear range" InputGestureText="Alt+X" Click="ClearRangeClick" />
+                            <Separator />
+                            <MenuItem Header="Snapping" InputGestureText="N" IsCheckable="True" IsChecked="{Binding SnapEnabled}" />
+                            <MenuItem Header="Zoom to fit" InputGestureText="Shift+Z" Click="ZoomFitClick" />
+                        </MenuItem>
+                        <MenuItem Header="_View" SubmenuOpened="ViewMenuOpened">
+                            <MenuItem Header="Mixer" IsCheckable="True" IsChecked="{Binding ShowMixer}" />
+                            <MenuItem Header="Safe zones" IsCheckable="True" IsChecked="{Binding Project.ShowSafeAreas}" />
+                            <Separator />
+                            <MenuItem x:Name="ThemeMenu" Header="Theme">
+                                <MenuItem Header="Dark" Tag="Dark" Click="ThemeClick" />
+                                <MenuItem Header="Midnight" Tag="Midnight" Click="ThemeClick" />
+                                <MenuItem Header="Light" Tag="Light" Click="ThemeClick" />
+                            </MenuItem>
+                        </MenuItem>
+                        <MenuItem Header="_Plugins">
+                            <MenuItem Header="Commands" ItemsSource="{Binding PluginCommands}">
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="Header" Value="{Binding DisplayName}" />
+                                        <Setter Property="ToolTip" Value="{Binding Description}" />
+                                        <EventSetter Event="Click" Handler="PluginCommandClick" />
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
+                            <MenuItem Header="Exporters" ItemsSource="{Binding PluginExporters}">
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="Header" Value="{Binding DisplayName}" />
+                                        <Setter Property="ToolTip" Value="{Binding Description}" />
+                                        <EventSetter Event="Click" Handler="PluginExporterClick" />
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
+                            <MenuItem Header="Plugin components are loaded from the plugins folder" IsEnabled="False" />
+                        </MenuItem>
+                        <MenuItem Header="_Help" SubmenuOpened="HelpMenuOpened">
+                            <MenuItem Header="Check for updates…" InputGestureText="Ctrl+U" Click="CheckUpdatesClick" />
+                            <MenuItem x:Name="AutomaticUpdatesMenu" Header="Check automatically" IsCheckable="True" Click="AutomaticUpdatesClick" />
+                            <Separator />
+                            <MenuItem Header="View releases on GitHub" Click="ViewReleasesClick" />
+                            <MenuItem x:Name="VersionMenu" IsEnabled="False" />
+                        </MenuItem>
+                    </Menu>
+                </StackPanel>
+
+                <StackPanel x:Name="ProjectTitle" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBox Text="{Binding Project.ProjectName, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource BareTextBox}"
+                             MinWidth="80"
+                             TextAlignment="Center"
+                             FontWeight="SemiBold"
+                             ToolTip="Project name"
+                             shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <Button Content="&#xE713;" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="12" ToolTip="Project settings" AutomationProperties.Name="Project settings"
+                            Click="ProjectSettingsClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <TextBlock Text="{Binding Project.FormatLabel}" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                </StackPanel>
+
+                <Button x:Name="ExportButton"
+                        Grid.Column="2"
+                        Content="Export"
+                        Style="{StaticResource AccentButton}"
+                        Height="26"
+                        Padding="16,0"
+                        Margin="0,0,10,0"
+                        VerticalAlignment="Center"
+                        ToolTip="Export (Ctrl+M)"
+                        Click="ExportClick"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Content="&#xE921;" Style="{StaticResource ChromeButton}" Click="MinimizeClick" />
+                    <Button x:Name="MaximizeButton" Content="&#xE922;" Style="{StaticResource ChromeButton}" Click="MaximizeClick" />
+                    <Button Content="&#xE8BB;" Style="{StaticResource CloseButton}" Click="CloseWindowClick" />
+                </StackPanel>
+            </Grid>
+
+            <Grid x:Name="EditorArea" Grid.Row="1" Margin="4,0,4,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="220" />
+                    <RowDefinition Height="4" />
+                    <RowDefinition Height="340" MinHeight="170" />
+                </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="268" MinWidth="180" />
+                        <ColumnDefinition Width="4" />
+                        <ColumnDefinition Width="*" MinWidth="360" />
+                        <ColumnDefinition Width="4" />
+                        <ColumnDefinition Width="300" MinWidth="250" />
+                    </Grid.ColumnDefinitions>
+
+                    <controls:MediaPoolPanel />
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+
+                    <Grid Grid.Column="2" Background="{DynamicResource PanelBrush}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="34" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="40" />
+                        </Grid.RowDefinitions>
+                        <Border Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                            <DockPanel Margin="12,0,4,0" LastChildFill="False">
+                                <TextBlock Text="Viewer" Style="{StaticResource PanelTitle}" />
+                                <ToggleButton DockPanel.Dock="Right" Content="&#xE8A9;" IsChecked="{Binding Project.ShowSafeAreas}" ToolTip="Safe zones. On vertical formats this shades the areas app buttons and captions usually cover." />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="Auto" Padding="8,0" ToolTip="Change the timeline format" Click="FormatClick">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Project.AspectRatio}" FontFamily="{StaticResource UiFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="{Binding Project.ResolutionLabel}" FontFamily="{StaticResource UiFont}" FontSize="11" Margin="6,0" />
+                                        <TextBlock Text="&#xE70D;" FontSize="8" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </DockPanel>
+                        </Border>
+
+                        <Border x:Name="ViewerHost"
+                                Grid.Row="1"
+                                Background="{DynamicResource ViewerBackdropBrush}"
+                                ClipToBounds="True"
+                                MouseLeftButtonDown="ViewerMouseDown"
+                                MouseMove="ViewerMouseMove"
+                                MouseLeftButtonUp="ViewerMouseUp"
+                                MouseWheel="ViewerMouseWheel">
+                            <Grid>
+                                <Viewbox Margin="16" Stretch="Uniform">
+                                    <Canvas x:Name="ViewerCanvas"
+                                            Width="{Binding Project.CanvasWidth}"
+                                            Height="{Binding Project.CanvasHeight}"
+                                            Background="Black"
+                                            ClipToBounds="{Binding IsReframing, Converter={StaticResource Invert}}">
+                                        <Canvas Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" Opacity="{Binding ViewerClip.PreviewOpacity}">
+                                            <Canvas Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" ClipToBounds="True"
+                                                    Visibility="{Binding ViewerShowsBlur, Converter={StaticResource BooleanToVisibility}}">
+                                                <Rectangle Canvas.Left="{Binding ViewerBackdrop.X}" Canvas.Top="{Binding ViewerBackdrop.Y}" Width="{Binding ViewerBackdrop.Width}" Height="{Binding ViewerBackdrop.Height}">
+                                                    <Rectangle.Fill>
+                                                        <VisualBrush Visual="{Binding ElementName=Picture}" Stretch="Fill" />
+                                                    </Rectangle.Fill>
+                                                    <Rectangle.Effect>
+                                                        <BlurEffect Radius="40" KernelType="Gaussian" />
+                                                    </Rectangle.Effect>
+                                                </Rectangle>
+                                            </Canvas>
+
+                                            <Grid x:Name="Picture"
+                                                  Canvas.Left="{Binding ViewerRect.X}"
+                                                  Canvas.Top="{Binding ViewerRect.Y}"
+                                                  Width="{Binding ViewerRect.Width}"
+                                                  Height="{Binding ViewerRect.Height}">
+                                                <Grid.Style>
+                                                    <Style TargetType="Grid">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ViewerClip}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Hidden" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Grid.Style>
+                                                <MediaElement x:Name="VideoPlayer" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" IsMuted="True" Stretch="Fill" />
+                                                <MediaElement x:Name="StandbyPlayer" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" IsMuted="True" Stretch="Fill" />
+                                                <Image Source="{Binding ViewerImage}" Stretch="Fill" />
+                                            </Grid>
+                                        </Canvas>
+
+                                        <ItemsControl x:Name="ViewerTexts" ItemsSource="{Binding ActiveTexts}" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <controls:AnchorCanvas />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemContainerStyle>
+                                                <Style TargetType="ContentPresenter">
+                                                    <Setter Property="Opacity" Value="{Binding PreviewOpacity}" />
+                                                    <Setter Property="Canvas.Left">
+                                                        <Setter.Value>
+                                                            <MultiBinding Converter="{StaticResource Scale}">
+                                                                <Binding Path="PositionX" />
+                                                                <Binding Path="DataContext.Project.CanvasWidth" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                            </MultiBinding>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                    <Setter Property="Canvas.Top">
+                                                        <Setter.Value>
+                                                            <MultiBinding Converter="{StaticResource Scale}">
+                                                                <Binding Path="PositionY" />
+                                                                <Binding Path="DataContext.Project.CanvasHeight" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                            </MultiBinding>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </ItemsControl.ItemContainerStyle>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border x:Name="TextBox" Opacity="{Binding TextOpacity}">
+                                                        <Border.Background>
+                                                            <MultiBinding Converter="{StaticResource ColorOpacity}">
+                                                                <Binding Path="TextBackgroundColor" />
+                                                                <Binding Path="TextBackgroundOpacity" />
+                                                                <Binding Path="TextBackground" />
+                                                            </MultiBinding>
+                                                        </Border.Background>
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Padding" Value="0" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding TextBackground}" Value="True">
+                                                                        <Setter Property="Padding" Value="{Binding TextPadding, Converter={StaticResource UniformThickness}}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <controls:OutlinedText x:Name="Words"
+                                                                               Text="{Binding Text}"
+                                                                               FontFamily="{Binding FontFamily}"
+                                                                               FontSize="{Binding FontSize}"
+                                                                               Foreground="{Binding TextColor}"
+                                                                               Outline="{Binding TextOutline}"
+                                                                               Cursor="SizeAll" />
+                                                    </Border>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding FontFamily}" Value="Segoe UI Bold">
+                                                            <Setter TargetName="Words" Property="FontFamily" Value="Segoe UI" />
+                                                            <Setter TargetName="Words" Property="FontWeight" Value="Bold" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TextBold}" Value="True">
+                                                            <Setter TargetName="Words" Property="FontWeight" Value="Bold" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TextItalic}" Value="True">
+                                                            <Setter TargetName="Words" Property="FontStyle" Value="Italic" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TextAlignment}" Value="Left">
+                                                            <Setter TargetName="Words" Property="TextAlignment" Value="Left" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TextAlignment}" Value="Right">
+                                                            <Setter TargetName="Words" Property="TextAlignment" Value="Right" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Outline}" Value="False">
+                                                            <Setter TargetName="Words" Property="Outline" Value="0" />
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <Grid Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" IsHitTestVisible="False">
+                                            <Grid.Style>
+                                                <Style TargetType="Grid">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding Project.ShowSafeAreas}" Value="True" />
+                                                                <Condition Binding="{Binding Project.IsPortrait}" Value="False" />
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Grid.Style>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="5*" />
+                                                <ColumnDefinition Width="90*" />
+                                                <ColumnDefinition Width="5*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="5*" />
+                                                <RowDefinition Height="90*" />
+                                                <RowDefinition Height="5*" />
+                                            </Grid.RowDefinitions>
+                                            <Grid Grid.Row="1" Grid.Column="1">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="5*" />
+                                                    <ColumnDefinition Width="80*" />
+                                                    <ColumnDefinition Width="5*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="5*" />
+                                                    <RowDefinition Height="80*" />
+                                                    <RowDefinition Height="5*" />
+                                                </Grid.RowDefinitions>
+                                                <Rectangle Grid.RowSpan="3" Grid.ColumnSpan="3" Stroke="#80FFFFFF" StrokeThickness="2" StrokeDashArray="6 4" />
+                                                <Rectangle Grid.Row="1" Grid.Column="1" Stroke="#59FFFFFF" StrokeThickness="2" />
+                                            </Grid>
+                                        </Grid>
+
+                                        <Grid Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" IsHitTestVisible="False">
+                                            <Grid.Style>
+                                                <Style TargetType="Grid">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding Project.ShowSafeAreas}" Value="True" />
+                                                                <Condition Binding="{Binding Project.IsPortrait}" Value="True" />
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Grid.Style>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="84*" />
+                                                <ColumnDefinition Width="16*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="8*" />
+                                                <RowDefinition Height="40*" />
+                                                <RowDefinition Height="30*" />
+                                                <RowDefinition Height="22*" />
+                                            </Grid.RowDefinitions>
+                                            <Rectangle Grid.ColumnSpan="2" Fill="#40E5484D" />
+                                            <Rectangle Grid.Row="2" Grid.Column="1" Fill="#40E5484D" />
+                                            <Rectangle Grid.Row="3" Grid.ColumnSpan="2" Fill="#40E5484D" />
+                                            <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="Covered by app UI" Foreground="#CCFFFFFF" FontSize="44" FontWeight="SemiBold" Margin="40" VerticalAlignment="Bottom" />
+                                        </Grid>
+
+                                        <Border Canvas.Left="-6000" Canvas.Top="-6000" BorderThickness="6000" BorderBrush="#B0000000" IsHitTestVisible="False"
+                                                Visibility="{Binding IsReframing, Converter={StaticResource BooleanToVisibility}}">
+                                            <Rectangle Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="4" />
+                                        </Border>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Nothing under the playhead"
+                                           Foreground="{DynamicResource TextDimBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           IsHitTestVisible="False"
+                                           Visibility="{Binding IsViewerEmpty, Converter={StaticResource BooleanToVisibility}}" />
+                            </Grid>
+                        </Border>
+
+                        <Grid Grid.Row="2" Margin="12,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding PlayheadLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="&#xE892;" Style="{StaticResource IconButton}" ToolTip="Go to start (Home)" Click="GoToStartClick" />
+                                <Button Content="&#xE76B;" Style="{StaticResource IconButton}" FontSize="12" ToolTip="Previous frame (Left)" Click="PreviousFrameClick" />
+                                <Button Style="{StaticResource IconButton}" Width="36" Height="32" FontSize="18" Foreground="{DynamicResource TextBrush}" ToolTip="Play or pause (Space)" Click="PlayClick">
+                                    <Button.Content>
+                                        <TextBlock>
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="&#xE768;" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                            <Setter Property="Text" Value="&#xE769;" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Button.Content>
+                                </Button>
+                                <Button Content="&#xE76C;" Style="{StaticResource IconButton}" FontSize="12" ToolTip="Next frame (Right)" Click="NextFrameClick" />
+                                <Button Content="&#xE893;" Style="{StaticResource IconButton}" ToolTip="Go to end (End)" Click="GoToEndClick" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding DurationLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                    </Grid>
+
+                    <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" />
+                    <controls:InspectorPanel Grid.Column="4" IsEnabled="{Binding IsSelectionEditable}" />
+                </Grid>
+
+                <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <controls:TimelineView x:Name="Timeline" />
+                    <controls:MixerPanel Grid.Column="1" Margin="4,0,0,0" Visibility="{Binding ShowMixer, Converter={StaticResource BooleanToVisibility}}" />
+                </Grid>
+            </Grid>
+
+            <Grid x:Name="StatusBar" Grid.Row="2" Margin="12,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Status}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ProgressBar Width="140" Height="4" Maximum="1" Value="{Binding ExportProgress}" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource ControlBrush}" BorderThickness="0" Margin="0,0,12,0"
+                                 Visibility="{Binding IsExporting, Converter={StaticResource BooleanToVisibility}}" />
+                    <TextBlock x:Name="PluginStatus" Style="{StaticResource FieldLabel}" />
+                </StackPanel>
+            </Grid>
+
+            <controls:LibraryView x:Name="Library" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed" />
+        </Grid>
+    </Border>
+</Window>

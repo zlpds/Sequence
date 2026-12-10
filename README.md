@@ -1,32 +1,32 @@
-# Splice
+# Sequence
 
-Splice is a local-first video and audio editor with no generative features, accounts, or cloud processing. It opens to a projects screen and keeps rendering on the machine, with a native Rust core and a streaming FFmpeg backend built for long projects.
+Sequence is a local-first video and audio editor with no generative features, accounts, or cloud processing. It opens to a projects screen and keeps rendering on the machine, with a native Rust core and a streaming FFmpeg backend built for long projects.
 
 Export is built around the quickest safe path. The Fastest preset copies untouched H.264 and HEVC video directly into MP4 or MOV instead of encoding it again. Cut-only timelines use a compact concat render path, while changed projects can use NVIDIA NVENC, Intel Quick Sync, AMD AMF, or a CPU fallback. Auto keeps small renders on the CPU and tests hardware encoders for larger frames, and the progress line shows which one is doing the work.
 
 The current Windows build has a multi-track timeline with linked video and audio, trimming, snapping, splitting, duplication, ripple delete, track locking, markers, in/out ranges, and undo. It also has a mixer with per-track faders, pan, mute, solo and meters, adjustable audio crossfades, styled text clips, three-band EQ, high- and low-pass filters, a noise gate, compressor, limiter, room effect, fades, dissolves, and slide transitions. It opens in a dark theme, and Midnight and Light are under View > Theme.
 
-Every project shows up on the projects screen with a thumbnail, its length and its shape. The thumbnail is the first shot on the timeline unless you give the project a cover image, which is handy for planning a video before any footage exists. The gear next to a project's name opens its settings, both on that screen and in the editor's title bar. New projects are saved to Documents\Splice Projects the moment you create them.
+Every project shows up on the projects screen with a thumbnail, its length and its shape. The thumbnail is the first shot on the timeline unless you give the project a cover image, which is handy for planning a video before any footage exists. The gear next to a project's name opens its settings, both on that screen and in the editor's title bar. New projects are saved to Documents\Sequence Projects the moment you create them.
 
-Edits are autosaved every 30 seconds to a separate copy, so the project file only changes when you save. If Splice closes before you save, that project's card says "Unsaved changes" and opening it asks whether to restore the autosave or go back to the last save. Leaving a project with unsaved edits asks first. Missing media can be relinked from the media panel or File menu, and unused media can be cleared without touching files on disk.
+Edits are autosaved every 30 seconds to a separate copy, so the project file only changes when you save. If Sequence closes before you save, that project's card says "Unsaved changes" and opening it asks whether to restore the autosave or go back to the last save. Leaving a project with unsaved edits asks first. Missing media can be relinked from the media panel or File menu, and unused media can be cleared without touching files on disk.
 
 Playback follows the video decoder instead of forcing it to catch up, so long files don't stutter from repeated seeks. The next clip is loaded into a second player before the playhead reaches the cut, and the sound from video files comes from a small cached audio copy so the whole file isn't decoded twice.
 
 Turning a wide video into a short takes two steps. Pick Vertical short from the format menu above the viewer, and choose whether clips crop to fill, sit over a blurred copy of themselves, or keep black bars. Then drag any clip in the viewer to keep the subject in shot. Keyframes let the frame pan across a shot while it plays, and the safe zone overlay shades the parts that app buttons and captions usually cover. The export uses the same framing maths as the viewer, so what you line up is what you get.
 
-Splice is split into replaceable layers instead of one large editor executable. The WPF shell, project format, C# plugin SDK, Rust media core, and codec backend have narrow boundaries. Plugins can register exporters, effects, importers, commands, and workspace descriptors through API 1.2. Plugin commands and exporters appear under Plugins, and registered importers extend the media picker.
+Sequence is split into replaceable layers instead of one large editor executable. The WPF shell, project format, C# plugin SDK, Rust media core, and codec backend have narrow boundaries. Plugins can register exporters, effects, importers, commands, and workspace descriptors through API 1.2. Plugin commands and exporters appear under Plugins, and registered importers extend the media picker.
 
 ## Run a build
 
-Open `builds/Splice/Splice.exe` after running:
+Open `builds/Sequence/Sequence.exe` after running:
 
 ```powershell
 Build.cmd
 ```
 
-The script builds the Rust media core, publishes a ReadyToRun self-contained Windows app, bundles FFmpeg, and creates `builds/SpliceSetup.exe` when Inno Setup is installed.
+The script builds the Rust media core, publishes a ReadyToRun self-contained Windows app, bundles FFmpeg, and creates `builds/SequenceSetup.exe` when Inno Setup is installed.
 
-The installer always adds Splice to the Start menu and offers a desktop shortcut. Installed copies check GitHub Releases when they open. Updates can also be checked from Help or with Ctrl+U, and each downloaded installer is checked against GitHub's SHA-256 digest before it runs.
+The installer always adds Sequence to the Start menu and offers a desktop shortcut. Installed copies check GitHub Releases when they open. Updates can also be checked from Help or with Ctrl+U, and each downloaded installer is checked against GitHub's SHA-256 digest before it runs.
 
 ## Release an update
 
@@ -61,10 +61,10 @@ The release workflow builds the installer and portable ZIP, then publishes them 
 ## Develop
 
 ```powershell
-dotnet run --project src/Splice.App
-dotnet run --project tests/Splice.Smoke -- C:\tools\ffmpeg.exe
+dotnet run --project src/Sequence.App
+dotnet run --project tests/Sequence.Smoke -- C:\tools\ffmpeg.exe
 cargo test
 ```
 
-FFmpeg has to be on PATH for thumbnails, waveforms and export when running from source. Built copies use the one in `tools`. Architecture and upcoming milestones are in [docs/PLANNING.md](docs/PLANNING.md). Plugin assemblies implementing `ISplicePlugin` can be placed in the built app's `plugins` folder.
+FFmpeg has to be on PATH for thumbnails, waveforms and export when running from source. Built copies use the one in `tools`. Architecture and upcoming milestones are in [docs/PLANNING.md](docs/PLANNING.md). Plugin assemblies implementing `ISequencePlugin` can be placed in the built app's `plugins` folder.
 

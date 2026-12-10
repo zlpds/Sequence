@@ -3,7 +3,7 @@ param([string]$Version)
 $ErrorActionPreference = "Stop"
 $ProjectRoot = $PSScriptRoot
 $BuildsPath = [IO.Path]::GetFullPath((Join-Path $ProjectRoot "builds"))
-$OutputPath = [IO.Path]::GetFullPath((Join-Path $BuildsPath "Splice"))
+$OutputPath = [IO.Path]::GetFullPath((Join-Path $BuildsPath "Sequence"))
 $CargoPath = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
 $FfmpegCachePath = Join-Path $BuildsPath "cache\ffmpeg"
 $BuildProperties = [xml](Get-Content (Join-Path $ProjectRoot "Directory.Build.props") -Raw)
@@ -43,7 +43,7 @@ if (-not $FfmpegPath) {
 }
 
 if (-not (Test-Path $FfmpegPath)) {
-    $DownloadPath = Join-Path $env:TEMP "SpliceFfmpeg-$([Guid]::NewGuid().ToString('N'))"
+    $DownloadPath = Join-Path $env:TEMP "SequenceFfmpeg-$([Guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Force -Path $DownloadPath | Out-Null
     try {
         $ArchivePath = Join-Path $DownloadPath "ffmpeg.zip"
@@ -77,7 +77,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "The Rust media core did not build."
 }
 
-dotnet publish (Join-Path $ProjectRoot "src\Splice.App\Splice.App.csproj") `
+dotnet publish (Join-Path $ProjectRoot "src\Sequence.App\Sequence.App.csproj") `
     --configuration Release `
     --runtime win-x64 `
     --self-contained true `
@@ -87,7 +87,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "The desktop app did not publish."
 }
 
-Copy-Item (Join-Path $ProjectRoot "target\release\splice_media_core.dll") $OutputPath -Force
+Copy-Item (Join-Path $ProjectRoot "target\release\sequence_media_core.dll") $OutputPath -Force
 Copy-Item (Join-Path $ProjectRoot "THIRD_PARTY_NOTICES.md") $OutputPath -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $OutputPath "plugins") | Out-Null
 
@@ -106,14 +106,14 @@ $InnoCandidates = @(
 )
 $InnoPath = $InnoCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($InnoPath) {
-    & $InnoPath "/DAppVersion=$BuildVersion" (Join-Path $ProjectRoot "installer\Splice.iss")
+    & $InnoPath "/DAppVersion=$BuildVersion" (Join-Path $ProjectRoot "installer\Sequence.iss")
     if ($LASTEXITCODE -ne 0) {
         throw "The setup wizard did not compile."
     }
 }
 
-Write-Host "Portable build: $OutputPath\Splice.exe"
-if (Test-Path (Join-Path $ProjectRoot "builds\SpliceSetup.exe")) {
-    Write-Host "Setup wizard: $(Join-Path $ProjectRoot 'builds\SpliceSetup.exe')"
+Write-Host "Portable build: $OutputPath\Sequence.exe"
+if (Test-Path (Join-Path $ProjectRoot "builds\SequenceSetup.exe")) {
+    Write-Host "Setup wizard: $(Join-Path $ProjectRoot 'builds\SequenceSetup.exe')"
 }
 

@@ -1,0 +1,121 @@
+namespace Sequence.App;
+
+using Sequence.App.Models;
+
+public static class Config
+{
+    public const string AppName = "Sequence";
+    public const string ProjectExtension = ".sequence";
+    public const string PluginFolderName = "plugins";
+    public const string DefaultTheme = "Dark";
+    public const string RepositoryUrl = "https://github.com/zlpds/Sequence";
+    public const string ReleasesUrl = "https://github.com/zlpds/Sequence/releases";
+    public const string LatestReleaseApiUrl = "https://api.github.com/repos/zlpds/Sequence/releases/latest";
+    public const string UpdateInstallerName = "SequenceSetup.exe";
+    public const int UpdateTimeoutSeconds = 15;
+
+    public const double DefaultClipSeconds = 10;
+    public const double DefaultImageSeconds = 5;
+    public const double DefaultTextSeconds = 3;
+    public const double DefaultTextSize = 72;
+    public const double MinimumTextSize = 16;
+    public const double MaximumTextSize = 240;
+    public const double MaximumTextOutline = 12;
+    public const double MaximumTextPadding = 80;
+    public const double MinimumClipSeconds = 0.1;
+    public const double DissolveSeconds = 0.5;
+    public const double FadeTransitionSeconds = 0.35;
+    public const double MinimumTransitionSeconds = 0.05;
+    public const double MaximumTransitionSeconds = 5;
+    public const double MaximumFadeSeconds = 5;
+    public const double MaximumCrossfadeSeconds = 5;
+    public const double MinimumFilterHz = 20;
+    public const double MaximumFilterHz = 20_000;
+
+    public const double VideoTrackHeight = 62;
+    public const double AudioTrackHeight = 54;
+    public const double DefaultPixelsPerSecond = 40;
+    public const double MinimumPixelsPerSecond = 0.5;
+    public const double MaximumPixelsPerSecond = 600;
+    public const double SnapPixels = 8;
+    public const double EditPointTolerance = 1e-6;
+    public const double TrimHandlePixels = 7;
+    public const double TimelineTailSeconds = 30;
+
+    public const double SilenceDb = -60;
+    public const double MaximumGainDb = 12;
+    public const double MinimumZoom = 0.5;
+    public const double MaximumZoom = 4;
+    public const int PeaksPerSecond = 100;
+    public const int WaveformMemoryMegabytes = 256;
+    public const int UndoLimit = 200;
+    public const double PlaybackVideoDriftSeconds = 1;
+    public const double PlaybackClockFollowRate = 0.1;
+    public const double PlaybackStartTimeoutSeconds = 1;
+    public const double PlaybackVideoSettleSeconds = 0.5;
+    public const double PlaybackAudioDriftSeconds = 0.25;
+    public const double PlaybackAudioSettleSeconds = 1;
+    public const double PlaybackResumeToleranceSeconds = 0.3;
+    public const int AutosaveSeconds = 30;
+    public const int AutoCpuMaxPixels = 1280 * 720;
+    public static readonly int ImportWorkers = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
+
+    public static readonly IReadOnlyList<string> Themes = ["Dark", "Midnight", "Light"];
+
+    public static readonly IReadOnlyDictionary<string, string> Fonts = new Dictionary<string, string>
+    {
+        ["Segoe UI"] = "segoeui.ttf",
+        ["Segoe UI Bold"] = "segoeuib.ttf",
+        ["Arial"] = "arial.ttf",
+        ["Arial Black"] = "ariblk.ttf",
+        ["Impact"] = "impact.ttf",
+        ["Georgia"] = "georgia.ttf",
+        ["Consolas"] = "consola.ttf",
+        ["Times New Roman"] = "times.ttf"
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> BoldFonts = new Dictionary<string, string>
+    {
+        ["Segoe UI"] = "segoeuib.ttf",
+        ["Segoe UI Bold"] = "segoeuib.ttf",
+        ["Arial"] = "arialbd.ttf",
+        ["Arial Black"] = "ariblk.ttf",
+        ["Impact"] = "impact.ttf",
+        ["Georgia"] = "georgiab.ttf",
+        ["Consolas"] = "consolab.ttf",
+        ["Times New Roman"] = "timesbd.ttf"
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> ItalicFonts = new Dictionary<string, string>
+    {
+        ["Segoe UI"] = "segoeuii.ttf",
+        ["Arial"] = "ariali.ttf",
+        ["Georgia"] = "georgiai.ttf",
+        ["Consolas"] = "consolai.ttf",
+        ["Times New Roman"] = "timesi.ttf"
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> BoldItalicFonts = new Dictionary<string, string>
+    {
+        ["Segoe UI"] = "segoeuiz.ttf",
+        ["Segoe UI Bold"] = "segoeuiz.ttf",
+        ["Arial"] = "arialbi.ttf",
+        ["Georgia"] = "georgiaz.ttf",
+        ["Consolas"] = "consolaz.ttf",
+        ["Times New Roman"] = "timesbi.ttf"
+    };
+
+    public static readonly IReadOnlyList<string> TextColors = ["#FFFFFF", "#FFE14D", "#111111", "#FF5A5F", "#4DD6FF", "#7CFF8A"];
+
+    public static readonly IReadOnlyList<string> MarkerColors = ["#4D9DFF", "#FFE14D", "#FF7A85", "#7CFF8A", "#C58CFF"];
+
+    public static readonly IReadOnlyList<PlatformPreset> PlatformPresets =
+    [
+        new("Widescreen 1080p", "YouTube and most players", 1920, 1080, 30, 8_000, 384),
+        new("Vertical short", "Shorts, Reels, TikTok", 1080, 1920, 30, 10_000, 256),
+        new("Portrait 4:5", "Instagram and Facebook feed", 1080, 1350, 30, 8_000, 256),
+        new("Square", "Feeds and ads", 1080, 1080, 30, 8_000, 256),
+        new("4K UHD", "Masters and big screens", 3840, 2160, 30, 45_000, 384),
+        new("Cinema 2.39:1", "Letterboxed scope look", 1920, 804, 24, 8_000, 384)
+    ];
+}

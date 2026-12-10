@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "splice-media-core"
+name = "sequence-media-core"
 version = "0.1.0"

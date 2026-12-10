@@ -7,7 +7,7 @@
             "type": "process",
             "args": [
                 "build",
-                "${workspaceFolder}/Splice.sln",
+                "${workspaceFolder}/Sequence.sln",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary;ForceNoAlign"
             ],
@@ -19,7 +19,7 @@
             "type": "process",
             "args": [
                 "publish",
-                "${workspaceFolder}/Splice.sln",
+                "${workspaceFolder}/Sequence.sln",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary;ForceNoAlign"
             ],
@@ -33,7 +33,7 @@
                 "watch",
                 "run",
                 "--project",
-                "${workspaceFolder}/src/Splice.App/Splice.App.csproj"
+                "${workspaceFolder}/src/Sequence.App/Sequence.App.csproj"
             ],
             "problemMatcher": "$msCompile"
         }

@@ -1,6 +1,6 @@
 param(
-    [string]$OutputPath = (Join-Path $PSScriptRoot "..\src\Splice.App\Assets\Splice.ico"),
-    [string]$PreviewPath = (Join-Path $PSScriptRoot "..\src\Splice.App\Assets\Splice.png")
+    [string]$OutputPath = (Join-Path $PSScriptRoot "..\src\Sequence.App\Assets\Sequence.ico"),
+    [string]$PreviewPath = (Join-Path $PSScriptRoot "..\src\Sequence.App\Assets\Sequence.png")
 )
 
 $ErrorActionPreference = "Stop"

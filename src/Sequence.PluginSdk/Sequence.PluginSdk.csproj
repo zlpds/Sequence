@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Sequence.PluginSdk</AssemblyName>
+    <RootNamespace>Sequence.PluginSdk</RootNamespace>
+  </PropertyGroup>
+</Project>
+

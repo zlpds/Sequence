@@ -1,0 +1,209 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Sequence.App;
+using Sequence.App.Models;
+using Sequence.App.Services;
+using Sequence.App.ViewModels;
+
+namespace Sequence.UiSmoke;
+
+public static class Program
+{
+    [STAThread]
+    public static void Main(string[] Arguments)
+    {
+        if (Arguments.Length < 1)
+        {
+            throw new ArgumentException("Pass a PNG output path, then optionally a theme name, a format preset index and media files.");
+        }
+
+        Sequence.App.App Application = new();
+        Application.InitializeComponent();
+        CheckPlaybackResume();
+        CheckUpdates();
+
+        MainWindow Window = new()
+        {
+            Width = 1600,
+            Height = 960,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -10_000,
+            Top = -10_000,
+            ShowInTaskbar = false
+        };
+        Window.Show();
+        Pump(300);
+        Render(Window, Path.ChangeExtension(Arguments[0], ".library.png"));
+        Window.ShowEditor();
+
+        MainViewModel Editor = Window.Editor;
+        if (Arguments.Length > 3)
+        {
+            IReadOnlyList<MediaAsset> Assets = MediaImportService.CreateAssets(Arguments.Skip(3));
+            Wait(Editor.ImportAsync(Assets));
+            foreach (MediaAsset Asset in Assets)
+            {
+                Editor.AppendAsset(Asset);
+            }
+
+            CheckEditing(Editor);
+            int Preset = int.Parse(Arguments[2]);
+            if (Preset >= 0)
+            {
+                Editor.ApplyFormat(Config.PlatformPresets[Preset], FitMode.Fill);
+            }
+
+            Editor.PlayheadSeconds = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Image).Start + 1;
+            Editor.AddText();
+            Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Text);
+            Editor.Project.ShowSafeAreas = true;
+        }
+
+        Pump(500);
+        ThemeService.Apply(Arguments.Length > 1 ? Arguments[1] : Config.DefaultTheme, false);
+        Pump(1000);
+        Render(Window, Arguments[0]);
+        Render(new FormatWindow(Editor), Path.ChangeExtension(Arguments[0], ".format.png"));
+        Render(new ProjectSettingsWindow(Editor, true), Path.ChangeExtension(Arguments[0], ".export.png"));
+        Render(new ProjectSettingsWindow(Editor, false), Path.ChangeExtension(Arguments[0], ".settings.png"));
+        Render(new NewProjectWindow(), Path.ChangeExtension(Arguments[0], ".new.png"));
+        typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
+        Window.Close();
+        Application.Shutdown();
+    }
+
+    private static void CheckEditing(MainViewModel Editor)
+    {
+        int Count = Editor.Project.AllClips.Count();
+        TimelineClip Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Check(Video.IsLinked && Editor.Partners(Video).Count() == 1, "Video with sound should land with a linked audio clip");
+
+        Editor.SelectedClip = Video;
+        Editor.PlayheadSeconds = Video.Start + 2;
+        Check(Editor.Split() && Editor.Project.AllClips.Count() == Count + 2, "Split should cut the clip and its linked audio");
+        Editor.Undo();
+        Check(Editor.Project.AllClips.Count() == Count, "Undo should bring back the uncut clip");
+        Editor.Redo();
+        Check(Editor.Project.AllClips.Count() == Count + 2, "Redo should cut it again");
+        Editor.Undo();
+
+        Track Music = Editor.AudioTracks.Last();
+        MediaAsset Song = Music.Clips[0].Asset!;
+        Editor.PlaceAsset(Song, Music, 1);
+        Check(Music.Clips.Count == 2 && Math.Abs(Music.Clips[0].Duration - 1) < 0.001, "Dropping over a clip should trim what was underneath");
+        Editor.Undo();
+        Track Restored = Editor.AudioTracks.Last();
+        int Tracks = Editor.Project.Tracks.Count;
+        Track Extra = Editor.AddTrack(TrackKind.Audio);
+        Editor.DeleteTrack(Extra);
+        Check(Editor.Project.Tracks.Count == Tracks
+            && Editor.AudioTracks.Select(Track => Track.Name).SequenceEqual(Enumerable.Range(1, Editor.AudioTracks.Count()).Select(Index => $"A{Index}")),
+            "Deleting a track should remove it and keep names in order");
+        Check(Restored.Clips.Count == 1 && Math.Abs(Restored.Clips[0].Duration - Song.Duration) < 0.001, "Undo should restore the overwritten clip");
+
+        Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Editor.SelectedClip = Video;
+        Count = Editor.Project.AllClips.Count();
+        Editor.DuplicateSelected();
+        Check(Editor.Project.AllClips.Count() == Count + 2, "Duplicate should copy linked video and audio");
+        Editor.Undo();
+
+        Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Check(Editor.ClipAt(Editor.TrackOf(Video), Video.Start + 0.1) == Video, "The timeline index should resolve clips at the playhead");
+        Track Locked = Editor.TrackOf(Video);
+        Locked.Locked = true;
+        Editor.SelectedClip = Video;
+        Count = Editor.Project.AllClips.Count();
+        Editor.DeleteSelected(false);
+        Check(Editor.Project.AllClips.Count() == Count, "Locked tracks should reject destructive edits");
+        Locked.Locked = false;
+
+        Editor.PlayheadSeconds = 0.5;
+        Editor.AddMarker();
+        Editor.SetRangeIn();
+        Editor.PlayheadSeconds = 1.5;
+        Editor.SetRangeOut();
+        ProjectState Saved = ProjectService.Deserialize(ProjectService.Serialize(Editor.Project));
+        Check(Saved.Markers.Count == 1 && Saved.RangeIn == 0.5 && Saved.RangeOut == 1.5, "Markers and timeline ranges should survive a project round trip");
+    }
+
+    private static void CheckPlaybackResume()
+    {
+        Check(!PlaybackEngine.NeedsStartSeek(true, 4, 4.2, 1d / 30), "Resuming playback should keep a decoder that is already near the paused frame");
+        Check(PlaybackEngine.NeedsStartSeek(true, 4, 4.5, 1d / 30), "Resuming playback should correct meaningful decoder drift");
+        Check(PlaybackEngine.NeedsStartSeek(false, 0, 1, 1d / 30), "Starting a new source should seek to the requested frame");
+    }
+
+    private static void CheckUpdates()
+    {
+        const string Json = """
+            {
+              "tag_name": "v0.3.0",
+              "name": "Sequence 0.3.0",
+              "body": "Release notes",
+              "html_url": "https://github.com/zlpds/Sequence/releases/tag/v0.3.0",
+              "assets": [
+                {
+                  "name": "SequenceSetup.exe",
+                  "browser_download_url": "https://github.com/zlpds/Sequence/releases/download/v0.3.0/SequenceSetup.exe",
+                  "size": 1024,
+                  "digest": "sha256:2151b604e3429bff440b9fbc03eb3617bc2603cda96c95b9bb05277f9ddba255"
+                }
+              ]
+            }
+            """;
+        UpdateRelease Release = UpdateService.ParseRelease(Json);
+        Check(UpdateService.CurrentVersion == new Version(0, 2, 0), "The app version should come from the shared build version");
+        Check(UpdateService.IsNewer(Release.Tag, UpdateService.CurrentVersion) && !UpdateService.IsNewer("v0.2.0", UpdateService.CurrentVersion), "Update versions should compare numerically");
+        Check(Release.Installer is { Size: 1024, Digest: not null }, "GitHub release assets should include the installer digest");
+    }
+
+    private static void Check(bool Condition, string Message)
+    {
+        if (!Condition)
+        {
+            throw new InvalidOperationException(Message);
+        }
+    }
+
+    private static void Render(Window Target, string FilePath)
+    {
+        Target.WindowStartupLocation = WindowStartupLocation.Manual;
+        Target.Left = -10_000;
+        Target.ShowInTaskbar = false;
+        Target.Show();
+        Pump(300);
+        RenderTargetBitmap Bitmap = new((int)Target.ActualWidth, (int)Target.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        Bitmap.Render(Target);
+        PngBitmapEncoder Encoder = new();
+        Encoder.Frames.Add(BitmapFrame.Create(Bitmap));
+        using FileStream Stream = File.Create(FilePath);
+        Encoder.Save(Stream);
+    }
+
+    private static void Wait(Task Work)
+    {
+        DispatcherFrame Frame = new();
+        Work.ContinueWith(_ => Frame.Continue = false, TaskScheduler.Default);
+        Dispatcher.PushFrame(Frame);
+        Work.GetAwaiter().GetResult();
+    }
+
+    private static void Pump(int Milliseconds)
+    {
+        DispatcherFrame Frame = new();
+        DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(Milliseconds) };
+        Timer.Tick += (_, _) =>
+        {
+            Timer.Stop();
+            Frame.Continue = false;
+        };
+        Timer.Start();
+        Dispatcher.PushFrame(Frame);
+    }
+
+}

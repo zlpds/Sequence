@@ -25,7 +25,7 @@ jobs:
           rustup default stable
           choco install innosetup --yes --no-progress
 
-      - name: Build Splice
+      - name: Build Sequence
         shell: pwsh
         run: .\Build.ps1 -Version "${{ github.ref_name }}"
 
@@ -33,7 +33,7 @@ jobs:
         shell: pwsh
         run: |
           $Version = "${{ github.ref_name }}".TrimStart("v")
-          Compress-Archive -Path builds\Splice\* -DestinationPath "builds\Splice-$Version-win-x64.zip"
+          Compress-Archive -Path builds\Sequence\* -DestinationPath "builds\Sequence-$Version-win-x64.zip"
 
       - name: Publish GitHub release
         shell: pwsh
@@ -42,4 +42,4 @@ jobs:
         run: |
           $Tag = "${{ github.ref_name }}"
           $Version = $Tag.TrimStart("v")
-          gh release create $Tag builds\SpliceSetup.exe "builds\Splice-$Version-win-x64.zip" --verify-tag --generate-notes --title "Splice $Version"
+          gh release create $Tag builds\SequenceSetup.exe "builds\Sequence-$Version-win-x64.zip" --verify-tag --generate-notes --title "Sequence $Version"
