@@ -97,7 +97,7 @@ public sealed class ProjectService
         string State = FromAutosave ? await File.ReadAllTextAsync(RecoveryFor(FilePath)) : Saved;
         ProjectState Project = Deserialize(State);
         CurrentPath = FilePath;
-        LastSavedState = Saved;
+        LastSavedState = FromAutosave ? Serialize(Deserialize(Saved)) : Serialize(Project);
         LastRecoveryState = FromAutosave ? State : null;
         return Project;
     }
@@ -141,7 +141,14 @@ public sealed class ProjectService
 
     public static ProjectState Deserialize(string Json)
     {
-        return JsonSerializer.Deserialize<ProjectState>(Json, JsonOptions) ?? throw new InvalidDataException("This project file is empty.");
+        ProjectState Project = JsonSerializer.Deserialize<ProjectState>(Json, JsonOptions) ?? throw new InvalidDataException("This project file is empty.");
+        if (Project.FormatVersion > Config.ProjectFormatVersion)
+        {
+            throw new InvalidDataException("This project was saved by a newer version of Sequence. Update Sequence to open it.");
+        }
+
+        Project.FormatVersion = Config.ProjectFormatVersion;
+        return Project;
     }
 
     public static async Task WriteAtomicAsync(string FilePath, string Contents)

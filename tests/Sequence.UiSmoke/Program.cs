@@ -25,6 +25,7 @@ public static class Program
         Application.InitializeComponent();
         CheckPlaybackResume();
         CheckCuts();
+        CheckProjectFormat();
         CheckUpdates();
 
         MainWindow Window = new()
@@ -189,6 +190,25 @@ public static class Program
         public void Play() => IsPlaying = true;
 
         public void Pause() => IsPlaying = false;
+    }
+
+    private static void CheckProjectFormat()
+    {
+        string Saved = ProjectService.Serialize(new ProjectState());
+        int At = Saved.IndexOf("formatVersion");
+        Check(At > 0 && At < Saved.IndexOf("projectName"), "Projects should lead with their format version");
+        Check(ProjectService.Deserialize("""{ "projectName": "Old" }""").ProjectName == "Old", "Projects saved before format versions should still open");
+        bool Refused = false;
+        try
+        {
+            ProjectService.Deserialize("""{ "formatVersion": 99 }""");
+        }
+        catch (InvalidDataException)
+        {
+            Refused = true;
+        }
+
+        Check(Refused, "Projects from a newer Sequence should be refused instead of silently losing data");
     }
 
     private static void CheckUpdates()

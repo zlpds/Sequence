@@ -60,7 +60,7 @@ The UI references only editor models and services. Native code is reached throug
 
 ## Project format rules
 
-The project schema gains a numeric format version before the first public beta. Additive fields receive safe defaults. Breaking migrations live in dedicated migrators and run against a copy before replacing a project. Asset paths can become relative when the source sits beside or beneath the project file.
+Every project file starts with `formatVersion`, currently 1. Files without it are treated as version 1, and a file from a newer Sequence is refused rather than opened and saved back without the fields this version doesn't know. Additive fields receive safe defaults. Breaking migrations live in dedicated migrators and run against a copy before replacing a project. Asset paths can become relative when the source sits beside or beneath the project file.
 
 ## Plugin roadmap
 

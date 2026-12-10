@@ -27,6 +27,9 @@ public sealed class ProjectState : ObservableObject
     private double? RangeOutValue;
     private string? CoverImageValue;
 
+    [JsonPropertyOrder(-1)]
+    public int FormatVersion { get; set; } = Config.ProjectFormatVersion;
+
     public string ProjectName
     {
         get => Name;

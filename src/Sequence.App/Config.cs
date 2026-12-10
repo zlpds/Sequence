@@ -7,6 +7,7 @@ public static class Config
     public const string AppName = "Sequence";
     public const string AppUserModelId = "Sequence.Editor";
     public const string ProjectExtension = ".sequence";
+    public const int ProjectFormatVersion = 1;
     public const string PluginFolderName = "plugins";
     public const string DefaultTheme = "Dark";
     public const string RepositoryUrl = "https://github.com/zlpds/Sequence";
