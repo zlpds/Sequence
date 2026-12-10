@@ -682,7 +682,7 @@ public sealed partial class FfmpegExportService
             else
             {
                 Graph.Append(string.Concat(Mixed.Select(Name => $"[{Name}]")));
-                Graph.Append($"amix=inputs={Mixed.Count}:normalize=0:duration=longest,volume={Number(Project.MasterGain)},apad,atrim=0:{Duration}[AudioOut]");
+                Graph.Append($"amix=inputs={Mixed.Count}:normalize=0:duration=longest,volume={Number(Project.MasterGain)},apad=whole_dur={Duration},atrim=0:{Duration}[AudioOut]");
             }
 
             return Graph.ToString();
@@ -809,12 +809,12 @@ public sealed partial class FfmpegExportService
 
             if (Clip.NoiseGate)
             {
-                Graph.Append($",agate=threshold={Number(Track.DecibelsToGain(Clip.NoiseGateThresholdDb))}:ratio=8:attack=10:release=120");
+                Graph.Append($",agate=threshold={Number(Math.Pow(10, Clip.NoiseGateThresholdDb / 20))}:ratio=8:attack=10:release=120");
             }
 
             if (Clip.Compressor)
             {
-                Graph.Append($",acompressor=threshold={Number(Track.DecibelsToGain(Clip.CompressorThresholdDb))}:ratio={Number(Clip.CompressorRatio)}:attack={Number(Clip.CompressorAttackMs)}:release={Number(Clip.CompressorReleaseMs)}:makeup={Number(Track.DecibelsToGain(Clip.CompressorMakeupDb))}");
+                Graph.Append($",acompressor=threshold={Number(Math.Pow(10, Clip.CompressorThresholdDb / 20))}:ratio={Number(Clip.CompressorRatio)}:attack={Number(Clip.CompressorAttackMs)}:release={Number(Clip.CompressorReleaseMs)}:makeup={Number(Track.DecibelsToGain(Clip.CompressorMakeupDb))}");
             }
 
             if (Clip.Room > 0)

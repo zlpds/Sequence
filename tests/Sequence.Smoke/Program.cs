@@ -181,6 +181,8 @@ try
         && Argument.Contains("acompressor=", StringComparison.Ordinal)
         && Argument.Contains("alimiter=", StringComparison.Ordinal)
         && Argument.Contains("aecho=", StringComparison.Ordinal)), "Audio cleanup and dynamics should be included in the export graph");
+    Check(Arguments.Any(Argument => Argument.Contains("agate=threshold=0.001:", StringComparison.Ordinal)), "A -60 dB gate should not turn into a zero threshold");
+    Check(Arguments.Any(Argument => Argument.Contains("apad=whole_dur=4,", StringComparison.Ordinal)), "Audio padding should stop at the project length or FFmpeg can spin forever");
     Check(Arguments.Any(Argument => Argument.Contains("clip((t-2)/0.4", StringComparison.Ordinal)), "Slide transitions should be included in the export graph");
     Check(Arguments.Any(Argument => Argument.Contains("box=1", StringComparison.Ordinal) && Argument.Contains("text_align=L", StringComparison.Ordinal)), "Text styling should be included in the export graph");
     Project.EncoderPreference = "CPU (libx264)";
