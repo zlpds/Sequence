@@ -8,6 +8,13 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <PublishReadyToRun>true</PublishReadyToRun>
     <ApplicationIcon>Assets\Sequence.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>Sequence</Product>
+    <AssemblyTitle>Sequence</AssemblyTitle>
+    <Company>Sequence</Company>
+    <Description>Local video and audio editor</Description>
+    <Copyright>Copyright © 2026 Sequence</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sequence.PluginSdk\Sequence.PluginSdk.csproj" />

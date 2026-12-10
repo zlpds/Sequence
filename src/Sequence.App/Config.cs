@@ -5,6 +5,7 @@ using Sequence.App.Models;
 public static class Config
 {
     public const string AppName = "Sequence";
+    public const string AppUserModelId = "Sequence.Editor";
     public const string ProjectExtension = ".sequence";
     public const string PluginFolderName = "plugins";
     public const string DefaultTheme = "Dark";

@@ -4,6 +4,7 @@
 #endif
 #define AppPublisher "Sequence"
 #define AppExeName "Sequence.exe"
+#define AppUserModelId "Sequence.Editor"
 
 [Setup]
 AppId={{766B85AA-1858-4C67-9F5E-D790072BB2E5}
@@ -43,16 +44,30 @@ Type: files; Name: "{app}\*.dll"
 Source: "..\builds\Sequence\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Sequence"; Filename: "{app}\{#AppExeName}"
+Name: "{group}\Sequence"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelId}"; Comment: "Edit video and audio"
 Name: "{group}\Uninstall Sequence"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Sequence"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\Sequence"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelId}"; Comment: "Edit video and audio"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Launch Sequence"; Flags: nowait postinstall skipifsilent
 
 [Registry]
-Root: HKA; Subkey: "Software\Classes\.sequence"; ValueType: string; ValueName: ""; ValueData: "Sequence.Project"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.sequence"; ValueType: string; ValueName: ""; ValueData: "Sequence.Project"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\.sequence\OpenWithProgids"; ValueType: string; ValueName: "Sequence.Project"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\Sequence.Project"; ValueType: string; ValueName: ""; ValueData: "Sequence project"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Sequence.Project"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "{#AppUserModelId}"
 Root: HKA; Subkey: "Software\Classes\Sequence.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"
 Root: HKA; Subkey: "Software\Classes\Sequence.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Sequence"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".sequence"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#AppExeName}"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#AppExeName}"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
+Root: HKA; Subkey: "Software\Sequence"; Flags: uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Sequence\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Sequence"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Sequence\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Edit video and audio on your own computer."
+Root: HKA; Subkey: "Software\Sequence\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#AppExeName},0"
+Root: HKA; Subkey: "Software\Sequence\Capabilities\FileAssociations"; ValueType: string; ValueName: ".sequence"; ValueData: "Sequence.Project"
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Sequence"; ValueData: "Software\Sequence\Capabilities"; Flags: uninsdeletevalue
 
