@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -164,6 +165,57 @@ public sealed class AnchorCanvas : Canvas
         }
 
         return ArrangeSize;
+    }
+}
+
+public sealed class OutlinedText : FrameworkElement
+{
+    private const FrameworkPropertyMetadataOptions Layout = FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender;
+
+    public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(OutlinedText), new FrameworkPropertyMetadata("", Layout));
+    public static readonly DependencyProperty OutlineProperty = DependencyProperty.Register(nameof(Outline), typeof(double), typeof(OutlinedText), new FrameworkPropertyMetadata(0d, Layout));
+    public static readonly DependencyProperty FontFamilyProperty = TextElement.FontFamilyProperty.AddOwner(typeof(OutlinedText), new FrameworkPropertyMetadata(SystemFonts.MessageFontFamily, Layout));
+    public static readonly DependencyProperty FontSizeProperty = TextElement.FontSizeProperty.AddOwner(typeof(OutlinedText), new FrameworkPropertyMetadata(12d, Layout));
+    public static readonly DependencyProperty FontWeightProperty = TextElement.FontWeightProperty.AddOwner(typeof(OutlinedText), new FrameworkPropertyMetadata(FontWeights.Normal, Layout));
+    public static readonly DependencyProperty FontStyleProperty = TextElement.FontStyleProperty.AddOwner(typeof(OutlinedText), new FrameworkPropertyMetadata(FontStyles.Normal, Layout));
+    public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(typeof(OutlinedText), new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty TextAlignmentProperty = Block.TextAlignmentProperty.AddOwner(typeof(OutlinedText), new FrameworkPropertyMetadata(TextAlignment.Center, Layout));
+
+    private Geometry? Shape;
+
+    public string Text { get => (string)GetValue(TextProperty); set => SetValue(TextProperty, value); }
+    public double Outline { get => (double)GetValue(OutlineProperty); set => SetValue(OutlineProperty, value); }
+    public FontFamily FontFamily { get => (FontFamily)GetValue(FontFamilyProperty); set => SetValue(FontFamilyProperty, value); }
+    public double FontSize { get => (double)GetValue(FontSizeProperty); set => SetValue(FontSizeProperty, value); }
+    public FontWeight FontWeight { get => (FontWeight)GetValue(FontWeightProperty); set => SetValue(FontWeightProperty, value); }
+    public FontStyle FontStyle { get => (FontStyle)GetValue(FontStyleProperty); set => SetValue(FontStyleProperty, value); }
+    public Brush Foreground { get => (Brush)GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+    public TextAlignment TextAlignment { get => (TextAlignment)GetValue(TextAlignmentProperty); set => SetValue(TextAlignmentProperty, value); }
+
+    protected override Size MeasureOverride(Size Available)
+    {
+        Typeface Face = new(FontFamily, FontStyle, FontWeight, FontStretches.Normal);
+        FormattedText Formatted = new(Text ?? "", CultureInfo.CurrentUICulture, FlowDirection, Face, FontSize, Foreground, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        Formatted.MaxTextWidth = Math.Ceiling(Formatted.WidthIncludingTrailingWhitespace) + 1;
+        Formatted.TextAlignment = TextAlignment;
+        Shape = Formatted.BuildGeometry(new Point(Outline, Outline));
+        return new Size(Formatted.MaxTextWidth + Outline * 2, Formatted.Height + Outline * 2);
+    }
+
+    protected override void OnRender(DrawingContext Context)
+    {
+        Context.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        if (Shape is null)
+        {
+            return;
+        }
+
+        if (Outline > 0)
+        {
+            Context.DrawGeometry(null, new Pen(Brushes.Black, Outline * 2) { LineJoin = PenLineJoin.Round }, Shape);
+        }
+
+        Context.DrawGeometry(Foreground, null, Shape);
     }
 }
 

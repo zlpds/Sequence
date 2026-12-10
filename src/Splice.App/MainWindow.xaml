@@ -302,17 +302,13 @@
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
-                                                        <TextBlock x:Name="Words"
-                                                                   Text="{Binding Text}"
-                                                                   FontFamily="{Binding FontFamily}"
-                                                                   FontSize="{Binding FontSize}"
-                                                                   Foreground="{Binding TextColor}"
-                                                                   TextAlignment="Center"
-                                                                   Cursor="SizeAll">
-                                                            <TextBlock.Effect>
-                                                                <DropShadowEffect x:Name="Outline" ShadowDepth="0" BlurRadius="{Binding TextOutline}" Color="Black" Opacity="1" />
-                                                            </TextBlock.Effect>
-                                                        </TextBlock>
+                                                        <controls:OutlinedText x:Name="Words"
+                                                                               Text="{Binding Text}"
+                                                                               FontFamily="{Binding FontFamily}"
+                                                                               FontSize="{Binding FontSize}"
+                                                                               Foreground="{Binding TextColor}"
+                                                                               Outline="{Binding TextOutline}"
+                                                                               Cursor="SizeAll" />
                                                     </Border>
                                                     <DataTemplate.Triggers>
                                                         <DataTrigger Binding="{Binding FontFamily}" Value="Segoe UI Bold">
@@ -332,7 +328,7 @@
                                                             <Setter TargetName="Words" Property="TextAlignment" Value="Right" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding Outline}" Value="False">
-                                                            <Setter TargetName="Words" Property="Effect" Value="{x:Null}" />
+                                                            <Setter TargetName="Words" Property="Outline" Value="0" />
                                                         </DataTrigger>
                                                     </DataTemplate.Triggers>
                                                 </DataTemplate>
