@@ -1145,13 +1145,20 @@ public sealed class MainViewModel : ObservableObject
 
     public TimelineClip? NextVisualClip()
     {
-        double Time = PlayheadSeconds + 1e-6;
-        int Index = Array.BinarySearch(VideoEditPoints, Time);
-        Index = Index < 0 ? ~Index : Index + 1;
-        double Edit = Index < VideoEditPoints.Length ? VideoEditPoints[Index] : -1;
-        return Edit < 0 ? null : VideoTracks.Where(Track => !Track.Mute)
-            .Select(Track => ClipAt(Track, Edit))
-            .LastOrDefault(Clip => Clip is not null && Clip.Kind != MediaKind.Text);
+        int Index = Array.BinarySearch(VideoEditPoints, PlayheadSeconds + Config.EditPointTolerance);
+        for (Index = Index < 0 ? ~Index : Index + 1; Index < VideoEditPoints.Length; Index++)
+        {
+            double Edit = VideoEditPoints[Index] + Config.EditPointTolerance;
+            TimelineClip? Next = VideoTracks.Where(Track => !Track.Mute)
+                .Select(Track => ClipAt(Track, Edit))
+                .LastOrDefault(Clip => Clip is not null && Clip.Kind != MediaKind.Text);
+            if (Next is not null)
+            {
+                return Next;
+            }
+        }
+
+        return null;
     }
 
     private static double PreviewOpacity(TimelineClip Clip, double Time)

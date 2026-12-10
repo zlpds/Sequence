@@ -41,6 +41,14 @@ Rect Centered = Reframe.Layout(1920, 1080, 1080, 1920, FitMode.Fit, 1, 0.5, 0.5)
 Check(Centered.Width == 1080 && Centered.Y == 656, "Fit should letterbox in the middle");
 TimelineClip Panned = new() { Keyframes = [new(1, 0, 0.5), new(3, 1, 0.5)] };
 Check(Reframe.FocalAt(Panned, 2).X == 0.5 && Reframe.FocalAt(Panned, 0).X == 0 && Reframe.FocalAt(Panned, 9).X == 1, "Keyframes should ease between and hold outside");
+Splice.App.ViewModels.MainViewModel Viewer = new();
+TimelineClip Outgoing = new() { Kind = MediaKind.Video, FilePath = "A.mp4", Start = 0, OutPoint = 3 - 1e-12 };
+TimelineClip Incoming = new() { Kind = MediaKind.Video, FilePath = "B.mp4", Start = 3, OutPoint = 2 };
+Viewer.Project.Tracks[0].Clips.Add(Outgoing);
+Viewer.Project.Tracks[0].Clips.Add(Incoming);
+Viewer.NotifyTimelineChanged();
+Viewer.PlayheadSeconds = 1;
+Check(Viewer.NextVisualClip() == Incoming, "Clips that nearly touch should still preload the next clip");
 float[] Peaks = MediaImportService.ComputePeaks([0, 0, 0, 64, 0, 0, 0, 192], 2);
 Check(Peaks.Length == 2 && Peaks[0] == 0.5f && Peaks[1] == 0.5f, "Peaks should take the loudest sample per window");
 PluginService Plugins = new();
