@@ -13,6 +13,8 @@ public static class Config
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/zlpds/Sequence/releases/latest";
     public const string UpdateInstallerName = "SequenceSetup.exe";
     public const int UpdateTimeoutSeconds = 15;
+    public static readonly string DataFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } Local ? Local : Path.GetTempPath(), AppName);
 
     public const double DefaultClipSeconds = 10;
     public const double DefaultImageSeconds = 5;

@@ -17,8 +17,7 @@ public sealed class UpdateService
         public string? SkippedVersion { get; set; }
     }
 
-    private static readonly string SettingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "updates.json");
+    private static readonly string SettingsPath = Path.Combine(Config.DataFolder, "updates.json");
     public static Version CurrentVersion { get; } = ReadCurrentVersion();
     private static readonly HttpClient Client = CreateClient();
     private UpdatePreferences Preferences = LoadPreferences();

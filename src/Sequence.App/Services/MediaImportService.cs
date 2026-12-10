@@ -32,11 +32,9 @@ public sealed class MediaImportService
     private static readonly SemaphoreSlim ProbeWorkers = new(Config.ImportWorkers);
     private static long PeakCacheBytes;
 
-    private static readonly string ThumbnailFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "Thumbnails");
+    private static readonly string ThumbnailFolder = Path.Combine(Config.DataFolder, "Thumbnails");
 
-    private static readonly string AudioFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "Audio");
+    private static readonly string AudioFolder = Path.Combine(Config.DataFolder, "Audio");
 
     public IReadOnlyList<MediaAsset> ChooseFiles()
     {

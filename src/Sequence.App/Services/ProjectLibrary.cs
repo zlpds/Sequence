@@ -30,13 +30,11 @@ public sealed record LibraryEntry(
 
 public static class ProjectLibrary
 {
-    private static readonly string IndexPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "Library.txt");
+    private static readonly string IndexPath = Path.Combine(Config.DataFolder, "Library.txt");
 
     public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sequence Projects");
 
-    public static string CoverFolder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "Covers");
+    public static string CoverFolder => Path.Combine(Config.DataFolder, "Covers");
 
     public static void Add(string FilePath)
     {

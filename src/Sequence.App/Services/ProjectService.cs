@@ -21,8 +21,7 @@ public sealed class ProjectService
 
     public ProjectService(string? RecoveryFolder = null)
     {
-        this.RecoveryFolder = RecoveryFolder ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "Recovery");
+        this.RecoveryFolder = RecoveryFolder ?? Path.Combine(Config.DataFolder, "Recovery");
     }
 
     public string? CurrentPath { get; private set; }

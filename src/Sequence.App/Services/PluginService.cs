@@ -26,10 +26,7 @@ public sealed class PluginService : IPluginHost
 
     public PluginService()
     {
-        PluginDataPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Sequence",
-            "Plugins");
+        PluginDataPath = Path.Combine(Config.DataFolder, "Plugins");
     }
 
     public void LoadFrom(string DirectoryPath)

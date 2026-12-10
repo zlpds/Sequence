@@ -4,8 +4,7 @@ namespace Sequence.App.Services;
 
 public static class ThemeService
 {
-    private static readonly string SettingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Config.AppName, "theme.txt");
+    private static readonly string SettingsPath = Path.Combine(Config.DataFolder, "theme.txt");
 
     public static string Current { get; private set; } = Config.DefaultTheme;
 
