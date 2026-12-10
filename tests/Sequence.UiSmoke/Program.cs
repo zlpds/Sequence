@@ -24,6 +24,7 @@ public static class Program
         Sequence.App.App Application = new();
         Application.InitializeComponent();
         CheckPlaybackResume();
+        CheckCuts();
         CheckUpdates();
 
         MainWindow Window = new()
@@ -136,6 +137,57 @@ public static class Program
         Check(!PlaybackEngine.NeedsStartSeek(true, 4, 4.2, 1d / 30), "Resuming playback should keep a decoder that is already near the paused frame");
         Check(PlaybackEngine.NeedsStartSeek(true, 4, 4.5, 1d / 30), "Resuming playback should correct meaningful decoder drift");
         Check(PlaybackEngine.NeedsStartSeek(false, 0, 1, 1d / 30), "Starting a new source should seek to the requested frame");
+    }
+
+    private static void CheckCuts()
+    {
+        MainViewModel Editor = new();
+        foreach (MediaAsset Asset in MediaImportService.CreateAssets([@"C:\Clips\A.mp4", @"C:\Clips\B.mp4", @"C:\Clips\C.mp4"]))
+        {
+            Editor.AppendAsset(Asset);
+        }
+
+        List<string> Opened = [];
+        using PlaybackEngine Engine = new(Editor, new FakeVideo(Opened), new FakeVideo(Opened));
+        MethodInfo Tick = typeof(PlaybackEngine).GetMethod("Tick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        foreach (double Seconds in new[] { 5, 5, 15, 15, 25, 25 })
+        {
+            Editor.PlayheadSeconds = Seconds;
+            Tick.Invoke(Engine, null);
+        }
+
+        Check(Opened.Select(Path.GetFileNameWithoutExtension).Order().SequenceEqual(["A", "B", "C"]), $"Each clip should open once and cuts should use the preloaded player, got {string.Join(", ", Opened)}");
+
+        TimelinePlaybackClock Clock = new();
+        Clock.Start(5);
+        Thread.Sleep(50);
+        double Before = Clock.Position;
+        Clock.Follow(-10);
+        Check(Clock.Position >= Before, "Following the video should never move the playhead backwards");
+    }
+
+    private sealed class FakeVideo(List<string> Log) : IVideoPlayback
+    {
+        public event Action? Opened;
+
+        public string? SourcePath { get; private set; }
+        public bool IsReady { get; private set; }
+        public bool IsPlaying { get; private set; }
+        public bool IsShown { set { } }
+        public bool ScrubbingEnabled { set { } }
+        public TimeSpan Position { get; set; }
+
+        public void Open(string FilePath)
+        {
+            Log.Add(FilePath);
+            SourcePath = FilePath;
+            IsReady = true;
+            Opened?.Invoke();
+        }
+
+        public void Play() => IsPlaying = true;
+
+        public void Pause() => IsPlaying = false;
     }
 
     private static void CheckUpdates()

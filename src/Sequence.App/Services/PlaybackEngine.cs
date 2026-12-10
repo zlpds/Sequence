@@ -9,12 +9,31 @@ namespace Sequence.App.Services;
 
 public sealed class PlaybackEngine : IDisposable
 {
+    private sealed class Deck
+    {
+        public Deck()
+        {
+            Player.MediaOpened += (_, _) => Ready = true;
+        }
+
+        public MediaPlayer Player { get; } = new();
+        public string? FilePath { get; private set; }
+        public bool Ready { get; private set; }
+
+        public void Open(string FilePath)
+        {
+            this.FilePath = FilePath;
+            Ready = false;
+            Player.Open(new Uri(FilePath, UriKind.Absolute));
+        }
+    }
+
     private sealed class Voice
     {
-        public MediaPlayer Player { get; } = new();
+        public Deck Active { get; set; } = new();
+        public Deck Spare { get; set; } = new();
         public TimelineClip? Clip { get; set; }
-        public string? FilePath { get; set; }
-        public bool Ready { get; set; }
+        public TimelineClip? SpareClip { get; set; }
         public bool Playing { get; set; }
         public bool HasStarted { get; set; }
         public Stopwatch SinceStart { get; } = new();
@@ -109,7 +128,7 @@ public sealed class PlaybackEngine : IDisposable
         Standby.Pause();
         foreach (Voice Voice in Voices.Values)
         {
-            Voice.Player.Close();
+            Close(Voice);
         }
 
         Voices.Clear();
@@ -193,18 +212,28 @@ public sealed class PlaybackEngine : IDisposable
     private void SyncVideo()
     {
         TimelineClip? Clip = ViewModel.ViewerClip?.Kind == MediaKind.Video ? ViewModel.ViewerClip : null;
-        Prefetch(Clip);
         if (Clip is null)
         {
+            Prefetch(null);
             Video.Pause();
             VideoClip = null;
+            Clock.Follow(0);
             return;
         }
 
-        if (Clip != VideoClip && Standby.IsReady && (Clip == StandbyClip || !SamePath(Clip.FilePath, Video.SourcePath) && SamePath(Clip.FilePath, Standby.SourcePath)))
+        bool InStandby = Clip != VideoClip && (Clip == StandbyClip || !SamePath(Clip.FilePath, Video.SourcePath) && SamePath(Clip.FilePath, Standby.SourcePath));
+        if (InStandby && !Standby.IsReady)
+        {
+            Video.Pause();
+            return;
+        }
+
+        if (InStandby)
         {
             Swap(Clip);
         }
+
+        Prefetch(Clip);
 
         if (!SamePath(Clip.FilePath, Video.SourcePath))
         {
@@ -225,7 +254,7 @@ public sealed class PlaybackEngine : IDisposable
         bool ShouldPlay = ViewModel.IsPlaying;
         bool Starting = ShouldPlay && !Video.IsPlaying;
         bool Settled = SinceVideoSeek.Elapsed.TotalSeconds >= Config.PlaybackVideoSettleSeconds;
-        bool Cut = Clip != VideoClip && Math.Abs(Drift) > ViewModel.FrameSeconds;
+        bool Cut = Clip != VideoClip && !(VideoClip is not null && Continues(VideoClip, Clip)) && Math.Abs(Drift) > ViewModel.FrameSeconds;
         bool Lost = ShouldPlay && Settled && Math.Abs(Drift) > Config.PlaybackVideoDriftSeconds;
         bool StartDrifted = Starting && NeedsStartSeek(VideoHasStarted, Position, Target, ViewModel.FrameSeconds);
         bool Parked = !ShouldPlay && Math.Abs(Drift) > ViewModel.FrameSeconds / 2;
@@ -239,7 +268,7 @@ public sealed class PlaybackEngine : IDisposable
         }
         else if (ShouldPlay && Settled && !WaitingForVideo && Position != LastVideoPosition)
         {
-            Clock.Nudge(Drift * Config.PlaybackClockFollowRate);
+            Clock.Follow(Drift);
         }
 
         LastVideoPosition = Position;
@@ -300,7 +329,7 @@ public sealed class PlaybackEngine : IDisposable
         List<Track> Tracks = ViewModel.AudioTracks.ToList();
         foreach (Track Stale in Voices.Keys.Except(Tracks).ToList())
         {
-            Voices[Stale].Player.Close();
+            Close(Voices[Stale]);
             Voices.Remove(Stale);
         }
 
@@ -323,8 +352,6 @@ public sealed class PlaybackEngine : IDisposable
             if (!Voices.TryGetValue(Track, out Voice? Voice))
             {
                 Voice = new Voice();
-                Voice Owner = Voice;
-                Voice.Player.MediaOpened += (_, _) => Owner.Ready = true;
                 Voices[Track] = Voice;
             }
 
@@ -332,23 +359,32 @@ public sealed class PlaybackEngine : IDisposable
             TimelineClip? Previous = Voice.Clip;
             bool ClipChanged = Previous != Clip;
             bool Seamless = ClipChanged && Previous is not null && Clip is not null && Continues(Previous, Clip);
+            bool Parked = false;
             Voice.Clip = Clip;
-            string? Source = Clip?.Asset?.AudioProxyPath ?? Clip?.FilePath;
+            string? Source = AudioSource(Clip);
+            if (Clip is not null && !SamePath(Source, Voice.Active.FilePath) && SamePath(Source, Voice.Spare.FilePath) && Voice.Spare.Ready)
+            {
+                Stop(Voice);
+                (Voice.Active, Voice.Spare) = (Voice.Spare, Voice.Active);
+                Parked = Clip == Voice.SpareClip;
+                Voice.HasStarted = Parked;
+                Voice.SpareClip = null;
+            }
 
+            PrefetchAudio(Voice, Track, Time);
+            Deck Active = Voice.Active;
             double Level = 0;
             if (Clip is null)
             {
                 Stop(Voice);
             }
-            else if (!SamePath(Source, Voice.FilePath))
+            else if (!SamePath(Source, Active.FilePath))
             {
                 Stop(Voice);
-                Voice.FilePath = Source;
-                Voice.Ready = false;
                 Voice.HasStarted = false;
-                Voice.Player.Open(new Uri(Source!, UriKind.Absolute));
+                Active.Open(Source!);
             }
-            else if (Voice.Ready)
+            else if (Active.Ready)
             {
                 double Local = Time - Clip.Start;
                 double SourceTime = Clip.InPoint + Local;
@@ -356,21 +392,22 @@ public sealed class PlaybackEngine : IDisposable
                     * Track.GainWith(AnySolo)
                     * Clip.FadeLevelAt(Local)
                     * AudioCrossfade.LevelAt(Project, Track, Clip, Time, AnySolo);
-                Voice.Player.Volume = Math.Clamp(Gain * Project.MasterGain, 0, 1);
-                Voice.Player.Balance = Track.Pan;
+                Active.Player.Volume = Math.Clamp(Gain * Project.MasterGain, 0, 1);
+                Active.Player.Balance = Track.Pan;
 
+                double Position = Active.Player.Position.TotalSeconds;
                 bool Settled = Voice.SinceStart.Elapsed.TotalSeconds > Config.PlaybackAudioSettleSeconds;
-                bool Drifted = Settled && Math.Abs(Voice.Player.Position.TotalSeconds - SourceTime) > Config.PlaybackAudioDriftSeconds;
-                bool StartDrifted = !Voice.Playing && NeedsStartSeek(Voice.HasStarted, Voice.Player.Position.TotalSeconds, SourceTime, ViewModel.FrameSeconds);
-                if (AudioSeekPending || StartDrifted || Drifted || (ClipChanged && !Seamless))
+                bool Drifted = Settled && Math.Abs(Position - SourceTime) > Config.PlaybackAudioDriftSeconds;
+                bool StartDrifted = !Voice.Playing && NeedsStartSeek(Voice.HasStarted, Position, SourceTime, ViewModel.FrameSeconds);
+                if (AudioSeekPending || StartDrifted || Drifted || (ClipChanged && !Seamless && !Parked))
                 {
-                    Voice.Player.Position = TimeSpan.FromSeconds(SourceTime);
+                    Active.Player.Position = TimeSpan.FromSeconds(SourceTime);
                     Voice.SinceStart.Restart();
                 }
 
                 if (!Voice.Playing)
                 {
-                    Voice.Player.Play();
+                    Active.Player.Play();
                     Voice.Playing = true;
                     Voice.HasStarted = true;
                 }
@@ -385,6 +422,35 @@ public sealed class PlaybackEngine : IDisposable
         Project.MasterMeter = Math.Max(MeterScale(MasterLevel), Project.MasterMeter - 0.02);
     }
 
+    private void PrefetchAudio(Voice Voice, Track Track, double Time)
+    {
+        TimelineClip? Next = ViewModel.NextClipAfter(Track, Time);
+        string? Source = AudioSource(Next);
+        if (Next is null || Voice.Clip is not null && Continues(Voice.Clip, Next) || SamePath(Source, Voice.Active.FilePath))
+        {
+            return;
+        }
+
+        if (!SamePath(Source, Voice.Spare.FilePath))
+        {
+            Voice.SpareClip = null;
+            Voice.Spare.Open(Source!);
+        }
+        else if (Voice.Spare.Ready && Voice.SpareClip != Next)
+        {
+            Voice.Spare.Player.Position = TimeSpan.FromSeconds(Next.InPoint);
+            Voice.SpareClip = Next;
+        }
+    }
+
+    private static string? AudioSource(TimelineClip? Clip) => Clip?.Asset?.AudioProxyPath ?? Clip?.FilePath;
+
+    private static void Close(Voice Voice)
+    {
+        Voice.Active.Player.Close();
+        Voice.Spare.Player.Close();
+    }
+
     private void StopVoices()
     {
         foreach (Voice Voice in Voices.Values)
@@ -397,7 +463,7 @@ public sealed class PlaybackEngine : IDisposable
     {
         if (Voice.Playing)
         {
-            Voice.Player.Pause();
+            Voice.Active.Player.Pause();
             Voice.Playing = false;
         }
     }

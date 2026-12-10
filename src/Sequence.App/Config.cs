@@ -54,7 +54,8 @@ public static class Config
     public const int WaveformMemoryMegabytes = 256;
     public const int UndoLimit = 200;
     public const double PlaybackVideoDriftSeconds = 1;
-    public const double PlaybackClockFollowRate = 0.1;
+    public const double PlaybackClockFollowGain = 1;
+    public const double PlaybackClockMaxSlew = 0.1;
     public const double PlaybackStartTimeoutSeconds = 1;
     public const double PlaybackVideoSettleSeconds = 0.5;
     public const double PlaybackAudioDriftSeconds = 0.25;

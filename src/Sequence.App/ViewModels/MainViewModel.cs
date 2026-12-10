@@ -873,6 +873,11 @@ public sealed class MainViewModel : ObservableObject
         return Result is not null && Seconds < Result.End ? Result : null;
     }
 
+    public TimelineClip? NextClipAfter(Track Track, double Seconds)
+    {
+        return TimelineIndex.TryGetValue(Track, out TimelineClip[]? Clips) ? Clips.FirstOrDefault(Clip => Clip.Start > Seconds) : null;
+    }
+
     public bool CanEdit(TimelineClip Clip) => !TrackOf(Clip).Locked;
 
     public void NotifyTrackLockChanged()
