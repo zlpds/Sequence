@@ -49,6 +49,7 @@ public sealed class PlaybackEngine : IDisposable
     private IVideoPlayback Standby;
     private TimelineClip? VideoClip;
     private TimelineClip? StandbyClip;
+    private bool StandbyWarm;
     private double LastPlayhead = -1;
     private double LastVideoPosition = -1;
     private double WaitFrom;
@@ -115,6 +116,7 @@ public sealed class PlaybackEngine : IDisposable
         WaitingForVideo = false;
         ViewModel.PlayheadSeconds = Math.Min(ViewModel.DurationSeconds, Clock.Pause());
         Video.Pause();
+        ParkStandby();
         StopVoices();
         Video.ScrubbingEnabled = true;
         LastPlayhead = ViewModel.PlayheadSeconds;
@@ -196,6 +198,7 @@ public sealed class PlaybackEngine : IDisposable
 
     private void WaitForVideo()
     {
+        ParkStandby();
         Clock.Pause();
         Clock.Seek(ViewModel.PlayheadSeconds);
         StopVoices();
@@ -303,14 +306,37 @@ public sealed class PlaybackEngine : IDisposable
         }
         else if (Standby.IsReady && StandbyClip != Next)
         {
-            Standby.Position = TimeSpan.FromSeconds(Next.InPoint);
+            Standby.Pause();
+            Standby.ScrubbingEnabled = !ViewModel.IsPlaying;
+            Standby.Position = TimeSpan.FromSeconds(ViewModel.IsPlaying ? Math.Max(0, Next.InPoint - Config.PlaybackWarmupSeconds) : Next.InPoint);
             StandbyClip = Next;
+            StandbyWarm = false;
         }
+        else if (StandbyClip == Next && ViewModel.IsPlaying && !WaitingForVideo)
+        {
+            double Remaining = Next.Start - ViewModel.PlayheadSeconds;
+            if (!StandbyWarm && !Standby.IsPlaying && Remaining <= Config.PlaybackWarmupLeadSeconds)
+            {
+                Standby.Play();
+            }
+            else if (!StandbyWarm && Standby.IsPlaying && Standby.Position.TotalSeconds >= Next.InPoint - ViewModel.FrameSeconds)
+            {
+                Standby.Pause();
+                StandbyWarm = true;
+            }
+        }
+    }
+
+    private void ParkStandby()
+    {
+        Standby.Pause();
+        StandbyClip = null;
+        StandbyWarm = false;
     }
 
     private void Swap(TimelineClip Clip)
     {
-        bool Parked = Clip == StandbyClip;
+        bool Parked = Clip == StandbyClip && (StandbyWarm || !ViewModel.IsPlaying);
         (Video, Standby) = (Standby, Video);
         Standby.Pause();
         Standby.IsShown = false;
@@ -320,6 +346,7 @@ public sealed class PlaybackEngine : IDisposable
         VideoClip = Parked ? Clip : null;
         VideoHasStarted = Parked;
         StandbyClip = null;
+        StandbyWarm = false;
         LastVideoPosition = -1;
     }
 

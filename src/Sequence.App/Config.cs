@@ -58,6 +58,8 @@ public static class Config
     public const double PlaybackClockMaxSlew = 0.1;
     public const double PlaybackStartTimeoutSeconds = 1;
     public const double PlaybackVideoSettleSeconds = 0.5;
+    public const double PlaybackWarmupLeadSeconds = 2;
+    public const double PlaybackWarmupSeconds = 0.5;
     public const double PlaybackAudioDriftSeconds = 0.25;
     public const double PlaybackAudioSettleSeconds = 1;
     public const double PlaybackResumeToleranceSeconds = 0.3;
