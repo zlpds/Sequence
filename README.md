@@ -14,7 +14,17 @@ Playback follows the video decoder instead of forcing it to catch up, so long fi
 
 Turning a wide video into a short takes two steps. Pick Vertical short from the format menu above the viewer, and choose whether clips crop to fill, sit over a blurred copy of themselves, or keep black bars. Then drag any clip in the viewer to keep the subject in shot. Keyframes let the frame pan across a shot while it plays, and the safe zone overlay shades the parts that app buttons and captions usually cover. The export uses the same framing maths as the viewer, so what you line up is what you get.
 
-Sequence is split into replaceable layers instead of one large editor executable. The WPF shell, project format, C# plugin SDK, Rust media core, and codec backend have narrow boundaries. Plugins can register exporters, effects, importers, commands, and workspace descriptors through API 1.2. Plugin commands and exporters appear under Plugins, and registered importers extend the media picker.
+Sequence is split into replaceable layers instead of one large editor executable. The WPF shell, project format, C# plugin SDK, Rust media core, and codec backend have narrow boundaries. Plugins can register exporters, effects, importers, commands, and workspace descriptors, and since API 1.3 they can read and edit the timeline as a single undo step. Plugins > Manage plugins shows each plugin's state, turns plugins on or off, and a plugin that crashes is turned off without taking the editor down. [docs/PLUGIN_API.md](docs/PLUGIN_API.md) has the details, and `samples/RoughCutPlugin` builds a rough cut from your markers.
+
+The timeline toolbar has a search box (Ctrl+F) that steps through clips, text and markers that match. File > Export marked range exports just the in/out range, and the export settings can save the mix as a WAV next to the video from the same render. Every setting the export will use is listed before you pick where to save.
+
+Sequence can also export without opening a window:
+
+```powershell
+Sequence.exe --export "D:\Projects" --out "D:\Renders" --preset Fastest
+```
+
+That exports every project in the folder. `--range`, `--wav` and `--format` work the same way as in the app, and the exit code says whether everything finished. The project file format is described in [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md).
 
 ## Run a build
 

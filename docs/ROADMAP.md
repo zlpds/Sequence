@@ -47,7 +47,22 @@ Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 
 **Stage 5** depends only on a real-time audio graph, not on the video compositor, so a second person could take it on in parallel with Stage 2.
 
-**Stage 6** waits until the internal APIs have stopped moving. Publishing an SDK over APIs that are still churning just moves the breakage onto plugin authors.
+**Stage 6** was meant to wait until the internal APIs stopped moving. It was pulled forward in 0.5.0, so the SDK is versioned carefully: API 1.3 only adds members, and plugins can cap the API version they accept.
+
+Stage 6 status after 0.5.0:
+
+| Item | State |
+|---|---|
+| P11.1 Wider SDK | First cut done. Snapshots and edit sessions over tracks, clips, text, focus keyframes, markers, range and playhead; the rough-cut sample works. Registering media processors and keyframes on other properties wait for P4.1 |
+| P11.2 Shader effects | Not started. Needs the Stage 2 compositor to render anything |
+| P11.3 Scripting and batch | Batch export done (`Sequence.exe --export`). A C# scripting host isn't built yet |
+| P11.4 Plugin management | Done: manager window, on/off, API version ranges, one load context per plugin, crashing plugins turned off with a message. Unloading without a restart isn't possible yet |
+| P11.5 Docs and compatibility | Done: PROJECT_FORMAT.md, PLUGIN_API.md and a pre-version project fixture checked on every run |
+| P10.3 Full configuration | Partly done: every setting is listed before rendering. Codec, profile, bitrate mode and bit depth choices are still to come |
+| P10.4 More outputs | Partly done: marked range export, and a WAV of the mix from the same render. Image sequences, transparent video and single-clip export are still to come |
+| P9.4 Multicam and source monitor | Not started |
+| P9.5 Templates and search | Search across clips, text and markers is done. Project presets and importing from other projects are still to come |
+| P12.4 Comparisons | Blocked on Premiere Pro and VEGAS licenses |
 
 ## P1: Media engine
 
@@ -157,7 +172,7 @@ Today: text clips with font, size, bold, italic, alignment, color, opacity, outl
 
 ## P9: Project and media management
 
-Today: a project library with thumbnails and covers, autosave recovery every 30 seconds, missing-media relinking, unused-media cleanup, and in-memory undo capped at 200 steps.
+Today: a project library with thumbnails and covers, autosave recovery every 30 seconds, missing-media relinking, unused-media cleanup, in-memory undo capped at 200 steps, and timeline search (Ctrl+F) across clips, text and markers.
 
 The pasted plan has no P9.1. It's left open here until we decide what goes there.
 
@@ -172,7 +187,7 @@ Projects carry a format version since 0.4.0 (`formatVersion` 1), and newer files
 
 ## P10: Export
 
-Today: one-clip smart copy for untouched H.264 and HEVC, a concat graph for cuts-only timelines, hardware encoders with a CPU fallback, five presets and seven output formats.
+Today: one-clip smart copy for untouched H.264 and HEVC, a concat graph for cuts-only timelines, hardware encoders with a CPU fallback, five presets and seven output formats, marked range export, a WAV of the mix from the same render, batch export from the command line, and a summary of every setting before rendering.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -184,7 +199,7 @@ Today: one-clip smart copy for untouched H.264 and HEVC, a concat graph for cuts
 
 ## P11: Extensibility
 
-Today: API 1.2 with plugin identity, logging, effect descriptors, exporters, importers, commands and workspace descriptors. Plugins load into the app's own process.
+Today: API 1.3 adds project snapshots and edit sessions to plugin identity, logging, effect descriptors, exporters, importers, commands and workspace descriptors. Each plugin loads in its own load context inside the app's process, and Plugins > Manage plugins shows and controls them.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
