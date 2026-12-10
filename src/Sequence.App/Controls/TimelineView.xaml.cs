@@ -376,4 +376,24 @@ public partial class TimelineView : UserControl
     private void ZoomOutClick(object Sender, RoutedEventArgs Event) => ZoomBy(1 / 1.5);
 
     private void ZoomFitClick(object Sender, RoutedEventArgs Event) => ZoomToFit();
+
+    public void FocusSearch()
+    {
+        Search.Focus();
+        Search.SelectAll();
+    }
+
+    private void SearchKeyDown(object Sender, KeyEventArgs Event)
+    {
+        if (Event.Key == Key.Enter)
+        {
+            ViewModel.FindNext(Search.Text);
+            Event.Handled = true;
+        }
+        else if (Event.Key == Key.Escape)
+        {
+            Keyboard.ClearFocus();
+            Event.Handled = true;
+        }
+    }
 }

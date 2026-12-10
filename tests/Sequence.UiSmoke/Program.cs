@@ -226,6 +226,12 @@ public static class Program
         Check(Cropped.Count == 2 && Cropped[0].Start == 0 && Cropped[0].InPoint == 5 && Cropped[1].Start == 5 && Math.Abs(Range.Duration - 10) < 1e-9 && Cropped.All(Clip => Clip.Asset is not null),
             "Cropping to a range should trim the edge clips, shift them to zero and keep their media linked");
         Check(Range.Markers.Count == 1 && Math.Abs(Range.Markers[0].Time - 7) < 1e-9, "Cropping should keep markers inside the range and shift them");
+
+        Editor.PlayheadSeconds = 0;
+        Check(Editor.FindNext("b") && Editor.PlayheadSeconds == Before[1] && Editor.SelectedClip?.Name == "B", "Search should jump to and select a matching clip");
+        Check(Editor.FindNext("MARKER") && Editor.PlayheadSeconds == 12 && Editor.FindNext("marker") && Editor.PlayheadSeconds == 25 && Editor.FindNext("marker") && Editor.PlayheadSeconds == 12,
+            "Search should step through markers in order, ignore case and wrap around");
+        Check(!Editor.FindNext("nothing like this"), "Search should report when nothing matches");
     }
 
     private static void CheckPlugins()

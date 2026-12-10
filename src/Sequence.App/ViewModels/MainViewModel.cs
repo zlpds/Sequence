@@ -878,6 +878,41 @@ public sealed class MainViewModel : ObservableObject
         return TimelineIndex.TryGetValue(Track, out TimelineClip[]? Clips) ? Clips.FirstOrDefault(Clip => Clip.Start > Seconds) : null;
     }
 
+    public bool FindNext(string Query)
+    {
+        Query = Query.Trim();
+        if (Query.Length == 0)
+        {
+            return false;
+        }
+
+        var Hits = Project.AllClips
+            .Where(Clip => Clip.Name.Contains(Query, StringComparison.CurrentCultureIgnoreCase) || Clip.Kind == MediaKind.Text && Clip.Text.Contains(Query, StringComparison.CurrentCultureIgnoreCase))
+            .Select(Clip => (Time: Clip.Start, Clip: (TimelineClip?)Clip, Label: Clip.Kind == MediaKind.Text ? $"text “{Clip.Text.ReplaceLineEndings(" ")}”" : Clip.Name))
+            .Concat(Project.Markers
+                .Where(Marker => Marker.Name.Contains(Query, StringComparison.CurrentCultureIgnoreCase))
+                .Select(Marker => (Time: Marker.Time, Clip: (TimelineClip?)null, Label: $"marker {Marker.Name}")))
+            .DistinctBy(Hit => (Hit.Time, Hit.Label))
+            .OrderBy(Hit => Hit.Time)
+            .ToList();
+        if (Hits.Count == 0)
+        {
+            Status = $"Nothing on the timeline matches “{Query}”";
+            return false;
+        }
+
+        int Index = Hits.FindIndex(Hit => Hit.Time > PlayheadSeconds + FrameSeconds / 2);
+        Index = Index < 0 ? 0 : Index;
+        PlayheadSeconds = Hits[Index].Time;
+        if (Hits[Index].Clip is { } Found)
+        {
+            SelectedClip = Found;
+        }
+
+        Status = $"{Index + 1} of {Hits.Count}: {Hits[Index].Label} at {Timecode.Short(Hits[Index].Time)}";
+        return true;
+    }
+
     public bool CanEdit(TimelineClip Clip) => !TrackOf(Clip).Locked;
 
     public void NotifyTrackLockChanged()

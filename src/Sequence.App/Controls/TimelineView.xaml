@@ -142,6 +142,8 @@
                 </ToggleButton>
 
                 <Button DockPanel.Dock="Right" Content="&#xE9A6;" Style="{StaticResource IconButton}" ToolTip="Zoom to fit (Shift+Z)" Click="ZoomFitClick" />
+                <TextBox x:Name="Search" DockPanel.Dock="Right" Width="180" Height="24" Margin="8,0" VerticalContentAlignment="Center"
+                         ToolTip="Find clips, text and markers. Enter jumps to the next match (Ctrl+F)" AutomationProperties.Name="Find on the timeline" KeyDown="SearchKeyDown" />
                 <Button DockPanel.Dock="Right" Content="&#xE8A3;" Style="{StaticResource IconButton}" ToolTip="Zoom in (+)" Click="ZoomInClick" />
                 <Slider DockPanel.Dock="Right" Width="120" VerticalAlignment="Center" Margin="4,0"
                         Minimum="{Binding MinimumZoomLevel, Mode=OneTime}" Maximum="{Binding MaximumZoomLevel, Mode=OneTime}" Value="{Binding ZoomLevel}" />

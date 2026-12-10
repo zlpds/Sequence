@@ -848,6 +848,9 @@ public partial class MainWindow : Window
             case Key.X when Alt:
                 ViewModel.ClearRange();
                 break;
+            case Key.F when Control:
+                Timeline.FocusSearch();
+                break;
             case Key.M when Control:
                 ExportClick(Sender, Event);
                 break;
