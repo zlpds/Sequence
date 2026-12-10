@@ -60,6 +60,9 @@ public static class Config
     public const double PlaybackVideoSettleSeconds = 0.5;
     public const double PlaybackWarmupLeadSeconds = 2;
     public const double PlaybackWarmupSeconds = 0.5;
+    public const double PlaybackBufferMilliseconds = 50;
+    public const int PlaybackDecodedFrames = 16;
+    public const string VideoLibraryFolder = "FFmpeg";
     public const double PlaybackAudioDriftSeconds = 0.25;
     public const double PlaybackAudioSettleSeconds = 1;
     public const double PlaybackResumeToleranceSeconds = 0.3;

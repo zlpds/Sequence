@@ -175,6 +175,7 @@ public static class Program
         public bool IsPlaying { get; private set; }
         public bool IsShown { set { } }
         public bool ScrubbingEnabled { set { } }
+        public bool NeedsWarmup => false;
         public TimeSpan Position { get; set; }
 
         public void Open(string FilePath)

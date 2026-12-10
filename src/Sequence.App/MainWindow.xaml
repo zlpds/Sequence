@@ -251,6 +251,8 @@
                                                 </Grid.Style>
                                                 <MediaElement x:Name="VideoPlayer" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" IsMuted="True" Stretch="Fill" />
                                                 <MediaElement x:Name="StandbyPlayer" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" IsMuted="True" Stretch="Fill" />
+                                                <Image x:Name="VideoFrame" Stretch="Fill" />
+                                                <Image x:Name="StandbyFrame" Stretch="Fill" />
                                                 <Image Source="{Binding ViewerImage}" Stretch="Fill" />
                                             </Grid>
                                         </Canvas>

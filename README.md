@@ -66,5 +66,5 @@ dotnet run --project tests/Sequence.Smoke -- C:\tools\ffmpeg.exe
 cargo test
 ```
 
-FFmpeg has to be on PATH for thumbnails, waveforms and export when running from source. Built copies use the one in `tools`. Architecture is in [docs/PLANNING.md](docs/PLANNING.md) and the plan for what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md). Plugin assemblies implementing `ISequencePlugin` can be placed in the built app's `plugins` folder.
+FFmpeg has to be on PATH for thumbnails, waveforms and export when running from source. Built copies use the one in `tools`. The viewer plays video through a modified FlyleafLib in `third_party`, which needs the FFmpeg libraries that `Build.cmd` downloads into `builds/cache/flyleaf-ffmpeg`. Without them, source runs fall back to the WPF media player. Architecture is in [docs/PLANNING.md](docs/PLANNING.md) and the plan for what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md). Plugin assemblies implementing `ISequencePlugin` can be placed in the built app's `plugins` folder.
 

@@ -6,3 +6,4 @@ builds/*
 plugins/*.dll
 *.sequence.user
 
+third_party/FlyleafLib/FlyleafLib.xml

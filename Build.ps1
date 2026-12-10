@@ -68,6 +68,25 @@ if (-not (Test-Path $FfmpegPath)) {
     }
 }
 
+$VideoLibraryPath = Join-Path $BuildsPath "cache\flyleaf-ffmpeg"
+if (-not (Test-Path (Join-Path $VideoLibraryPath "avcodec-63.dll"))) {
+    $DownloadPath = Join-Path $env:TEMP "SequenceFlyleaf-$([Guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force -Path $DownloadPath | Out-Null
+    try {
+        $ArchivePath = Join-Path $DownloadPath "ffmpeg.zip"
+        Invoke-WebRequest "https://github.com/SuRGeoNix/FFmpeg/releases/download/flyleaf-20261122/ffmpeg-flyleaf-53b08558ea-win64-lgpl-shared.zip" -OutFile $ArchivePath
+        if ((Get-FileHash $ArchivePath -Algorithm SHA256).Hash -ne "1AE79CBE67C969CB0BC8547DE2DF22DE023BC7727A67A176BA1D65B851CDE826") {
+            throw "The downloaded video libraries did not match their pinned SHA-256 hash."
+        }
+
+        New-Item -ItemType Directory -Force -Path $VideoLibraryPath | Out-Null
+        Expand-Archive $ArchivePath -DestinationPath $VideoLibraryPath -Force
+    }
+    finally {
+        Remove-Item -LiteralPath $DownloadPath -Recurse -Force
+    }
+}
+
 if (Test-Path -LiteralPath $OutputPath) {
     Remove-Item -LiteralPath $OutputPath -Recurse -Force
 }
