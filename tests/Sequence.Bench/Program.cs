@@ -19,6 +19,7 @@ public static class Program
     private const double Tolerance = 1.1;
     private const double FrameMs = 1000 / 60.0;
     private const int Repeats = 3;
+    private const int TimelineClips = 600;
 
     [STAThread]
     public static int Main(string[] Arguments)
@@ -73,6 +74,7 @@ public static class Program
             (Results["scrubBackwardMissedFrames"], Results["scrubBackwardSettleMs"]) = Scrub(Window, ClipSeconds + 11, -0.04);
         }
 
+        Results["scrollStepMs"] = ScrollStep(Window, Assets[0]);
         Results["idleCpuPercent"] = IdleCpu();
         typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
         Window.Close();
@@ -81,7 +83,7 @@ public static class Program
         File.WriteAllText(Output, JsonSerializer.Serialize(new { Player, Machine = Environment.MachineName, Cores = Environment.ProcessorCount, Date = DateTime.Now, Results }, new JsonSerializerOptions { WriteIndented = true }));
         foreach ((string Key, double Value) in Results)
         {
-            Console.WriteLine($"{Key,-28} {Value,10:F1}");
+            Console.WriteLine($"{Key,-28} {Value,10:F2}");
         }
 
         return Baseline is null ? 0 : Compare(Results, Baseline);
@@ -152,6 +154,26 @@ public static class Program
         }
 
         return (Math.Max(0, Steps - During), Math.Max(0, Frames.DefaultIfEmpty(Released).Max() - Released));
+    }
+
+    private static double ScrollStep(MainWindow Window, MediaAsset Asset)
+    {
+        while (Window.Editor.Project.AllClips.Count() < TimelineClips)
+        {
+            Window.Editor.AppendAsset(Asset);
+        }
+
+        Pump(1000);
+        List<double> Steps = [];
+        for (int Index = 1; Index <= 200; Index++)
+        {
+            Stopwatch Step = Stopwatch.StartNew();
+            Window.Timeline.TrackScroll.ScrollToHorizontalOffset(Index * 150);
+            Window.UpdateLayout();
+            Steps.Add(Step.Elapsed.TotalMilliseconds);
+        }
+
+        return Steps.Average();
     }
 
     private static double IdleCpu()

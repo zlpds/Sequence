@@ -41,7 +41,7 @@ Stage 5  Sound              P6 (can start alongside Stage 2, see below)
 Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 ```
 
-**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. Done so far: project format versioning and the first cut of P12.1 (playback, scrub and idle CPU). Still open: scroll, drag and export numbers in the benchmark, P12.2-3, P2.1 and P3.2. P3.1 waits on a Discord application ID.
+**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. Done so far: project format versioning and the first cut of P12.1 (playback, scrub, scroll and idle CPU). Still open: drag and export numbers in the benchmark, P12.2-3, P2.1 and P3.2. P3.1 waits on a Discord application ID.
 
 **Stage 2** is the critical path. Masks, color grading, motion graphics, real-time effects and true preview-to-export matching (P5, P7, P4, P10.5) all need a compositor that preview and export share. Building effects on the current split engines means building them twice.
 
@@ -196,7 +196,7 @@ Today: API 1.2 with plugin identity, logging, effect descriptors, exporters, imp
 
 ## P12: Quality and optimization
 
-Today: smoke and UI smoke tests, Rust unit tests, and `tests/Sequence.Bench`, which covers playback cuts, scrubbing and idle CPU with a JSON baseline and a 10% regression check. Scroll, drag and export throughput are still measured with throwaway harnesses.
+Today: smoke and UI smoke tests, Rust unit tests, and `tests/Sequence.Bench`, which covers playback cuts, scrubbing, timeline scrolling with 600 clips and idle CPU, with a JSON baseline and a 10% regression check. Its scroll figure averages every step, ruler rebuilds included, so it reads higher than the 0.13 ms in the table above. Drag and export throughput are still measured with throwaway harnesses.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
