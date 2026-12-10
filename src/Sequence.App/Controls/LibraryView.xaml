@@ -67,12 +67,12 @@
                                 </Grid.RowDefinitions>
                                 <Border Background="{DynamicResource ViewerBackdropBrush}" CornerRadius="5,5,0,0" ClipToBounds="True">
                                     <Grid>
-                                        <Image Source="{Binding Thumbnail, Converter={StaticResource Thumbnail}}" Stretch="UniformToFill" Opacity="0.45">
+                                        <Image Source="{Binding Source, ElementName=Cover}" Stretch="UniformToFill" Opacity="0.45">
                                             <Image.Effect>
                                                 <BlurEffect Radius="18" />
                                             </Image.Effect>
                                         </Image>
-                                        <Image Source="{Binding Thumbnail, Converter={StaticResource Thumbnail}}" Stretch="Uniform" />
+                                        <Image x:Name="Cover" Source="{Binding Thumbnail, Converter={StaticResource Thumbnail}}" Stretch="Uniform" />
                                         <Viewbox Width="44" Height="44" Stretch="Uniform">
                                             <Viewbox.Style>
                                                 <Style TargetType="Viewbox">
