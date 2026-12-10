@@ -23,8 +23,6 @@
     <Window.Resources>
         <controls:ScaleConverter x:Key="Scale" />
         <controls:InvertConverter x:Key="Invert" />
-        <controls:UniformThicknessConverter x:Key="UniformThickness" />
-        <controls:ColorOpacityConverter x:Key="ColorOpacity" />
     </Window.Resources>
 
     <Border x:Name="Root" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
@@ -225,42 +223,12 @@
                                             Height="{Binding Project.CanvasHeight}"
                                             Background="Black"
                                             ClipToBounds="{Binding IsReframing, Converter={StaticResource Invert}}">
-                                        <Canvas Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" Opacity="{Binding ViewerClip.PreviewOpacity}">
-                                            <Canvas Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" ClipToBounds="True"
-                                                    Visibility="{Binding ViewerShowsBlur, Converter={StaticResource BooleanToVisibility}}">
-                                                <Rectangle Canvas.Left="{Binding ViewerBackdrop.X}" Canvas.Top="{Binding ViewerBackdrop.Y}" Width="{Binding ViewerBackdrop.Width}" Height="{Binding ViewerBackdrop.Height}">
-                                                    <Rectangle.Fill>
-                                                        <VisualBrush Visual="{Binding ElementName=Picture}" Stretch="Fill" />
-                                                    </Rectangle.Fill>
-                                                    <Rectangle.Effect>
-                                                        <BlurEffect Radius="40" KernelType="Gaussian" />
-                                                    </Rectangle.Effect>
-                                                </Rectangle>
-                                            </Canvas>
+                                        <Image x:Name="Screen" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear" IsHitTestVisible="False" />
+                                        <Rectangle Canvas.Left="{Binding ViewerRect.X}" Canvas.Top="{Binding ViewerRect.Y}" Width="{Binding ViewerRect.Width}" Height="{Binding ViewerRect.Height}"
+                                                   Stroke="#B3FFFFFF" StrokeThickness="3" StrokeDashArray="4 3" IsHitTestVisible="False"
+                                                   Visibility="{Binding IsReframing, Converter={StaticResource BooleanToVisibility}}" />
 
-                                            <Grid x:Name="Picture"
-                                                  Canvas.Left="{Binding ViewerRect.X}"
-                                                  Canvas.Top="{Binding ViewerRect.Y}"
-                                                  Width="{Binding ViewerRect.Width}"
-                                                  Height="{Binding ViewerRect.Height}">
-                                                <Grid.Style>
-                                                    <Style TargetType="Grid">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding ViewerClip}" Value="{x:Null}">
-                                                                <Setter Property="Visibility" Value="Hidden" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Grid.Style>
-                                                <MediaElement x:Name="VideoPlayer" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" IsMuted="True" Stretch="Fill" />
-                                                <MediaElement x:Name="StandbyPlayer" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" IsMuted="True" Stretch="Fill" />
-                                                <Image x:Name="VideoFrame" Stretch="Fill" />
-                                                <Image x:Name="StandbyFrame" Stretch="Fill" />
-                                                <Image Source="{Binding ViewerImage}" Stretch="Fill" />
-                                            </Grid>
-                                        </Canvas>
-
-                                        <ItemsControl x:Name="ViewerTexts" ItemsSource="{Binding ActiveTexts}" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}">
+                                        <ItemsControl x:Name="ViewerTexts" ItemsSource="{Binding ActiveTexts}" ItemTemplate="{StaticResource TextCardTemplate}" Opacity="0" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
                                                     <controls:AnchorCanvas />
@@ -268,7 +236,6 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemContainerStyle>
                                                 <Style TargetType="ContentPresenter">
-                                                    <Setter Property="Opacity" Value="{Binding PreviewOpacity}" />
                                                     <Setter Property="Canvas.Left">
                                                         <Setter.Value>
                                                             <MultiBinding Converter="{StaticResource Scale}">
@@ -287,53 +254,6 @@
                                                     </Setter>
                                                 </Style>
                                             </ItemsControl.ItemContainerStyle>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Border x:Name="TextBox" Opacity="{Binding TextOpacity}">
-                                                        <Border.Background>
-                                                            <MultiBinding Converter="{StaticResource ColorOpacity}">
-                                                                <Binding Path="TextBackgroundColor" />
-                                                                <Binding Path="TextBackgroundOpacity" />
-                                                                <Binding Path="TextBackground" />
-                                                            </MultiBinding>
-                                                        </Border.Background>
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="Padding" Value="0" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding TextBackground}" Value="True">
-                                                                        <Setter Property="Padding" Value="{Binding TextPadding, Converter={StaticResource UniformThickness}}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <controls:OutlinedText x:Name="Words"
-                                                                               Text="{Binding Text}"
-                                                                               FontFamily="{Binding FontFamily}"
-                                                                               FontSize="{Binding FontSize}"
-                                                                               Foreground="{Binding TextColor}"
-                                                                               Outline="{Binding TextOutline}"
-                                                                               Cursor="SizeAll" />
-                                                    </Border>
-                                                    <DataTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding TextBold}" Value="True">
-                                                            <Setter TargetName="Words" Property="FontWeight" Value="Bold" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding TextItalic}" Value="True">
-                                                            <Setter TargetName="Words" Property="FontStyle" Value="Italic" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding TextAlignment}" Value="Left">
-                                                            <Setter TargetName="Words" Property="TextAlignment" Value="Left" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding TextAlignment}" Value="Right">
-                                                            <Setter TargetName="Words" Property="TextAlignment" Value="Right" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Outline}" Value="False">
-                                                            <Setter TargetName="Words" Property="Outline" Value="0" />
-                                                        </DataTrigger>
-                                                    </DataTemplate.Triggers>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
                                         </ItemsControl>
 
                                         <Grid Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" IsHitTestVisible="False">

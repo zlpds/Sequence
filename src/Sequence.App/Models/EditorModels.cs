@@ -19,6 +19,8 @@ public sealed class ProjectState : ObservableObject
     private string ChannelLayoutValue = "Stereo";
     private string ColorSpaceValue = "Rec. 709";
     private string EncoderPreferenceValue = "Auto";
+    private string PreviewQualityValue = "Auto";
+    private bool UseProxiesValue;
     private int RenderThreadsValue;
     private bool ShowSafeAreasValue;
     private double MasterVolumeDbValue;
@@ -57,6 +59,8 @@ public sealed class ProjectState : ObservableObject
         Target.AudioBitrateKbps = AudioBitrateKbps;
         Target.EncoderPreference = EncoderPreference;
         Target.RenderThreads = RenderThreads;
+        Target.PreviewQuality = PreviewQuality;
+        Target.UseProxies = UseProxies;
     }
 
     public int CanvasWidth
@@ -135,6 +139,18 @@ public sealed class ProjectState : ObservableObject
     {
         get => RenderThreadsValue;
         set => SetField(ref RenderThreadsValue, value);
+    }
+
+    public string PreviewQuality
+    {
+        get => PreviewQualityValue;
+        set => SetField(ref PreviewQualityValue, value);
+    }
+
+    public bool UseProxies
+    {
+        get => UseProxiesValue;
+        set => SetField(ref UseProxiesValue, value);
     }
 
     public FitMode DefaultFit { get; set; }
@@ -470,7 +486,6 @@ public sealed class TimelineClip : ObservableObject
     private double PositionYValue = 0.5;
     private bool OutlineValue = true;
     private bool IsSelectedValue;
-    private double PreviewOpacityValue = 1;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AssetId { get; set; }
@@ -813,13 +828,6 @@ public sealed class TimelineClip : ObservableObject
     {
         get => IsSelectedValue;
         set => SetField(ref IsSelectedValue, value);
-    }
-
-    [JsonIgnore]
-    public double PreviewOpacity
-    {
-        get => PreviewOpacityValue;
-        set => SetField(ref PreviewOpacityValue, Math.Clamp(value, 0, 1));
     }
 
     [JsonIgnore]

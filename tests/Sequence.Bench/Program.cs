@@ -35,8 +35,7 @@ public static class Program
         BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         ((DispatcherTimer)typeof(MainWindow).GetField("AutosaveTimer", Private)!.GetValue(Window)!).Stop();
         PlaybackEngine Engine = (PlaybackEngine)typeof(MainWindow).GetField("Engine", Private)!.GetValue(Window)!;
-        FieldInfo VideoField = typeof(PlaybackEngine).GetField("Video", Private)!;
-        Func<double> Shown = () => ((IVideoPlayback)VideoField.GetValue(Engine)!).Position.TotalSeconds;
+        Func<double> Shown = () => Engine.ShownSeconds;
 
         Window.ShowEditor();
         IReadOnlyList<MediaAsset> Assets = MediaImportService.CreateAssets([Fixture]);
@@ -47,7 +46,7 @@ public static class Program
         }
 
         Dictionary<string, double> Results = [];
-        string Player = VideoField.GetValue(Engine)!.GetType().Name;
+        string Player = Engine.HasVideo ? "Compositor" : "None";
         Pump(2000);
 
         foreach (double Cut in new[] { ClipSeconds, ClipSeconds * 2 })
@@ -68,23 +67,25 @@ public static class Program
             Results[$"{Name}LongestFreezeMs"] = Median(Runs.Select(Run => Run.Freeze));
         }
 
-        if (Window.VideoFrame.Source is D3DImage && Window.StandbyFrame.Source is D3DImage)
+        if (Engine.HasVideo)
         {
             foreach ((string Name, double From, double Step) in new[] { ("Forward", ClipSeconds + 10, 0.04), ("Backward", ClipSeconds + 11, -0.04) })
             {
-                List<(double Missed, double SettleMs)> Runs = Enumerable.Range(0, Repeats).Select(_ => Scrub(Window, From, Step)).ToList();
+                List<(double Missed, double SettleMs)> Runs = Enumerable.Range(0, Repeats).Select(_ => Scrub(Window, Engine, From, Step)).ToList();
                 Results[$"scrub{Name}MissedFrames"] = Median(Runs.Select(Run => Run.Missed));
                 Results[$"scrub{Name}SettleMs"] = Median(Runs.Select(Run => Run.SettleMs));
             }
         }
 
         Results["scrollStepMs"] = ScrollStep(Window, Assets[0]);
+        Results["dragStepMs"] = DragStep(Window);
         Results["idleCpuPercent"] = IdleCpu();
         typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
         Window.Close();
+        (Results["exportCutsSeconds"], Results["exportLayersSeconds"]) = ExportTimes(Assets[0]);
         Application.Shutdown();
 
-        File.WriteAllText(Output, JsonSerializer.Serialize(new { Player, Machine = Environment.MachineName, Cores = Environment.ProcessorCount, Date = DateTime.Now, Results }, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(Output, JsonSerializer.Serialize(new { Player, Gpu = Sequence.App.Engine.Gpu.IsHardware ? "Hardware" : "WARP", Machine = Environment.MachineName, Cores = Environment.ProcessorCount, Date = DateTime.Now, Results }, new JsonSerializerOptions { WriteIndented = true }));
         foreach ((string Key, double Value) in Results)
         {
             Console.WriteLine($"{Key,-28} {Value,10:F2}");
@@ -129,19 +130,15 @@ public static class Program
         return Longest;
     }
 
-    private static (double Missed, double SettleMs) Scrub(MainWindow Window, double From, double Step)
+    private static (double Missed, double SettleMs) Scrub(MainWindow Window, PlaybackEngine Engine, double From, double Step)
     {
         const int Steps = 26;
         Window.Editor.PlayheadSeconds = From;
         Pump(1500);
         List<double> Frames = [];
         Stopwatch Wall = Stopwatch.StartNew();
-        EventHandler Changed = (_, _) => Frames.Add(Wall.Elapsed.TotalMilliseconds);
-        D3DImage[] Images = [(D3DImage)Window.VideoFrame.Source, (D3DImage)Window.StandbyFrame.Source];
-        foreach (D3DImage Image in Images)
-        {
-            Image.Changed += Changed;
-        }
+        Action Changed = () => Frames.Add(Wall.Elapsed.TotalMilliseconds);
+        Engine.FramePresented += Changed;
 
         for (int Index = 1; Index <= Steps; Index++)
         {
@@ -152,10 +149,7 @@ public static class Program
         double Released = Wall.Elapsed.TotalMilliseconds;
         int During = Frames.Count;
         Pump(2000);
-        foreach (D3DImage Image in Images)
-        {
-            Image.Changed -= Changed;
-        }
+        Engine.FramePresented -= Changed;
 
         return (Math.Max(0, Steps - During), Math.Max(0, Frames.DefaultIfEmpty(Released).Max() - Released));
     }
@@ -178,6 +172,70 @@ public static class Program
         }
 
         return Steps.Average();
+    }
+
+    private static double DragStep(MainWindow Window)
+    {
+        List<TimelineClip> Clips = Window.Editor.Project.Tracks.First(Track => Track.Kind == TrackKind.Video).Clips.ToList();
+        TimelineClip Clip = Clips[Clips.Count / 2];
+        TimelineClip[] Moving = [Clip, .. Window.Editor.Partners(Clip)];
+        double[] Starts = Moving.Select(Item => Item.Start).ToArray();
+        List<double> Steps = [];
+        for (int Index = 1; Index <= 200; Index++)
+        {
+            Stopwatch Step = Stopwatch.StartNew();
+            double Delta = Window.Editor.Snap(Starts[0] + Index * 0.01, Moving) - Starts[0];
+            for (int Item = 0; Item < Moving.Length; Item++)
+            {
+                Moving[Item].Start = Starts[Item] + Delta;
+            }
+
+            Window.Editor.NotifyTimelineChanged();
+            Window.UpdateLayout();
+            Steps.Add(Step.Elapsed.TotalMilliseconds);
+        }
+
+        for (int Item = 0; Item < Moving.Length; Item++)
+        {
+            Moving[Item].Start = Starts[Item];
+        }
+
+        Window.Editor.NotifyTimelineChanged();
+        return Steps.Average();
+    }
+
+    private static (double Cuts, double Layers) ExportTimes(MediaAsset Source)
+    {
+        ProjectState Cuts = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 30, EncoderPreference = "CPU (libx264)" };
+        Cuts.Assets.Add(Source);
+        for (int Index = 0; Index < 4; Index++)
+        {
+            Cuts.Tracks[0].Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Video, Start = Index * 6, InPoint = Index * 10, OutPoint = Index * 10 + 6 });
+            Cuts.Tracks[1].Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Audio, Start = Index * 6, InPoint = Index * 10, OutPoint = Index * 10 + 6 });
+        }
+
+        ProjectState Layers = ProjectService.Deserialize(ProjectService.Serialize(Cuts));
+        Layers.Assets.Clear();
+        Layers.Assets.Add(Source);
+        foreach (TimelineClip Clip in Layers.AllClips)
+        {
+            Clip.Asset = Source;
+        }
+
+        Layers.Tracks[0].Clips[2].Transition = TransitionKind.Dissolve;
+        Layers.Tracks[0].Clips[2].TransitionSeconds = 1;
+        Track Titles = new() { Name = "V2", Kind = TrackKind.Video };
+        Layers.Tracks.Insert(0, Titles);
+        Titles.Clips.Add(new TimelineClip { Kind = MediaKind.Text, Text = "Benchmark", Start = 2, OutPoint = 8 });
+        return (Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Cuts))), Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Layers))));
+    }
+
+    private static double ExportSeconds(ProjectState Project)
+    {
+        string Output = Path.Combine(Path.GetTempPath(), "SequenceBench", "export.mp4");
+        Stopwatch Clock = Stopwatch.StartNew();
+        Wait(new FfmpegExportService().ExportAsync(Project, Output, FfmpegExportService.Presets[3], new Progress<double>(), CancellationToken.None));
+        return Clock.Elapsed.TotalSeconds;
     }
 
     private static double IdleCpu()
@@ -217,7 +275,7 @@ public static class Program
         Directory.CreateDirectory(Folder);
         string Partial = Path.Combine(Folder, "fixture.part.mp4");
         ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-        foreach (string Argument in new[] { "-v", "error", "-y", "-f", "lavfi", "-i", $"testsrc2=size=1920x1080:rate=60:duration={ClipSeconds}", "-f", "lavfi", "-i", $"anullsrc=r=48000:cl=stereo:d={ClipSeconds}",
+        foreach (string Argument in new[] { "-v", "error", "-y", "-f", "lavfi", "-i", $"testsrc2=size=1920x1080:rate=60:duration={ClipSeconds}", "-f", "lavfi", "-i", $"sine=frequency=440:duration={ClipSeconds}",
             "-c:v", "libx264", "-preset", "veryfast", "-g", "120", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", Partial })
         {
             Start.ArgumentList.Add(Argument);

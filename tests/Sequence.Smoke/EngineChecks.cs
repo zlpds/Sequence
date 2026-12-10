@@ -1,0 +1,164 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Sequence.App.Engine;
+using Sequence.App.Models;
+using Sequence.App.Services;
+
+internal static class EngineChecks
+{
+    private sealed record Fixture(string Name, string FileName, double Time, string[] Arguments, bool Rotate = false);
+
+    private static readonly string[] Bt709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
+
+    private static readonly Fixture[] Fixtures =
+    [
+        new("H.264 1080p", "h264.mp4", 0.5, ["-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-pix_fmt", "yuv420p", .. Bt709]),
+        new("Variable frame rate", "vfr.mp4", 1.5, ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=3", "-vf", "select='lt(n,30)+not(mod(n,3))'", "-fps_mode", "vfr", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", .. Bt709]),
+        new("Rotated phone video", "rotated.mp4", 0.5, ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", .. Bt709], true),
+        new("Unicode path", "Fíxtürë 動画.mp4", 0.6, ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", .. Bt709]),
+        new("Odd size", "odd-size.mp4", 0.5, ["-f", "lavfi", "-i", "testsrc2=s=642x362:r=30:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", .. Bt709]),
+        new("HEVC 10-bit", "hevc10.mp4", 0.5, ["-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=2", "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", .. Bt709]),
+        new("ProRes 422", "prores.mov", 0.5, ["-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=2", "-c:v", "prores_ks", "-profile:v", "2", "-pix_fmt", "yuv422p10le", .. Bt709]),
+        new("Full-range MJPEG", "mjpeg.avi", 0.5, ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=2", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "2", .. Bt709]),
+        new("VP9", "vp9.webm", 0.5, ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=2", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-pix_fmt", "yuv420p", .. Bt709])
+    ];
+
+    public static async Task RunAsync(string Ffmpeg, string Folder)
+    {
+        Check(Gpu.Start(), $"The video engine should start: {Gpu.Failure}");
+        foreach (Fixture Fixture in Fixtures)
+        {
+            string FilePath = Path.Combine(Folder, Fixture.FileName);
+            await Run(Ffmpeg, ["-y", .. Fixture.Arguments, FilePath]);
+            if (Fixture.Rotate)
+            {
+                string Upright = Path.Combine(Folder, $"upright-{Fixture.FileName}");
+                File.Move(FilePath, Upright);
+                await Run(Ffmpeg, ["-y", "-display_rotation", "90", "-i", Upright, "-c", "copy", FilePath]);
+            }
+
+            MediaAsset Asset = new() { FilePath = FilePath, Name = Fixture.Name, Kind = MediaKind.Video };
+            await MediaImportService.ProbeAsync(Asset);
+            Check(!Fixture.Rotate || Asset.Height > Asset.Width, "Rotated video should probe as portrait");
+            byte[] Expected = await Reference(Ffmpeg, FilePath, Fixture.Time, Asset.Width, Asset.Height);
+            foreach (bool Hardware in new[] { true, false })
+            {
+                ProjectState Project = new() { CanvasWidth = Asset.Width, CanvasHeight = Asset.Height, FramesPerSecond = 30 };
+                Project.Tracks[0].Clips.Add(new TimelineClip { Asset = Asset, FilePath = FilePath, Kind = MediaKind.Video, OutPoint = Asset.Duration, Fit = FitMode.Fit });
+                using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>(), Hardware);
+                double Error = Difference(Expected, Renderer.RenderOne(Fixture.Time));
+                Check(Error < 4, $"{Fixture.Name} with hardware decoding {(Hardware ? "on" : "off")} is {Error:0.0} levels away from FFmpeg's own decode");
+            }
+        }
+
+        await CheckPreviewMatchesExport(Folder);
+        await CheckScrubbing(Ffmpeg, Folder);
+    }
+
+    private static async Task CheckPreviewMatchesExport(string Folder)
+    {
+        MediaAsset Wide = await Probe(Path.Combine(Folder, "h264.mp4"));
+        MediaAsset Phone = await Probe(Path.Combine(Folder, "rotated.mp4"));
+        ProjectState Project = new() { CanvasWidth = 640, CanvasHeight = 360, FramesPerSecond = 30 };
+        Track Upper = new() { Name = "V2", Kind = TrackKind.Video };
+        Project.Tracks.Insert(0, Upper);
+        Project.Tracks[1].Clips.Add(new TimelineClip { Asset = Wide, FilePath = Wide.FilePath, Kind = MediaKind.Video, OutPoint = 1, Fit = FitMode.Fill, Zoom = 1.5, Keyframes = [new(0, 0, 0.5), new(1, 1, 0.5)] });
+        Project.Tracks[1].Clips.Add(new TimelineClip { Asset = Phone, FilePath = Phone.FilePath, Kind = MediaKind.Video, Start = 1, InPoint = 0.2, OutPoint = 1.6, Fit = FitMode.Blur, Transition = TransitionKind.Dissolve, TransitionSeconds = 0.4 });
+        Upper.Clips.Add(new TimelineClip { Kind = MediaKind.Text, Text = "Title", Start = 0.3, OutPoint = 1.4, FontSize = 40, PositionY = 0.8, FadeInSeconds = 0.2, TextBackground = true });
+
+        Dictionary<TimelineClip, GpuFrame?> Texts = await FfmpegExportService.TextImagesAsync(Project);
+        IReadOnlyList<double> Times = FfmpegExportService.FrameTimes(Project);
+        List<string> Exported = [];
+        using (OffscreenRenderer Export = new(Project, Texts))
+        {
+            Export.Render(Times, (_, Pixels) => Exported.Add(Hash(Pixels)), CancellationToken.None);
+        }
+
+        Check(Exported.Distinct().Count() > Times.Count / 2, "Exported frames should change over time");
+        using OffscreenRenderer Preview = new(Project, Texts);
+        foreach (int Index in new[] { 40, 3, 25, 31, 12, 47, 0 })
+        {
+            Check(Hash(Preview.RenderOne(Times[Index])) == Exported[Index], $"Preview frame {Index} should match the exported frame exactly");
+        }
+    }
+
+    private static async Task CheckScrubbing(string Ffmpeg, string Folder)
+    {
+        string FilePath = Path.Combine(Folder, "scrub.mp4");
+        await Run(Ffmpeg, ["-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=6", "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-pix_fmt", "yuv420p", FilePath]);
+        using FrameServer Frames = new(1024L * 1024 * 1024, ThreadPriority.AboveNormal);
+        List<double> Latencies = [];
+        for (double Time = 4; Time > 3; Time -= 1 / 30.0)
+        {
+            Stopwatch Clock = Stopwatch.StartNew();
+            Frames.Want([new Demand(FilePath, Time, 0)]);
+            Check(Frames.Wait(FilePath, Time, CancellationToken.None) is not null, "Scrubbing should produce a frame");
+            Latencies.Add(Clock.Elapsed.TotalMilliseconds);
+        }
+
+        Check(Frames.Seeks <= 2, $"Stepping back frame by frame through one GOP should decode it once, not {Frames.Seeks} times");
+        double Slowest = Latencies.Order().ElementAt(Latencies.Count * 9 / 10);
+        Check(Slowest < 50, $"Nine in ten scrub steps should show a frame within 50 ms, the slowest of those took {Slowest:0} ms");
+    }
+
+    private static async Task<MediaAsset> Probe(string FilePath)
+    {
+        MediaAsset Asset = new() { FilePath = FilePath, Name = Path.GetFileName(FilePath), Kind = MediaKind.Video };
+        await MediaImportService.ProbeAsync(Asset);
+        return Asset;
+    }
+
+    private static async Task<byte[]> Reference(string Ffmpeg, string FilePath, double Time, int Width, int Height)
+    {
+        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string Argument in new[] { "-v", "error", "-i", FilePath, "-ss", Time.ToString(System.Globalization.CultureInfo.InvariantCulture), "-frames:v", "1",
+            "-sws_flags", "bilinear+accurate_rnd+full_chroma_int", "-vf", $"scale={Width}:{Height}", "-f", "rawvideo", "-pix_fmt", "bgra", "-" })
+        {
+            Start.ArgumentList.Add(Argument);
+        }
+
+        using Process Process = Process.Start(Start)!;
+        using MemoryStream Output = new();
+        Task Errors = Process.StandardError.ReadToEndAsync();
+        await Process.StandardOutput.BaseStream.CopyToAsync(Output);
+        await Process.WaitForExitAsync();
+        await Errors;
+        return Output.ToArray();
+    }
+
+    private static double Difference(byte[] Expected, byte[] Actual)
+    {
+        Check(Expected.Length == Actual.Length, $"Frame sizes differ: {Expected.Length} and {Actual.Length} bytes");
+        long Total = 0;
+        for (int Index = 0; Index < Expected.Length; Index += 4)
+        {
+            Total += Math.Abs(Expected[Index] - Actual[Index]) + Math.Abs(Expected[Index + 1] - Actual[Index + 1]) + Math.Abs(Expected[Index + 2] - Actual[Index + 2]);
+        }
+
+        return Total / (Expected.Length / 4 * 3.0);
+    }
+
+    private static string Hash(byte[] Pixels) => Convert.ToHexString(SHA256.HashData(Pixels));
+
+    private static async Task Run(string Ffmpeg, string[] Arguments)
+    {
+        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string Argument in new[] { "-v", "error" }.Concat(Arguments))
+        {
+            Start.ArgumentList.Add(Argument);
+        }
+
+        using Process Process = Process.Start(Start)!;
+        string Errors = await Process.StandardError.ReadToEndAsync();
+        await Process.WaitForExitAsync();
+        Check(Process.ExitCode == 0, Errors);
+    }
+
+    private static void Check(bool Condition, string Message)
+    {
+        if (!Condition)
+        {
+            throw new InvalidOperationException(Message);
+        }
+    }
+}

@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Sequence.App.Engine;
 using Sequence.App.Models;
 using Sequence.App.ViewModels;
 
@@ -41,38 +43,48 @@ public sealed class PlaybackEngine : IDisposable
 
     private readonly MainViewModel ViewModel;
     private readonly TimelinePlaybackClock Clock = new();
-    private readonly Stopwatch SinceVideoSeek = new();
     private readonly Stopwatch SinceWaitStarted = new();
     private readonly Dictionary<Track, Voice> Voices = [];
+    private readonly Dictionary<TimelineClip, (string Key, GpuFrame? Frame)> Texts = [];
     private readonly DispatcherTimer IdleTimer;
-    private IVideoPlayback Video;
-    private IVideoPlayback Standby;
-    private TimelineClip? VideoClip;
-    private TimelineClip? StandbyClip;
-    private bool StandbyWarm;
+    private readonly Dispatcher Ui = Dispatcher.CurrentDispatcher;
+    private readonly Image? Screen;
+    private readonly ViewerSurface? Surface;
+    private readonly FrameServer? Frames;
+    private readonly Compositor? Compositor;
     private double LastPlayhead = -1;
-    private double LastVideoPosition = -1;
-    private double WaitFrom;
-    private bool ForceSeek;
+    private int LastSignature;
+    private bool FrameWaiting;
+    private bool RenderQueued;
     private bool AudioSeekPending;
-    private bool VideoHasStarted;
     private bool WaitingForVideo;
+    private bool LastComplete = true;
 
-    public PlaybackEngine(MainViewModel ViewModel, MediaElement Primary, MediaElement Secondary)
-        : this(ViewModel, new MediaElementPlayback(Primary), new MediaElementPlayback(Secondary))
-    {
-    }
-
-    internal PlaybackEngine(MainViewModel ViewModel, IVideoPlayback Primary, IVideoPlayback Secondary)
+    public PlaybackEngine(MainViewModel ViewModel, Image? Screen)
     {
         this.ViewModel = ViewModel;
-        Video = Primary;
-        Standby = Secondary;
-        Standby.IsShown = false;
-        Primary.Opened += () => ForceSeek |= Video == Primary;
-        Secondary.Opened += () => ForceSeek |= Video == Secondary;
+        this.Screen = Screen;
         IdleTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(Config.IdleTickMilliseconds), DispatcherPriority.Render, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
+        if (Screen is null || !Gpu.Start())
+        {
+            return;
+        }
+
+        Frames = new FrameServer(Config.FrameCacheMegabytes * 1024L * 1024, ThreadPriority.AboveNormal);
+        Frames.FrameArrived += () => FrameWaiting = true;
+        Frames.FrameArrived += QueueRender;
+        Compositor = new Compositor(Frames) { TextImage = TextImage };
+        Surface = new ViewerSurface();
+        Screen.Source = Surface.Image;
     }
+
+    public event Action? FramePresented;
+
+    public bool HasVideo => Surface is not null;
+    internal FrameServer? FrameServer => Frames;
+    public long PresentedFrames => Surface?.Presented ?? 0;
+    public double ShownSeconds { get; private set; } = double.NaN;
+    public double PreviewScale { get; private set; } = 1;
 
     public void Toggle()
     {
@@ -96,9 +108,7 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         LastPlayhead = ViewModel.PlayheadSeconds;
-        ForceSeek = Restarted;
         AudioSeekPending |= Restarted;
-        Video.ScrubbingEnabled = false;
         ViewModel.IsPlaying = true;
         UseFrameClock(true);
         WaitForVideo();
@@ -115,30 +125,56 @@ public sealed class PlaybackEngine : IDisposable
         UseFrameClock(false);
         WaitingForVideo = false;
         ViewModel.PlayheadSeconds = Math.Min(ViewModel.DurationSeconds, Clock.Pause());
-        Video.Pause();
-        ParkStandby();
         StopVoices();
-        Video.ScrubbingEnabled = true;
         LastPlayhead = ViewModel.PlayheadSeconds;
+        LastSignature = 0;
+    }
+
+    public void Refresh()
+    {
+        LastSignature = 0;
+        QueueRender();
     }
 
     public void Dispose()
     {
         CompositionTarget.Rendering -= Render;
         IdleTimer.Stop();
-        Video.Pause();
-        Standby.Pause();
         foreach (Voice Voice in Voices.Values)
         {
             Close(Voice);
         }
 
         Voices.Clear();
-        (Video as IDisposable)?.Dispose();
-        (Standby as IDisposable)?.Dispose();
+        Frames?.Dispose();
+        foreach ((_, GpuFrame? Frame) in Texts.Values)
+        {
+            Frame?.Dispose();
+        }
+
+        Compositor?.Dispose();
+        Surface?.Dispose();
     }
 
     private void Render(object? Sender, EventArgs Event) => Tick();
+
+    private void QueueRender()
+    {
+        if (RenderQueued)
+        {
+            return;
+        }
+
+        RenderQueued = true;
+        Ui.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            RenderQueued = false;
+            if (!ViewModel.IsPlaying)
+            {
+                RenderVideo();
+            }
+        });
+    }
 
     private void UseFrameClock(bool PerFrame)
     {
@@ -154,7 +190,6 @@ public sealed class PlaybackEngine : IDisposable
     {
         if (Math.Abs(ViewModel.PlayheadSeconds - LastPlayhead) > 1e-6)
         {
-            ForceSeek = true;
             AudioSeekPending = true;
             Clock.Seek(ViewModel.PlayheadSeconds);
             if (ViewModel.IsPlaying)
@@ -165,8 +200,7 @@ public sealed class PlaybackEngine : IDisposable
 
         if (ViewModel.IsPlaying)
         {
-            if (WaitingForVideo
-                && (ViewModel.ViewerClip?.Kind != MediaKind.Video || SinceWaitStarted.Elapsed.TotalSeconds > Config.PlaybackStartTimeoutSeconds))
+            if (WaitingForVideo && (LastComplete || SinceWaitStarted.Elapsed.TotalSeconds > Config.PlaybackStartTimeoutSeconds))
             {
                 StartClock();
             }
@@ -185,13 +219,12 @@ public sealed class PlaybackEngine : IDisposable
 
         LastPlayhead = ViewModel.PlayheadSeconds;
         ViewModel.UpdateViewer();
-        SyncVideo();
+        RenderVideo();
         if (!WaitingForVideo)
         {
             SyncAudio();
         }
 
-        ForceSeek = false;
         if (ViewModel.IsPlaying && !WaitingForVideo)
         {
             AudioSeekPending = false;
@@ -200,11 +233,12 @@ public sealed class PlaybackEngine : IDisposable
 
     private void WaitForVideo()
     {
-        ParkStandby();
         Clock.Pause();
         Clock.Seek(ViewModel.PlayheadSeconds);
         StopVoices();
         WaitingForVideo = true;
+        LastComplete = false;
+        LastSignature = 0;
         SinceWaitStarted.Restart();
     }
 
@@ -214,145 +248,100 @@ public sealed class PlaybackEngine : IDisposable
         Clock.Start(ViewModel.PlayheadSeconds);
     }
 
-    private void SyncVideo()
+    private void RenderVideo()
     {
-        TimelineClip? Clip = ViewModel.ViewerClip?.Kind == MediaKind.Video ? ViewModel.ViewerClip : null;
-        if (Clip is null)
-        {
-            Prefetch(null);
-            Video.Pause();
-            VideoClip = null;
-            Clock.Follow(0);
-            return;
-        }
-
-        bool InStandby = Clip != VideoClip && (Clip == StandbyClip || !SamePath(Clip.FilePath, Video.SourcePath) && SamePath(Clip.FilePath, Standby.SourcePath));
-        if (InStandby && !Standby.IsReady)
-        {
-            Video.Pause();
-            return;
-        }
-
-        if (InStandby)
-        {
-            Swap(Clip);
-        }
-
-        Prefetch(Clip);
-
-        if (!SamePath(Clip.FilePath, Video.SourcePath))
-        {
-            VideoHasStarted = false;
-            VideoClip = Clip;
-            Video.Open(Clip.FilePath);
-            return;
-        }
-
-        if (!Video.IsReady)
+        if (Frames is null || Compositor is null || Surface is null || Screen is null)
         {
             return;
         }
 
-        double Target = ViewModel.SourceTimeAtPlayhead(Clip);
-        double Position = Video.Position.TotalSeconds;
-        double Drift = Position - Target;
-        bool ShouldPlay = ViewModel.IsPlaying;
-        bool Starting = ShouldPlay && !Video.IsPlaying;
-        bool Settled = SinceVideoSeek.Elapsed.TotalSeconds >= Config.PlaybackVideoSettleSeconds;
-        bool Cut = Clip != VideoClip && !(VideoClip is not null && Continues(VideoClip, Clip)) && Math.Abs(Drift) > ViewModel.FrameSeconds;
-        bool Lost = ShouldPlay && Settled && Math.Abs(Drift) > Config.PlaybackVideoDriftSeconds;
-        bool StartDrifted = Starting && NeedsStartSeek(VideoHasStarted, Position, Target, ViewModel.FrameSeconds);
-        bool Parked = !ShouldPlay && Math.Abs(Drift) > ViewModel.FrameSeconds / 2;
-        bool Seeked = ForceSeek || Cut || Lost || StartDrifted || Parked;
-        VideoClip = Clip;
-        if (Seeked)
+        ProjectState Project = ViewModel.Project;
+        double Time = ViewModel.PlayheadSeconds;
+        bool Playing = ViewModel.IsPlaying;
+        List<Layer> Layers = RenderPlan.At(Project, Time);
+        List<Demand> Demands = Compositor.Demands(Project, Layers, Playing ? Config.PlaybackLookaheadSeconds : 0);
+        if (Playing || WaitingForVideo)
         {
-            Video.Position = TimeSpan.FromSeconds(Target);
-            SinceVideoSeek.Restart();
-            WaitFrom = Target;
-        }
-        else if (ShouldPlay && Settled && !WaitingForVideo && Position != LastVideoPosition)
-        {
-            Clock.Follow(Drift);
+            Demands.AddRange(RenderPlan.Upcoming(Project, Time, Config.PlaybackWarmupLeadSeconds)
+                .Select(Clip => new Demand(Clip.FilePath, Clip.InPoint, Config.PlaybackWarmupSeconds)));
         }
 
-        LastVideoPosition = Position;
-        if (Starting)
+        Frames.Want(Demands);
+        (int Width, int Height) = TargetSize(Project);
+        int Current = Signature(Layers, Width, Height);
+        if (Current == LastSignature && !FrameWaiting)
         {
-            WaitFrom = Seeked ? Target : Position;
-            Video.Play();
-            VideoHasStarted = true;
+            return;
         }
-        else if (!ShouldPlay)
+
+        FrameWaiting = false;
+        bool Complete = Surface.Present(Width, Height, Target => Compositor.Render(Project, Layers, Target, Width, Height, (Clip, SourceTime) => Frames.Find(Clip.FilePath, SourceTime)));
+        LastComplete = Complete;
+        if (Complete)
         {
-            Video.Pause();
-        }
-        else if (WaitingForVideo && Position > WaitFrom + 0.001)
-        {
-            StartClock();
+            LastSignature = Current;
+            Layer? Top = Layers.LastOrDefault(Layer => Layer.Clip.Kind == MediaKind.Video);
+            ShownSeconds = Top?.SourceTime ?? double.NaN;
+            FramePresented?.Invoke();
         }
     }
 
-    private void Prefetch(TimelineClip? Clip)
+    private (int Width, int Height) TargetSize(ProjectState Project)
     {
-        TimelineClip? Next = ViewModel.NextVisualClip();
-        if (Next is not { Kind: MediaKind.Video } || Next == Clip || Clip is not null && Continues(Clip, Next))
+        double Scale = Project.PreviewQuality switch
         {
-            return;
+            "Full" => 1,
+            "Half" => 0.5,
+            "Quarter" => 0.25,
+            _ => AutoScale(Project)
+        };
+        PreviewScale = Scale;
+        return ((int)Math.Round(Project.CanvasWidth * Scale / 2) * 2, (int)Math.Round(Project.CanvasHeight * Scale / 2) * 2);
+    }
+
+    private double AutoScale(ProjectState Project)
+    {
+        if (Screen is null || PresentationSource.FromVisual(Screen) is not { } Source || !Screen.IsVisible)
+        {
+            return 1;
         }
 
-        if (!SamePath(Next.FilePath, Standby.SourcePath))
+        double Shown = Screen.TransformToAncestor(Source.RootVisual).TransformBounds(new Rect(Screen.RenderSize)).Width * Source.CompositionTarget.TransformToDevice.M11;
+        double Needed = Shown / Math.Max(1, Project.CanvasWidth);
+        return Needed > 0.5 ? 1 : Needed > 0.25 ? 0.5 : 0.25;
+    }
+
+    private int Signature(List<Layer> Layers, int Width, int Height)
+    {
+        HashCode Hash = new();
+        Hash.Add(Width);
+        Hash.Add(Height);
+        foreach (Layer Layer in Layers)
         {
-            StandbyClip = null;
-            Standby.Open(Next.FilePath);
-        }
-        else if (Standby.IsReady && StandbyClip != Next)
-        {
-            Standby.Pause();
-            Standby.ScrubbingEnabled = !ViewModel.IsPlaying;
-            Standby.Position = TimeSpan.FromSeconds(ViewModel.IsPlaying && Standby.NeedsWarmup ? Math.Max(0, Next.InPoint - Config.PlaybackWarmupSeconds) : Next.InPoint);
-            StandbyClip = Next;
-            StandbyWarm = false;
-        }
-        else if (StandbyClip == Next && Standby.NeedsWarmup && ViewModel.IsPlaying && !WaitingForVideo)
-        {
-            double Remaining = Next.Start - ViewModel.PlayheadSeconds;
-            if (!StandbyWarm && !Standby.IsPlaying && Remaining <= Config.PlaybackWarmupLeadSeconds)
+            Hash.Add(Layer);
+            if (Layer.Clip.Kind == MediaKind.Text)
             {
-                Standby.Play();
-            }
-            else if (!StandbyWarm && Standby.IsPlaying && Standby.Position.TotalSeconds >= Next.InPoint - ViewModel.FrameSeconds)
-            {
-                Standby.Pause();
-                StandbyWarm = true;
+                Hash.Add(ImageLoader.TextKey(Layer.Clip));
+                Hash.Add(Layer.Clip.PositionX);
+                Hash.Add(Layer.Clip.PositionY);
             }
         }
+
+        return Hash.ToHashCode() | 1;
     }
 
-    private void ParkStandby()
+    private GpuFrame? TextImage(TimelineClip Clip)
     {
-        if (Standby.NeedsWarmup)
+        string Key = ImageLoader.TextKey(Clip);
+        if (Texts.TryGetValue(Clip, out (string Key, GpuFrame? Frame) Cached) && Cached.Key == Key)
         {
-            Standby.Pause();
-            StandbyClip = null;
-            StandbyWarm = false;
+            return Cached.Frame;
         }
-    }
 
-    private void Swap(TimelineClip Clip)
-    {
-        bool Parked = Clip == StandbyClip && (StandbyWarm || !ViewModel.IsPlaying || !Standby.NeedsWarmup);
-        (Video, Standby) = (Standby, Video);
-        Standby.Pause();
-        Standby.IsShown = false;
-        Standby.ScrubbingEnabled = true;
-        Video.IsShown = true;
-        Video.ScrubbingEnabled = !ViewModel.IsPlaying;
-        VideoClip = Parked ? Clip : null;
-        VideoHasStarted = Parked;
-        StandbyClip = null;
-        StandbyWarm = false;
-        LastVideoPosition = -1;
+        Cached.Frame?.Dispose();
+        GpuFrame? Frame = ImageLoader.Text(Clip);
+        Texts[Clip] = (Key, Frame);
+        return Frame;
     }
 
     private void SyncAudio()

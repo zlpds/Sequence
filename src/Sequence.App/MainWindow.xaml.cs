@@ -45,9 +45,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = ViewModel;
-        Engine = FlyleafPlayback.TryStart()
-            ? new PlaybackEngine(ViewModel, new FlyleafPlayback(VideoFrame), new FlyleafPlayback(StandbyFrame))
-            : new PlaybackEngine(ViewModel, VideoPlayer, StandbyPlayer);
+        Engine = new PlaybackEngine(ViewModel, Screen);
         AutosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Config.AutosaveSeconds) };
         AutosaveTimer.Tick += AutosaveTick;
         Loaded += WindowLoaded;

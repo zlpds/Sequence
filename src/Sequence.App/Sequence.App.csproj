@@ -9,6 +9,7 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <ApplicationIcon>Assets\Sequence.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Product>Sequence</Product>
     <AssemblyTitle>Sequence</AssemblyTitle>
     <Company>Sequence</Company>
@@ -18,7 +19,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sequence.PluginSdk\Sequence.PluginSdk.csproj" />
-    <ProjectReference Include="..\..\third_party\FlyleafLib\FlyleafLib.csproj" />
+    <PackageReference Include="Flyleaf.FFmpeg.ABI" Version="9.0.0" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct3D9" Version="3.8.3" />
   </ItemGroup>
   <ItemGroup>

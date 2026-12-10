@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Sequence.App;
+using Sequence.App.Engine;
 using Sequence.App.Models;
 using Sequence.App.Services;
 using Sequence.App.ViewModels;
@@ -56,6 +57,7 @@ public static class Program
             }
 
             CheckEditing(Editor);
+            CheckLivePreview(Window);
             int Preset = int.Parse(Arguments[2]);
             if (Preset >= 0)
             {
@@ -80,6 +82,21 @@ public static class Program
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();
+    }
+
+    private static void CheckLivePreview(MainWindow Window)
+    {
+        PlaybackEngine Engine = (PlaybackEngine)typeof(MainWindow).GetField("Engine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Window)!;
+        TimelineClip Video = Window.Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Check(Engine.HasVideo, "The video engine should start in the editor");
+        Window.Editor.PlayheadSeconds = Video.Start + 1;
+        Pump(1500);
+        Check(Engine.PresentedFrames > 0 && Math.Abs(Engine.ShownSeconds - (Video.InPoint + 1)) < 0.05, $"The viewer should show the frame under the playhead, it shows {Engine.ShownSeconds:0.000}s");
+        long Before = Engine.PresentedFrames;
+        Engine.Play();
+        Pump(1000);
+        Engine.Pause();
+        Check(Engine.PresentedFrames - Before >= 20, $"Playback should keep presenting frames, it presented {Engine.PresentedFrames - Before} in a second");
     }
 
     private static void CheckEditing(MainViewModel Editor)
@@ -152,48 +169,18 @@ public static class Program
             Editor.AppendAsset(Asset);
         }
 
-        List<string> Opened = [];
-        using PlaybackEngine Engine = new(Editor, new FakeVideo(Opened), new FakeVideo(Opened));
-        MethodInfo Tick = typeof(PlaybackEngine).GetMethod("Tick", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        foreach (double Seconds in new[] { 5, 5, 15, 15, 25, 25 })
+        List<TimelineClip> Clips = [.. Editor.Project.Tracks[0].Clips];
+        foreach ((double Time, int Index) in new[] { (5.0, 0), (15.0, 1), (25.0, 2) })
         {
-            Editor.PlayheadSeconds = Seconds;
-            Tick.Invoke(Engine, null);
+            List<Layer> Layers = RenderPlan.At(Editor.Project, Time);
+            Check(Layers is [{ } Only] && Only.Clip == Clips[Index] && Math.Abs(Only.SourceTime - (Time - Clips[Index].Start)) < 1e-9, $"The frame at {Time}s should come from clip {Index + 1}");
         }
 
-        Check(Opened.Select(Path.GetFileNameWithoutExtension).Order().SequenceEqual(["A", "B", "C"]), $"Each clip should open once and cuts should use the preloaded player, got {string.Join(", ", Opened)}");
-
-        TimelinePlaybackClock Clock = new();
-        Clock.Start(5);
-        Thread.Sleep(50);
-        double Before = Clock.Position;
-        Clock.Follow(-10);
-        Check(Clock.Position >= Before, "Following the video should never move the playhead backwards");
-    }
-
-    private sealed class FakeVideo(List<string> Log) : IVideoPlayback
-    {
-        public event Action? Opened;
-
-        public string? SourcePath { get; private set; }
-        public bool IsReady { get; private set; }
-        public bool IsPlaying { get; private set; }
-        public bool IsShown { set { } }
-        public bool ScrubbingEnabled { set { } }
-        public bool NeedsWarmup => false;
-        public TimeSpan Position { get; set; }
-
-        public void Open(string FilePath)
-        {
-            Log.Add(FilePath);
-            SourcePath = FilePath;
-            IsReady = true;
-            Opened?.Invoke();
-        }
-
-        public void Play() => IsPlaying = true;
-
-        public void Pause() => IsPlaying = false;
+        Clips[1].Transition = TransitionKind.Dissolve;
+        Clips[1].TransitionSeconds = 1;
+        List<Layer> Mixed = RenderPlan.At(Editor.Project, Clips[1].Start + 0.5);
+        Check(Mixed.Count == 2 && Mixed[0].Clip == Clips[0] && Mixed[0].Alpha == 1 && Math.Abs(Mixed[1].Alpha - 0.5) < 1e-9, "A dissolve should draw the outgoing clip under the incoming one at half strength");
+        Check(RenderPlan.Upcoming(Editor.Project, Clips[2].Start - 1, 2).Single() == Clips[2], "The next clip should be warmed up before its cut");
     }
 
     private static void CheckRippleDelete()

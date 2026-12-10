@@ -41,14 +41,6 @@ Rect Centered = Reframe.Layout(1920, 1080, 1080, 1920, FitMode.Fit, 1, 0.5, 0.5)
 Check(Centered.Width == 1080 && Centered.Y == 656, "Fit should letterbox in the middle");
 TimelineClip Panned = new() { Keyframes = [new(1, 0, 0.5), new(3, 1, 0.5)] };
 Check(Reframe.FocalAt(Panned, 2).X == 0.5 && Reframe.FocalAt(Panned, 0).X == 0 && Reframe.FocalAt(Panned, 9).X == 1, "Keyframes should ease between and hold outside");
-Sequence.App.ViewModels.MainViewModel Viewer = new();
-TimelineClip Outgoing = new() { Kind = MediaKind.Video, FilePath = "A.mp4", Start = 0, OutPoint = 3 - 1e-12 };
-TimelineClip Incoming = new() { Kind = MediaKind.Video, FilePath = "B.mp4", Start = 3, OutPoint = 2 };
-Viewer.Project.Tracks[0].Clips.Add(Outgoing);
-Viewer.Project.Tracks[0].Clips.Add(Incoming);
-Viewer.NotifyTimelineChanged();
-Viewer.PlayheadSeconds = 1;
-Check(Viewer.NextVisualClip() == Incoming, "Clips that nearly touch should still preload the next clip");
 float[] Peaks = MediaImportService.ComputePeaks([0, 0, 0, 64, 0, 0, 0, 192], 2);
 Check(Peaks.Length == 2 && Peaks[0] == 0.5f && Peaks[1] == 0.5f, "Peaks should take the loudest sample per window");
 PluginService Plugins = new();
@@ -104,8 +96,6 @@ try
     FlatProject.Tracks[0].Clips.Add(Clip(First, MediaKind.Video, 0, 1.5, _ => { }));
     FlatProject.Tracks[0].Clips.Add(Clip(First, MediaKind.Video, 1.5, 3, Clip => Clip.InPoint = 1.5));
     FlatProject.EncoderPreference = "CPU (libx264)";
-    IReadOnlyList<string> FlatArguments = FfmpegExportService.BuildArguments(FlatProject, FlatOutputPath, FfmpegExportService.Presets[4], TestPath);
-    Check(FlatArguments.Any(Argument => Argument.Contains("concat=n=2:v=1:a=0", StringComparison.Ordinal)), "Single-track cuts should use the flat concat render path");
     string FlatAudioPath = Path.ChangeExtension(FlatOutputPath, ".wav");
     await new FfmpegExportService().ExportAsync(FlatProject, FlatOutputPath, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None, FlatAudioPath);
     Check(File.Exists(FlatOutputPath), "Flat timeline export should finish");
@@ -176,8 +166,8 @@ try
     Recovery.DiscardRecovery();
     Check(Recovery.AutosaveTime(ProjectPath) is null, "Discarding should remove the autosave");
 
-    IReadOnlyList<string> Arguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[3], TestPath);
-    Check(Arguments.Count(Argument => Argument == "-i") == 5, "The complex export should include every media stream");
+    IReadOnlyList<string> Arguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[3]);
+    Check(Arguments.Count(Argument => Argument == "-i") == 4 && Arguments.Contains("pipe:0"), "The export should read rendered frames from the engine plus every audio stream");
     Check(Arguments.Any(Argument => Argument.Contains("curve=exp", StringComparison.Ordinal)), "The selected crossfade curve should be included in the export graph");
     Check(Arguments.Any(Argument => Argument.Contains("highpass=f=80", StringComparison.Ordinal)
         && Argument.Contains("acompressor=", StringComparison.Ordinal)
@@ -185,10 +175,8 @@ try
         && Argument.Contains("aecho=", StringComparison.Ordinal)), "Audio cleanup and dynamics should be included in the export graph");
     Check(Arguments.Any(Argument => Argument.Contains("agate=threshold=0.001:", StringComparison.Ordinal)), "A -60 dB gate should not turn into a zero threshold");
     Check(Arguments.Any(Argument => Argument.Contains("apad=whole_dur=4,", StringComparison.Ordinal)), "Audio padding should stop at the project length or FFmpeg can spin forever");
-    Check(Arguments.Any(Argument => Argument.Contains("clip((t-2)/0.4", StringComparison.Ordinal)), "Slide transitions should be included in the export graph");
-    Check(Arguments.Any(Argument => Argument.Contains("box=1", StringComparison.Ordinal) && Argument.Contains("text_align=L", StringComparison.Ordinal)), "Text styling should be included in the export graph");
     Project.EncoderPreference = "CPU (libx264)";
-    IReadOnlyList<string> CpuArguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[4], TestPath);
+    IReadOnlyList<string> CpuArguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[4]);
     Check(CpuArguments.Contains("libx264") && CpuArguments.Contains("ultrafast"), "The fastest CPU fallback should use libx264 ultrafast");
     Project.EncoderPreference = "Auto";
 
@@ -200,6 +188,9 @@ try
     MediaAsset Output = await Probe(OutputPath, MediaKind.Video);
     Check(Output.Width == 360 && Output.Height == 640 && Output.HasAudio, "Export should match the canvas and carry audio");
     Check(Math.Abs(Output.Duration - 4) < 0.15, $"Export should last 4 seconds, got {Output.Duration:0.00}");
+    Stopwatch EngineTime = Stopwatch.StartNew();
+    await EngineChecks.RunAsync(FfmpegPath, TestPath);
+    Console.WriteLine($"Engine checks passed in {EngineTime.Elapsed.TotalSeconds:0.0}s");
     Console.WriteLine($"Smoke test passed: {new FileInfo(OutputPath).Length:N0} bytes, {Output.Width}x{Output.Height}, {Output.Duration:0.00}s, smart copy {SmartExportTime.Elapsed.TotalSeconds:0.00}s, {Exporter.ActiveEncoderName} {ExportTime.Elapsed.TotalSeconds:0.00}s");
 }
 finally

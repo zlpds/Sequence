@@ -1,0 +1,336 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using Sequence.App.Models;
+using Vortice.D3DCompiler;
+using Vortice.Direct3D;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
+using Vortice.Mathematics;
+using Rect = System.Windows.Rect;
+
+namespace Sequence.App.Engine;
+
+internal sealed class Compositor : IDisposable
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Parameters
+    {
+        public Vector4 Destination;
+        public Vector4 UvTop;
+        public Vector4 UvBottom;
+        public Vector4 Red;
+        public Vector4 Green;
+        public Vector4 Blue;
+        public Vector4 Extra;
+    }
+
+    private const string Source = """
+        cbuffer Layer : register(b0)
+        {
+            float4 Destination;
+            float4 UvTop;
+            float4 UvBottom;
+            float4 Red;
+            float4 Green;
+            float4 Blue;
+            float4 Extra;
+        };
+
+        Texture2D Plane0 : register(t0);
+        Texture2D Plane1 : register(t1);
+        SamplerState Linear : register(s0);
+
+        struct Vertex
+        {
+            float4 Position : SV_Position;
+            float2 Uv : TEXCOORD0;
+        };
+
+        Vertex Place(uint Id : SV_VertexID)
+        {
+            float2 Corner = float2(Id & 1, Id >> 1);
+            Vertex Out;
+            Out.Position = float4(lerp(Destination.x, Destination.z, Corner.x), lerp(Destination.y, Destination.w, Corner.y), 0, 1);
+            Out.Uv = lerp(lerp(UvTop.xy, UvTop.zw, Corner.x), lerp(UvBottom.xy, UvBottom.zw, Corner.x), Corner.y);
+            return Out;
+        }
+
+        float3 YuvAt(float2 Uv)
+        {
+            float4 Sample = float4(Plane0.Sample(Linear, Uv).r, Plane1.Sample(Linear, Uv).rg, 1);
+            return float3(dot(Red, Sample), dot(Green, Sample), dot(Blue, Sample));
+        }
+
+        float4 Yuv(Vertex In) : SV_Target
+        {
+            float2 Dx = ddx(In.Uv) * 0.25;
+            float2 Dy = ddy(In.Uv) * 0.25;
+            float3 Color = (YuvAt(In.Uv - Dx - Dy) + YuvAt(In.Uv + Dx - Dy) + YuvAt(In.Uv - Dx + Dy) + YuvAt(In.Uv + Dx + Dy)) * 0.25;
+            return float4(saturate(Color + Extra.y) * Extra.x, Extra.x);
+        }
+
+        float4 Rgb(Vertex In) : SV_Target
+        {
+            float2 Dx = ddx(In.Uv) * 0.25;
+            float2 Dy = ddy(In.Uv) * 0.25;
+            float4 Color = (Plane0.Sample(Linear, In.Uv - Dx - Dy) + Plane0.Sample(Linear, In.Uv + Dx - Dy) + Plane0.Sample(Linear, In.Uv - Dx + Dy) + Plane0.Sample(Linear, In.Uv + Dx + Dy)) * 0.25;
+            Color.rgb = saturate(Color.rgb + Extra.y * Color.a);
+            return Color * Extra.x;
+        }
+
+        float4 Blur(Vertex In) : SV_Target
+        {
+            float4 Sum = 0;
+            [unroll] for (int Tap = -5; Tap <= 5; Tap++)
+            {
+                Sum += Plane0.Sample(Linear, In.Uv + Extra.zw * Tap);
+            }
+
+            return Sum / 11;
+        }
+        """;
+
+    private readonly ID3D11VertexShader Vertex;
+    private readonly ID3D11PixelShader YuvShader;
+    private readonly ID3D11PixelShader RgbShader;
+    private readonly ID3D11PixelShader BlurShader;
+    private readonly ID3D11Buffer Constants;
+    private readonly ID3D11SamplerState Sampler;
+    private readonly ID3D11BlendState Blend;
+    private readonly ID3D11BlendState Opaque;
+    private readonly ID3D11RasterizerState Rasterizer;
+    private readonly FrameServer Frames;
+    private readonly Dictionary<string, GpuFrame?> Images = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ID3D11Texture2D?[] BlurTextures = new ID3D11Texture2D?[2];
+    private readonly ID3D11RenderTargetView?[] BlurTargets = new ID3D11RenderTargetView?[2];
+    private readonly ID3D11ShaderResourceView?[] BlurViews = new ID3D11ShaderResourceView?[2];
+    private (int Width, int Height) BlurSize;
+
+    public Compositor(FrameServer Frames)
+    {
+        this.Frames = Frames;
+        ID3D11Device Device = Gpu.Device;
+        Vertex = Device.CreateVertexShader(Compile("Place", "vs_4_0"));
+        YuvShader = Device.CreatePixelShader(Compile("Yuv", "ps_4_0"));
+        RgbShader = Device.CreatePixelShader(Compile("Rgb", "ps_4_0"));
+        BlurShader = Device.CreatePixelShader(Compile("Blur", "ps_4_0"));
+        Constants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<Parameters>(), BindFlags.ConstantBuffer, ResourceUsage.Default));
+        Sampler = Device.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Clamp, TextureAddressMode.Clamp, TextureAddressMode.Clamp));
+        BlendDescription Premultiplied = new(Vortice.Direct3D11.Blend.One, Vortice.Direct3D11.Blend.InverseSourceAlpha);
+        Blend = Device.CreateBlendState(Premultiplied);
+        Opaque = Device.CreateBlendState(BlendDescription.Opaque);
+        Rasterizer = Device.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { ScissorEnable = false });
+    }
+
+    public Func<TimelineClip, GpuFrame?>? TextImage { get; set; }
+
+    public static List<Demand> Demands(ProjectState Project, IEnumerable<Layer> Layers, double Ahead)
+    {
+        return Layers
+            .Where(Layer => Layer.Clip.Kind == MediaKind.Video)
+            .Select(Layer => new Demand(Layer.Clip.FilePath, Layer.SourceTime, Ahead))
+            .ToList();
+    }
+
+    public bool Render(ProjectState Project, IReadOnlyList<Layer> Layers, ID3D11RenderTargetView Target, int TargetWidth, int TargetHeight, Func<TimelineClip, double, GpuFrame?> Fetch)
+    {
+        bool Complete = true;
+        double ScaleX = TargetWidth / (double)Project.CanvasWidth;
+        double ScaleY = TargetHeight / (double)Project.CanvasHeight;
+        lock (Gpu.Gate)
+        {
+            ID3D11DeviceContext Context = Gpu.Context;
+            Context.ClearRenderTargetView(Target, new Color4(0, 0, 0, 1));
+            Context.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
+            Context.VSSetShader(Vertex);
+            Context.VSSetConstantBuffer(0, Constants);
+            Context.PSSetConstantBuffer(0, Constants);
+            Context.PSSetSampler(0, Sampler);
+            Context.RSSetState(Rasterizer);
+
+            foreach (Layer Layer in Layers)
+            {
+                if (Layer.Alpha <= 0)
+                {
+                    continue;
+                }
+
+                GpuFrame? Frame = Layer.Clip.Kind switch
+                {
+                    MediaKind.Video => Fetch(Layer.Clip, Layer.SourceTime),
+                    MediaKind.Image => Image(Layer.Clip.FilePath),
+                    MediaKind.Text => TextImage?.Invoke(Layer.Clip),
+                    _ => null
+                };
+                if (Frame is null)
+                {
+                    Complete &= Layer.Clip.Kind != MediaKind.Video || Frames.HasFailed(Layer.Clip.FilePath);
+                    continue;
+                }
+
+                Rect Destination = Layer.Clip.Kind == MediaKind.Text
+                    ? new Rect(Layer.Clip.PositionX * Project.CanvasWidth - Frame.Width / 2.0, Layer.Clip.PositionY * Project.CanvasHeight - Frame.Height / 2.0, Frame.Width, Frame.Height)
+                    : Layer.Destination;
+                Context.OMSetRenderTargets(Target);
+                if (Layer.Backdrop is { } Backdrop)
+                {
+                    DrawBlurred(Frame, Scale(Backdrop, ScaleX, ScaleY), Layer.Alpha, Target, TargetWidth, TargetHeight);
+                }
+
+                Draw(Picture.Of(Frame), Scale(Destination, ScaleX, ScaleY), Layer.Alpha, 0, TargetWidth, TargetHeight, Blend);
+            }
+
+            Context.OMSetRenderTargets((ID3D11RenderTargetView)null!);
+            Context.PSSetShaderResources(0, [null!, null!]);
+        }
+
+        return Complete;
+    }
+
+    public void Dispose()
+    {
+        lock (Gpu.Gate)
+        {
+            foreach (GpuFrame? Image in Images.Values)
+            {
+                Image?.Dispose();
+            }
+
+            Images.Clear();
+            ReleaseBlur();
+            Vertex.Dispose();
+            YuvShader.Dispose();
+            RgbShader.Dispose();
+            BlurShader.Dispose();
+            Constants.Dispose();
+            Sampler.Dispose();
+            Blend.Dispose();
+            Opaque.Dispose();
+            Rasterizer.Dispose();
+        }
+    }
+
+    private readonly record struct Picture(ID3D11ShaderResourceView Plane0, ID3D11ShaderResourceView? Plane1, ColorMatrix Matrix, float Right, float Bottom, int Rotation)
+    {
+        public static Picture Of(GpuFrame Frame) => new(Frame.Plane0, Frame.Plane1, Frame.Matrix, Frame.Width / (float)Frame.TextureWidth, Frame.Height / (float)Frame.TextureHeight, Frame.Rotation);
+    }
+
+    private void Draw(Picture Frame, Rect Destination, double Alpha, double Brightness, int TargetWidth, int TargetHeight, ID3D11BlendState State)
+    {
+        ID3D11DeviceContext Context = Gpu.Context;
+        Context.RSSetViewport(new Viewport(0, 0, TargetWidth, TargetHeight));
+        Context.OMSetBlendState(State);
+        Context.PSSetShader(Frame.Plane1 is null ? RgbShader : YuvShader);
+        Context.PSSetShaderResources(0, [Frame.Plane0, Frame.Plane1!]);
+        float Right = Frame.Right;
+        float Bottom = Frame.Bottom;
+        Vector2[] Corners = Frame.Rotation switch
+        {
+            90 => [new(0, Bottom), new(0, 0), new(Right, Bottom), new(Right, 0)],
+            180 => [new(Right, Bottom), new(0, Bottom), new(Right, 0), new(0, 0)],
+            270 => [new(Right, 0), new(Right, Bottom), new(0, 0), new(0, Bottom)],
+            _ => [new(0, 0), new(Right, 0), new(0, Bottom), new(Right, Bottom)]
+        };
+        Parameters Values = new()
+        {
+            Destination = new Vector4(
+                (float)(Destination.Left / TargetWidth * 2 - 1),
+                (float)(1 - Destination.Top / TargetHeight * 2),
+                (float)(Destination.Right / TargetWidth * 2 - 1),
+                (float)(1 - Destination.Bottom / TargetHeight * 2)),
+            UvTop = new Vector4(Corners[0], Corners[1].X, Corners[1].Y),
+            UvBottom = new Vector4(Corners[2], Corners[3].X, Corners[3].Y),
+            Red = Frame.Matrix.Red,
+            Green = Frame.Matrix.Green,
+            Blue = Frame.Matrix.Blue,
+            Extra = new Vector4((float)Alpha, (float)Brightness, 0, 0)
+        };
+        Context.UpdateSubresource(in Values, Constants);
+        Context.Draw(4, 0);
+    }
+
+    private void DrawBlurred(GpuFrame Frame, Rect Backdrop, double Alpha, ID3D11RenderTargetView Target, int TargetWidth, int TargetHeight)
+    {
+        int Width = Math.Max(2, (int)Math.Ceiling(Backdrop.Width / 8));
+        int Height = Math.Max(2, (int)Math.Ceiling(Backdrop.Height / 8));
+        EnsureBlur(Width, Height);
+        ID3D11DeviceContext Context = Gpu.Context;
+        Context.OMSetRenderTargets(BlurTargets[0]!);
+        Draw(Picture.Of(Frame), new Rect(0, 0, Width, Height), 1, 0, Width, Height, Opaque);
+        for (int Pass = 0; Pass < 3; Pass++)
+        {
+            BlurPass(0, 1, new Vector2(1f / Width, 0), Width, Height);
+            BlurPass(1, 0, new Vector2(0, 1f / Height), Width, Height);
+        }
+
+        Context.OMSetRenderTargets(Target);
+        Draw(new Picture(BlurViews[0]!, null, ColorMatrix.Identity, 1, 1, 0), Backdrop, Alpha, -0.06, TargetWidth, TargetHeight, Blend);
+    }
+
+    private void BlurPass(int From, int To, Vector2 Step, int Width, int Height)
+    {
+        ID3D11DeviceContext Context = Gpu.Context;
+        Context.PSSetShaderResources(0, [null!, null!]);
+        Context.OMSetRenderTargets(BlurTargets[To]!);
+        Context.RSSetViewport(new Viewport(0, 0, Width, Height));
+        Context.OMSetBlendState(Opaque);
+        Context.PSSetShader(BlurShader);
+        Context.PSSetShaderResources(0, [BlurViews[From]!]);
+        Parameters Values = new()
+        {
+            Destination = new Vector4(-1, 1, 1, -1),
+            UvTop = new Vector4(0, 0, 1, 0),
+            UvBottom = new Vector4(0, 1, 1, 1),
+            Extra = new Vector4(1, 0, Step.X, Step.Y)
+        };
+        Context.UpdateSubresource(in Values, Constants);
+        Context.Draw(4, 0);
+        Context.PSSetShaderResources(0, [null!]);
+    }
+
+    private void EnsureBlur(int Width, int Height)
+    {
+        if (BlurSize == (Width, Height))
+        {
+            return;
+        }
+
+        ReleaseBlur();
+        BlurSize = (Width, Height);
+        for (int Index = 0; Index < 2; Index++)
+        {
+            BlurTextures[Index] = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+            BlurTargets[Index] = Gpu.Device.CreateRenderTargetView(BlurTextures[Index]!);
+            BlurViews[Index] = Gpu.Device.CreateShaderResourceView(BlurTextures[Index]!);
+        }
+    }
+
+    private void ReleaseBlur()
+    {
+        for (int Index = 0; Index < 2; Index++)
+        {
+            BlurViews[Index]?.Dispose();
+            BlurTargets[Index]?.Dispose();
+            BlurTextures[Index]?.Dispose();
+            (BlurViews[Index], BlurTargets[Index], BlurTextures[Index]) = (null, null, null);
+        }
+
+        BlurSize = default;
+    }
+
+    private GpuFrame? Image(string FilePath)
+    {
+        if (!Images.TryGetValue(FilePath, out GpuFrame? Frame))
+        {
+            Frame = ImageLoader.Load(FilePath);
+            Images[FilePath] = Frame;
+        }
+
+        return Frame;
+    }
+
+    private static Rect Scale(Rect Value, double ScaleX, double ScaleY) => new(Value.X * ScaleX, Value.Y * ScaleY, Value.Width * ScaleX, Value.Height * ScaleY);
+
+    private static byte[] Compile(string Entry, string Profile) => Compiler.Compile(Source, Entry, "Compositor.hlsl", Profile).ToArray();
+}

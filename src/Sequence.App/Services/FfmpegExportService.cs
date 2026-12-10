@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
+using Sequence.App.Engine;
 using Sequence.App.Models;
 
 namespace Sequence.App.Services;
@@ -38,7 +39,7 @@ public sealed partial class FfmpegExportService
             .FirstOrDefault(File.Exists);
     }
 
-    public async Task ExportAsync(ProjectState Project, string OutputPath, ExportPreset Preset, IProgress<double> Progress, CancellationToken CancellationToken, string? AudioCopyPath = null)
+    public async Task ExportAsync(ProjectState Project, string OutputPath, ExportPreset Preset, IProgress<double> Progress, CancellationToken CancellationToken, string? AudioCopyPath = null, ExportControl? Control = null)
     {
         string FfmpegPath = FindFfmpeg()
             ?? throw new FileNotFoundException("FFmpeg wasn't found. Install it or put ffmpeg.exe in the tools folder next to Sequence.");
@@ -54,102 +55,105 @@ public sealed partial class FfmpegExportService
             throw new InvalidOperationException("The timeline is empty. Add a clip before exporting.");
         }
 
-        string WorkPath = Path.Combine(Path.GetTempPath(), $"SequenceExport-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(WorkPath);
-        try
+        string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
+        IReadOnlyList<string> Arguments;
+        bool AudioCopySeparately = false;
+        bool Video = false;
+        if (AudioCopyPath is not null && AudioExtensions.Contains(Extension))
         {
-            string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
-            IReadOnlyList<string> Arguments;
-            bool AudioCopySeparately = false;
-            if (AudioCopyPath is not null && AudioExtensions.Contains(Extension))
+            throw new InvalidOperationException("An audio export already is the sound. Pick a video format to save a WAV alongside it.");
+        }
+
+        if (Preset.Speed == ExportSpeed.Fastest && TryBuildSmartCopyArguments(Project, OutputPath, out IReadOnlyList<string>? SmartArguments))
+        {
+            ActiveEncoderName = "Smart copy · no video re-encode";
+            Arguments = SmartArguments;
+            AudioCopySeparately = AudioCopyPath is not null;
+        }
+        else
+        {
+            VideoEncoder Encoder = AudioExtensions.Contains(Extension)
+                ? VideoEncoder.Cpu
+                : await ResolveVideoEncoderAsync(Project, Extension, FfmpegPath, CancellationToken);
+            ActiveEncoderName = Encoder.DisplayName;
+            Arguments = BuildArguments(Project, OutputPath, Preset, Encoder, AudioCopyPath);
+            Video = !AudioExtensions.Contains(Extension);
+        }
+
+        ProcessStartInfo StartInfo = new(FfmpegPath)
+        {
+            UseShellExecute = false,
+            RedirectStandardError = true,
+            RedirectStandardInput = Video,
+            CreateNoWindow = true
+        };
+        foreach (string Argument in Arguments)
+        {
+            StartInfo.ArgumentList.Add(Argument);
+        }
+
+        Queue<string> RecentErrors = new();
+        using Process Process = new() { StartInfo = StartInfo };
+        Process.ErrorDataReceived += (_, Event) =>
+        {
+            if (string.IsNullOrWhiteSpace(Event.Data))
             {
-                throw new InvalidOperationException("An audio export already is the sound. Pick a video format to save a WAV alongside it.");
+                return;
             }
 
-            if (Preset.Speed == ExportSpeed.Fastest && TryBuildSmartCopyArguments(Project, OutputPath, out IReadOnlyList<string>? SmartArguments))
+            Match Time = ProgressPattern().Match(Event.Data);
+            if (Time.Success)
             {
-                ActiveEncoderName = "Smart copy · no video re-encode";
-                Arguments = SmartArguments;
-                AudioCopySeparately = AudioCopyPath is not null;
-            }
-            else
-            {
-                VideoEncoder Encoder = AudioExtensions.Contains(Extension)
-                    ? VideoEncoder.Cpu
-                    : await ResolveVideoEncoderAsync(Project, Extension, FfmpegPath, CancellationToken);
-                ActiveEncoderName = Encoder.DisplayName;
-                Arguments = BuildArguments(Project, OutputPath, Preset, WorkPath, Encoder, AudioCopyPath);
-            }
-
-            ProcessStartInfo StartInfo = new(FfmpegPath)
-            {
-                UseShellExecute = false,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            foreach (string Argument in Arguments)
-            {
-                StartInfo.ArgumentList.Add(Argument);
-            }
-
-            Queue<string> RecentErrors = new();
-            using Process Process = new() { StartInfo = StartInfo };
-            Process.ErrorDataReceived += (_, Event) =>
-            {
-                if (string.IsNullOrWhiteSpace(Event.Data))
-                {
-                    return;
-                }
-
-                Match Time = ProgressPattern().Match(Event.Data);
-                if (Time.Success && TimeSpan.TryParse(Time.Groups[1].Value, CultureInfo.InvariantCulture, out TimeSpan Elapsed))
+                if (!Video && TimeSpan.TryParse(Time.Groups[1].Value, CultureInfo.InvariantCulture, out TimeSpan Elapsed))
                 {
                     Progress.Report(Math.Clamp(Elapsed.TotalSeconds / Duration, 0, 1));
-                    return;
                 }
 
-                lock (RecentErrors)
+                return;
+            }
+
+            lock (RecentErrors)
+            {
+                RecentErrors.Enqueue(Event.Data.Trim());
+                if (RecentErrors.Count > 6)
                 {
-                    RecentErrors.Enqueue(Event.Data.Trim());
-                    if (RecentErrors.Count > 6)
-                    {
-                        RecentErrors.Dequeue();
-                    }
+                    RecentErrors.Dequeue();
                 }
-            };
-
-            Process.Start();
-            Process.BeginErrorReadLine();
-            try
-            {
-                await Process.WaitForExitAsync(CancellationToken);
             }
-            catch (OperationCanceledException)
-            {
-                Process.Kill(true);
-                File.Delete(OutputPath);
-                throw;
-            }
+        };
 
-            if (Process.ExitCode != 0)
-            {
-                string Detail;
-                lock (RecentErrors)
-                {
-                    Detail = string.Join(Environment.NewLine, RecentErrors);
-                }
-
-                throw new InvalidOperationException($"FFmpeg stopped with exit code {Process.ExitCode}.{Environment.NewLine}{Detail}");
-            }
-
-            if (AudioCopySeparately)
-            {
-                await ExportAsync(Project, AudioCopyPath!, Preset, new Progress<double>(), CancellationToken);
-            }
-        }
-        finally
+        Process.Start();
+        Process.BeginErrorReadLine();
+        try
         {
-            Directory.Delete(WorkPath, true);
+            if (Video)
+            {
+                await RenderFramesAsync(Project, Process, Progress, Control, CancellationToken);
+            }
+
+            await Process.WaitForExitAsync(CancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            Process.Kill(true);
+            File.Delete(OutputPath);
+            throw;
+        }
+
+        if (Process.ExitCode != 0)
+        {
+            string Detail;
+            lock (RecentErrors)
+            {
+                Detail = string.Join(Environment.NewLine, RecentErrors);
+            }
+
+            throw new InvalidOperationException($"FFmpeg stopped with exit code {Process.ExitCode}.{Environment.NewLine}{Detail}");
+        }
+
+        if (AudioCopySeparately)
+        {
+            await ExportAsync(Project, AudioCopyPath!, Preset, new Progress<double>(), CancellationToken);
         }
     }
 
@@ -236,24 +240,35 @@ public sealed partial class FfmpegExportService
         return true;
     }
 
-    public static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset, string WorkPath)
+    public static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset)
     {
         string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
-        return BuildArguments(Project, OutputPath, Preset, WorkPath, ResolveConfiguredEncoder(Project, Extension));
+        return BuildArguments(Project, OutputPath, Preset, ResolveConfiguredEncoder(Project, Extension));
     }
 
-    private static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset, string WorkPath, VideoEncoder Encoder, string? AudioCopyPath = null)
+    private static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset, VideoEncoder Encoder, string? AudioCopyPath = null)
     {
-        GraphBuilder Builder = new(Project, WorkPath);
         bool AudioOnly = AudioExtensions.Contains(Path.GetExtension(OutputPath));
+        GraphBuilder Builder = new(Project, AudioOnly ? 0 : 1);
         bool AudioCopy = AudioCopyPath is not null && !AudioOnly;
-        string Graph = AudioOnly ? Builder.BuildAudio() : $"{Builder.BuildVideo()};{Builder.BuildAudio()}";
+        string Matrix = Project.ColorSpace == "Rec. 709" ? "bt709" : "smpte170m";
+        string Graph = AudioOnly ? Builder.BuildAudio() : $"[0:v]scale=out_color_matrix={Matrix}:out_range=tv,format=yuv420p[VideoOut];{Builder.BuildAudio()}";
         if (AudioCopy)
         {
             Graph += ";[AudioOut]asplit=2[AudioMain][AudioCopy]";
         }
 
-        List<string> Arguments = ["-y", "-hide_banner", "-nostdin"];
+        List<string> Arguments = ["-y", "-hide_banner"];
+        if (!AudioOnly)
+        {
+            (int Width, int Height) = FrameSize(Project);
+            Arguments.AddRange(["-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{Width}x{Height}", "-framerate", Rate(Project.FramesPerSecond), "-i", "pipe:0"]);
+        }
+        else
+        {
+            Arguments.Add("-nostdin");
+        }
+
         Arguments.AddRange(Builder.Inputs);
         if (Project.RenderThreads > 0)
         {
@@ -327,6 +342,94 @@ public sealed partial class FfmpegExportService
             "AMD AMF" => VideoEncoder.Amd,
             _ => VideoEncoder.Cpu
         };
+    }
+
+    public static IReadOnlyList<double> FrameTimes(ProjectState Project)
+    {
+        double Rate = Math.Max(1, Project.FramesPerSecond);
+        int Count = Math.Max(1, (int)Math.Round(Project.Duration * Rate));
+        return Enumerable.Range(0, Count).Select(Index => Index / Rate).ToList();
+    }
+
+    private static (int Width, int Height) FrameSize(ProjectState Project) => (Project.CanvasWidth + (Project.CanvasWidth & 1), Project.CanvasHeight + (Project.CanvasHeight & 1));
+
+    private static string Rate(double FramesPerSecond)
+    {
+        foreach (int Whole in new[] { 24, 30, 48, 60, 120 })
+        {
+            if (Math.Abs(FramesPerSecond - Whole * 1000 / 1001.0) < 0.005)
+            {
+                return $"{Whole * 1000}/1001";
+            }
+        }
+
+        return Number(FramesPerSecond);
+    }
+
+    private static async Task RenderFramesAsync(ProjectState Project, Process Encoder, IProgress<double> Progress, ExportControl? Control, CancellationToken CancellationToken)
+    {
+        Dictionary<TimelineClip, GpuFrame?> Texts = await TextImagesAsync(Project);
+        try
+        {
+            await Task.Run(() =>
+            {
+                using OffscreenRenderer Renderer = new(Project, Texts);
+                IReadOnlyList<double> Times = FrameTimes(Project);
+                Stream Input = Encoder.StandardInput.BaseStream;
+                try
+                {
+                    Renderer.Render(Times, (Index, Pixels) =>
+                    {
+                        Input.Write(Pixels);
+                        Progress.Report((Index + 1) / (double)Times.Count);
+                    }, CancellationToken, Control is null ? null : () => Control.Paused);
+                }
+                catch (IOException)
+                {
+                }
+                finally
+                {
+                    try
+                    {
+                        Input.Close();
+                    }
+                    catch (IOException)
+                    {
+                    }
+                }
+            }, CancellationToken);
+        }
+        finally
+        {
+            foreach (GpuFrame? Text in Texts.Values)
+            {
+                Text?.Dispose();
+            }
+        }
+    }
+
+    internal static Task<Dictionary<TimelineClip, GpuFrame?>> TextImagesAsync(ProjectState Project)
+    {
+        if (Application.Current?.Dispatcher is { } Ui)
+        {
+            return Ui.InvokeAsync(() => OffscreenRenderer.RasterizeTexts(Project)).Task;
+        }
+
+        TaskCompletionSource<Dictionary<TimelineClip, GpuFrame?>> Done = new();
+        Thread Worker = new(() =>
+        {
+            try
+            {
+                Done.SetResult(OffscreenRenderer.RasterizeTexts(Project));
+            }
+            catch (Exception Error)
+            {
+                Done.SetException(Error);
+            }
+        });
+        Worker.SetApartmentState(ApartmentState.STA);
+        Worker.Start();
+        return Done.Task;
     }
 
     private static void AddEncoderArguments(List<string> Arguments, string Encoder, ExportPreset Preset)
@@ -465,168 +568,13 @@ public sealed partial class FfmpegExportService
     [GeneratedRegex(@"time=(\d+:\d+:\d+(?:\.\d+)?)")]
     private static partial Regex ProgressPattern();
 
-    private sealed class GraphBuilder(ProjectState Project, string WorkPath)
+    private sealed class GraphBuilder(ProjectState Project, int FirstInput)
     {
         private readonly StringBuilder Graph = new();
         private int LabelCount;
-        private int InputCount;
+        private int InputCount = FirstInput;
 
         public List<string> Inputs { get; } = [];
-
-        public string BuildVideo()
-        {
-            if (TryBuildFlatVideo(out string? FlatGraph))
-            {
-                return FlatGraph;
-            }
-
-            double Width = Project.CanvasWidth;
-            double Height = Project.CanvasHeight;
-            string Fps = Number(Project.FramesPerSecond);
-            string Current = Label();
-            Graph.Append($"color=c=black:s={Project.CanvasWidth}x{Project.CanvasHeight}:r={Fps}:d={Number(Project.Duration)},format=yuv420p[{Current}];");
-
-            foreach (Track Track in Project.Tracks.Where(Track => Track.Kind == TrackKind.Video && !Track.Mute).Reverse())
-            {
-                List<TimelineClip> Clips = Track.Clips.OrderBy(Clip => Clip.Start).ToList();
-                for (int Index = 0; Index < Clips.Count; Index++)
-                {
-                    TimelineClip Clip = Clips[Index];
-                    string Next = Label();
-                    if (Clip.Kind == MediaKind.Text)
-                    {
-                        Graph.Append($"[{Current}]{DrawText(Clip)}[{Next}];");
-                        Current = Next;
-                        continue;
-                    }
-
-                    (double Tail, double FadeIn) = TransitionTiming(Clips, Index);
-                    double Length = Clip.Duration + Tail;
-                    int Input = AddInput(Clip, Length);
-                    string Enable = $"enable='between(t,{Number(Clip.Start)},{Number(Clip.Start + Length)})'";
-                    double AlphaFadeIn = Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight ? Clip.FadeInSeconds : FadeIn;
-                    string Fades = AlphaFades(AlphaFadeIn, Tail > 0 ? 0 : Clip.FadeOutSeconds, Length);
-                    string Format = Fades.Length == 0 ? "format=yuv420p" : $"format=yuva420p{Fades}";
-                    string Shift = $"setpts=PTS-STARTPTS+{Number(Clip.Start)}/TB";
-                    string Source = $"{Input}:v";
-
-                    if (Clip.Fit == FitMode.Blur)
-                    {
-                        Rect Backdrop = Reframe.Backdrop(Clip, Width, Height);
-                        double BlurWidth = Math.Max(2, Math.Ceiling(Backdrop.Width / 8) * 2);
-                        double BlurHeight = Math.Max(2, Math.Ceiling(Backdrop.Height / 8) * 2);
-                        string Foreground = Label();
-                        string Blurred = Label();
-                        string Behind = Label();
-                        Graph.Append($"[{Source}]split[{Foreground}][{Blurred}];");
-                        Graph.Append($"[{Blurred}]fps={Fps},scale={Number(BlurWidth)}:{Number(BlurHeight)},boxblur=5:3,scale={Number(Backdrop.Width)}:{Number(Backdrop.Height)},setsar=1,eq=brightness=-0.06,{Format},{Shift}[{Blurred}x];");
-                        Graph.Append($"[{Current}][{Blurred}x]overlay=x={Number(Backdrop.X)}:y={Number(Backdrop.Y)}:eof_action=pass:{Enable}[{Behind}];");
-                        Current = Behind;
-                        Source = Foreground;
-                    }
-
-                    Rect Layout = Reframe.Layout(Clip, Width, Height, Clip.InPoint);
-                    string X = PositionExpression(Clip, Width, Layout.Width, Keyframe => Keyframe.X, Layout.X);
-                    string Y = PositionExpression(Clip, Height, Layout.Height, Keyframe => Keyframe.Y, Layout.Y);
-                    X = TransitionX(Clip, X, Width, Layout.Width, FadeIn);
-                    string Scaled = Label();
-                    Graph.Append($"[{Source}]fps={Fps},scale={Number(Layout.Width)}:{Number(Layout.Height)},setsar=1,{Format},{Shift}[{Scaled}];");
-                    Graph.Append($"[{Current}][{Scaled}]overlay=x='{X}':y='{Y}':eof_action=pass:{Enable}[{Next}];");
-                    Current = Next;
-                }
-            }
-
-            Graph.Append($"[{Current}]format=yuv420p[VideoOut]");
-            return Graph.ToString();
-        }
-
-        private bool TryBuildFlatVideo(out string GraphText)
-        {
-            GraphText = "";
-            List<Track> ActiveTracks = Project.Tracks
-                .Where(Track => Track.Kind == TrackKind.Video && !Track.Mute && Track.Clips.Count > 0)
-                .ToList();
-            if (ActiveTracks is not [Track Track])
-            {
-                return false;
-            }
-
-            List<TimelineClip> Clips = Track.Clips.OrderBy(Clip => Clip.Start).ToList();
-            if (Clips.Any(Clip => Clip.Kind is not (MediaKind.Video or MediaKind.Image)
-                    || Clip.Fit == FitMode.Blur
-                    || Clip.Keyframes.Count != 0
-                    || Clip.Transition != TransitionKind.None
-                    || Clip.FadeInSeconds != 0
-                    || Clip.FadeOutSeconds != 0)
-                || Clips.Zip(Clips.Skip(1)).Any(Pair => Pair.First.End > Pair.Second.Start + 0.001))
-            {
-                return false;
-            }
-
-            if (Clips.Any(Clip =>
-            {
-                Rect Layout = Reframe.Layout(Clip, Project.CanvasWidth, Project.CanvasHeight, Clip.InPoint);
-                return !((Layout.Width <= Project.CanvasWidth && Layout.Height <= Project.CanvasHeight)
-                    || (Layout.Width >= Project.CanvasWidth && Layout.Height >= Project.CanvasHeight));
-            }))
-            {
-                return false;
-            }
-
-            double Cursor = 0;
-            string Fps = Number(Project.FramesPerSecond);
-            List<string> Segments = [];
-            foreach (TimelineClip Clip in Clips)
-            {
-                if (Clip.Start > Cursor + 0.001)
-                {
-                    Segments.Add(AddBlackSegment(Clip.Start - Cursor, Fps));
-                }
-
-                Rect Layout = Reframe.Layout(Clip, Project.CanvasWidth, Project.CanvasHeight, Clip.InPoint);
-                bool Pads = Layout.Width <= Project.CanvasWidth && Layout.Height <= Project.CanvasHeight;
-                int Input = AddInput(Clip, Clip.Duration);
-                string Output = Label();
-                Graph.Append($"[{Input}:v]fps={Fps},scale={Number(Layout.Width)}:{Number(Layout.Height)},setsar=1,format=yuv420p,trim=duration={Number(Clip.Duration)},setpts=PTS-STARTPTS");
-                if (Pads)
-                {
-                    Graph.Append($",pad={Project.CanvasWidth}:{Project.CanvasHeight}:{Number(Layout.X)}:{Number(Layout.Y)}:color=black");
-                }
-                else
-                {
-                    Graph.Append($",crop={Project.CanvasWidth}:{Project.CanvasHeight}:{Number(-Layout.X)}:{Number(-Layout.Y)}");
-                }
-
-                Graph.Append($"[{Output}];");
-                Segments.Add(Output);
-                Cursor = Clip.End;
-            }
-
-            if (Project.Duration > Cursor + 0.001)
-            {
-                Segments.Add(AddBlackSegment(Project.Duration - Cursor, Fps));
-            }
-
-            if (Segments.Count == 1)
-            {
-                Graph.Append($"[{Segments[0]}]null[VideoOut]");
-            }
-            else
-            {
-                Graph.Append(string.Concat(Segments.Select(Segment => $"[{Segment}]")));
-                Graph.Append($"concat=n={Segments.Count}:v=1:a=0[VideoOut]");
-            }
-
-            GraphText = Graph.ToString();
-            return true;
-        }
-
-        private string AddBlackSegment(double Duration, string Fps)
-        {
-            string Output = Label();
-            Graph.Append($"color=c=black:s={Project.CanvasWidth}x{Project.CanvasHeight}:r={Fps}:d={Number(Duration)},format=yuv420p[{Output}];");
-            return Output;
-        }
 
         public string BuildAudio()
         {
@@ -658,7 +606,7 @@ public sealed partial class FfmpegExportService
                         continue;
                     }
 
-                    (double Tail, double FadeIn) = TransitionTiming(Clips, Index);
+                    (double Tail, double FadeIn) = RenderPlan.TransitionTiming(Clips, Index);
                     double CrossfadeIn = AudioCrossfade.FadeInDuration(Project, Track, Clip, AnySolo);
                     FadeIn = Math.Max(FadeIn, CrossfadeIn);
                     CrossfadeSpan? CrossfadeOut = AudioCrossfade.FadeOut(Project, Track, Clip, AnySolo);
@@ -708,105 +656,6 @@ public sealed partial class FfmpegExportService
             }
 
             return Graph.ToString();
-        }
-
-        private static (double Tail, double FadeIn) TransitionTiming(IReadOnlyList<TimelineClip> Clips, int Index)
-        {
-            TimelineClip Clip = Clips[Index];
-            TimelineClip? Previous = Index > 0 ? Clips[Index - 1] : null;
-            TimelineClip? Following = Index + 1 < Clips.Count ? Clips[Index + 1] : null;
-            double Tail = Following is not null && IsOverlapTransition(Following.Transition) && Math.Abs(Following.Start - Clip.End) < 0.001
-                ? TransitionLength(Clip, Following)
-                : 0;
-            double FadeIn = Clip.Transition switch
-            {
-                TransitionKind.Fade => Clip.TransitionSeconds,
-                TransitionKind.Dissolve when Previous is not null && Math.Abs(Clip.Start - Previous.End) < 0.001 => TransitionLength(Previous, Clip),
-                TransitionKind.SlideLeft or TransitionKind.SlideRight when Previous is not null && Math.Abs(Clip.Start - Previous.End) < 0.001 => TransitionLength(Previous, Clip),
-                _ => 0
-            };
-            return (Tail, Math.Max(FadeIn, Clip.FadeInSeconds));
-        }
-
-        private static bool IsOverlapTransition(TransitionKind Transition)
-        {
-            return Transition is TransitionKind.Dissolve or TransitionKind.SlideLeft or TransitionKind.SlideRight;
-        }
-
-        private static double TransitionLength(TimelineClip Outgoing, TimelineClip Incoming)
-        {
-            return Math.Min(Incoming.TransitionSeconds, Math.Min(Outgoing.Duration, Incoming.Duration) / 2);
-        }
-
-        private static string AlphaFades(double FadeIn, double FadeOut, double Length)
-        {
-            string Result = FadeIn > 0 ? $",fade=t=in:st=0:d={Number(FadeIn)}:alpha=1" : "";
-            return FadeOut > 0 ? $"{Result},fade=t=out:st={Number(Math.Max(0, Length - FadeOut))}:d={Number(FadeOut)}:alpha=1" : Result;
-        }
-
-        private static string PositionExpression(TimelineClip Clip, double Canvas, double Size, Func<FocalKeyframe, double> Axis, double Fixed)
-        {
-            if (Clip.Keyframes.Count == 0 || Size <= Canvas)
-            {
-                return Number(Fixed);
-            }
-
-            string SourceTime = $"(t-{Number(Clip.Start)}+{Number(Clip.InPoint)})";
-            IReadOnlyList<FocalKeyframe> Keys = Clip.Keyframes;
-            string Focal = Number(Axis(Keys[^1]));
-            for (int Index = Keys.Count - 1; Index > 0; Index--)
-            {
-                FocalKeyframe From = Keys[Index - 1];
-                FocalKeyframe To = Keys[Index];
-                string Progress = $"(({SourceTime}-{Number(From.Time)})/{Number(Math.Max(0.001, To.Time - From.Time))})";
-                string Eased = $"({Progress}*{Progress}*(3-2*{Progress}))";
-                Focal = $"if(lt({SourceTime},{Number(To.Time)}),{Number(Axis(From))}+({Number(Axis(To) - Axis(From))})*{Eased},{Focal})";
-            }
-
-            Focal = $"if(lt({SourceTime},{Number(Keys[0].Time)}),{Number(Axis(Keys[0]))},{Focal})";
-            return $"round(clip({Number(Canvas / 2)}-({Focal})*{Number(Size)},{Number(Canvas - Size)},0))";
-        }
-
-        private static string TransitionX(TimelineClip Clip, string X, double CanvasWidth, double ClipWidth, double FadeIn)
-        {
-            if (FadeIn <= 0 || Clip.Transition is not (TransitionKind.SlideLeft or TransitionKind.SlideRight))
-            {
-                return X;
-            }
-
-            string Progress = $"clip((t-{Number(Clip.Start)})/{Number(FadeIn)},0,1)";
-            return Clip.Transition == TransitionKind.SlideLeft
-                ? $"({X})+(1-{Progress})*{Number(CanvasWidth)}"
-                : $"({X})-(1-{Progress})*(({X})+{Number(ClipWidth)})";
-        }
-
-        private string DrawText(TimelineClip Clip)
-        {
-            string TextPath = Path.Combine(WorkPath, $"{Clip.Id:N}.txt");
-            File.WriteAllText(TextPath, Clip.Text.ReplaceLineEndings("\n"), new UTF8Encoding(false));
-            IReadOnlyDictionary<string, string> Fonts = Clip switch
-            {
-                { TextBold: true, TextItalic: true } => Config.BoldItalicFonts,
-                { TextBold: true } => Config.BoldFonts,
-                { TextItalic: true } => Config.ItalicFonts,
-                _ => Config.Fonts
-            };
-            string FontName = Fonts.GetValueOrDefault(Clip.FontFamily)
-                ?? Config.Fonts.GetValueOrDefault(Clip.FontFamily, "segoeui.ttf");
-            string FontFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), FontName);
-            string Color = Clip.TextColor.TrimStart('#');
-            string Outline = Clip.Outline && Clip.TextOutline > 0 ? $":borderw={Number(Clip.TextOutline)}:bordercolor=black" : "";
-            string Box = Clip.TextBackground
-                ? $":box=1:boxcolor=0x{Clip.TextBackgroundColor.TrimStart('#')}@{Number(Clip.TextBackgroundOpacity * Clip.TextOpacity)}:boxborderw={Number(Clip.TextPadding)}"
-                : "";
-            string Alignment = Clip.TextAlignment switch
-            {
-                TextAlignmentMode.Left => "L",
-                TextAlignmentMode.Right => "R",
-                _ => "C"
-            };
-            return $"drawtext=textfile='{FilterPath(TextPath)}':expansion=none:fontfile='{FilterPath(FontFile)}':fontsize={Number(Clip.FontSize)}:fontcolor=0x{Color}@{Number(Clip.TextOpacity)}{Outline}{Box}"
-                + $":text_align={Alignment}:x=w*{Number(Clip.PositionX)}-text_w/2:y=h*{Number(Clip.PositionY)}-text_h/2:enable='between(t,{Number(Clip.Start)},{Number(Clip.End)})'";
         }
 
         private void AppendEq(int Frequency, double Gain)
@@ -875,9 +724,12 @@ public sealed partial class FfmpegExportService
 
         private string Label() => $"L{LabelCount++}";
 
-        private static string FilterPath(string FilePath) => FilePath.Replace('\\', '/').Replace(":", "\\:", StringComparison.Ordinal);
-
     }
+}
+
+public sealed class ExportControl
+{
+    public volatile bool Paused;
 }
 
 public enum ExportSpeed

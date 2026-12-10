@@ -15,7 +15,6 @@ public sealed class MainViewModel : ObservableObject
     private readonly List<string> UndoStack = [];
     private readonly List<string> RedoStack = [];
     private readonly Dictionary<Track, TimelineClip[]> TimelineIndex = [];
-    private double[] VideoEditPoints = [];
     private (double Scale, double Rate, double From, double To) RulerBand;
     private double DurationValue;
     private string? GestureState;
@@ -37,7 +36,6 @@ public sealed class MainViewModel : ObservableObject
     private bool ExportAudioCopyValue;
     private TimelineClip? ViewerClipValue;
     private Rect ViewerRectValue;
-    private Rect ViewerBackdropValue;
     private bool IsReframingValue;
 
     public MainViewModel()
@@ -278,15 +276,11 @@ public sealed class MainViewModel : ObservableObject
         {
             if (SetField(ref ViewerClipValue, value))
             {
-                OnPropertyChanged(nameof(ViewerImage));
-                OnPropertyChanged(nameof(ViewerShowsBlur));
                 OnPropertyChanged(nameof(IsViewerEmpty));
             }
         }
     }
 
-    public string? ViewerImage => ViewerClip?.Kind == MediaKind.Image ? ViewerClip.FilePath : null;
-    public bool ViewerShowsBlur => ViewerClip?.Fit == FitMode.Blur;
     public bool IsViewerEmpty => ViewerClip is null && ActiveTexts.Count == 0;
 
     public Rect ViewerRect
@@ -295,11 +289,6 @@ public sealed class MainViewModel : ObservableObject
         private set => SetField(ref ViewerRectValue, value);
     }
 
-    public Rect ViewerBackdrop
-    {
-        get => ViewerBackdropValue;
-        private set => SetField(ref ViewerBackdropValue, value);
-    }
 
     public bool IsReframing
     {
@@ -1158,12 +1147,10 @@ public sealed class MainViewModel : ObservableObject
 
             if (Clip.Kind == MediaKind.Text)
             {
-                Clip.PreviewOpacity = PreviewOpacity(Clip, Time);
                 Texts.Add(Clip);
             }
             else
             {
-                Clip.PreviewOpacity = PreviewOpacity(Clip, Time);
                 Visual = Clip;
             }
         }
@@ -1183,8 +1170,6 @@ public sealed class MainViewModel : ObservableObject
             }
 
             ViewerRect = Layout;
-            ViewerBackdrop = Reframe.Backdrop(Visual, Project.CanvasWidth, Project.CanvasHeight);
-            OnPropertyChanged(nameof(ViewerShowsBlur));
         }
 
         if (!ActiveTexts.SequenceEqual(Texts))
@@ -1197,34 +1182,6 @@ public sealed class MainViewModel : ObservableObject
 
             OnPropertyChanged(nameof(IsViewerEmpty));
         }
-    }
-
-    public TimelineClip? NextVisualClip()
-    {
-        int Index = Array.BinarySearch(VideoEditPoints, PlayheadSeconds + Config.EditPointTolerance);
-        for (Index = Index < 0 ? ~Index : Index + 1; Index < VideoEditPoints.Length; Index++)
-        {
-            double Edit = VideoEditPoints[Index] + Config.EditPointTolerance;
-            TimelineClip? Next = VideoTracks.Where(Track => !Track.Mute)
-                .Select(Track => ClipAt(Track, Edit))
-                .LastOrDefault(Clip => Clip is not null && Clip.Kind != MediaKind.Text);
-            if (Next is not null)
-            {
-                return Next;
-            }
-        }
-
-        return null;
-    }
-
-    private static double PreviewOpacity(TimelineClip Clip, double Time)
-    {
-        double TransitionFade = Clip.Transition switch
-        {
-            TransitionKind.Fade or TransitionKind.Dissolve => Clip.TransitionSeconds,
-            _ => 0
-        };
-        return Clip.FadeLevelAt(Time - Clip.Start, TransitionFade);
     }
 
     public void Checkpoint(Action Edit)
@@ -1286,13 +1243,6 @@ public sealed class MainViewModel : ObservableObject
             TimelineIndex[Track] = Track.Clips.OrderBy(Clip => Clip.Start).ToArray();
         }
 
-        VideoEditPoints = Project.Tracks
-            .Where(Track => Track.Kind == TrackKind.Video)
-            .SelectMany(Track => TimelineIndex[Track])
-            .SelectMany(Clip => new[] { Clip.Start, Clip.End })
-            .Distinct()
-            .Order()
-            .ToArray();
         DurationValue = TimelineIndex.Values.SelectMany(Clips => Clips).Select(Clip => Clip.End).DefaultIfEmpty(0).Max();
         OnPropertyChanged(nameof(DurationSeconds));
     }
