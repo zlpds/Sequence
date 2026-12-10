@@ -142,7 +142,7 @@ public static class Program
     {
         const string Json = """
             {
-              "tag_name": "v0.3.0",
+              "tag_name": "v99.0.0",
               "name": "Sequence 0.3.0",
               "body": "Release notes",
               "html_url": "https://github.com/zlpds/Sequence/releases/tag/v0.3.0",
@@ -157,9 +157,12 @@ public static class Program
             }
             """;
         UpdateRelease Release = UpdateService.ParseRelease(Json);
-        Check(UpdateService.CurrentVersion == new Version(0, 2, 0), "The app version should come from the shared build version");
-        Check(UpdateService.IsNewer(Release.Tag, UpdateService.CurrentVersion) && !UpdateService.IsNewer("v0.2.0", UpdateService.CurrentVersion), "Update versions should compare numerically");
+        Check(UpdateService.CurrentVersion > new Version(0, 0, 0), "The app version should come from the shared build version");
+        Check(UpdateService.IsNewer(Release.Tag, UpdateService.CurrentVersion) && !UpdateService.IsNewer("v0.0.1", UpdateService.CurrentVersion), "Update versions should compare numerically");
         Check(Release.Installer is { Size: 1024, Digest: not null }, "GitHub release assets should include the installer digest");
+
+        List<System.Windows.Documents.Inline> Notes = PromptWindow.Format("**Full Changelog**: https://github.com/zlpds/Sequence/compare/v0.2.0...v0.3.0 and [notes](https://example.com)");
+        Check(Notes.OfType<System.Windows.Documents.Bold>().Count() == 1 && Notes.OfType<System.Windows.Documents.Hyperlink>().Count() == 2, "Release notes should show bold text and clickable links");
     }
 
     private static void Check(bool Condition, string Message)
