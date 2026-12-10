@@ -70,8 +70,12 @@ public static class Program
 
         if (Window.VideoFrame.Source is D3DImage && Window.StandbyFrame.Source is D3DImage)
         {
-            (Results["scrubForwardMissedFrames"], Results["scrubForwardSettleMs"]) = Scrub(Window, ClipSeconds + 10, 0.04);
-            (Results["scrubBackwardMissedFrames"], Results["scrubBackwardSettleMs"]) = Scrub(Window, ClipSeconds + 11, -0.04);
+            foreach ((string Name, double From, double Step) in new[] { ("Forward", ClipSeconds + 10, 0.04), ("Backward", ClipSeconds + 11, -0.04) })
+            {
+                List<(double Missed, double SettleMs)> Runs = Enumerable.Range(0, Repeats).Select(_ => Scrub(Window, From, Step)).ToList();
+                Results[$"scrub{Name}MissedFrames"] = Median(Runs.Select(Run => Run.Missed));
+                Results[$"scrub{Name}SettleMs"] = Median(Runs.Select(Run => Run.SettleMs));
+            }
         }
 
         Results["scrollStepMs"] = ScrollStep(Window, Assets[0]);
