@@ -79,16 +79,6 @@ The API 1.2 SDK exposes plugin identity and compatibility, host logging, effect 
 - Move risky or native plugins into a worker process with explicit permissions.
 - Publish templates, samples, API docs, and compatibility tests.
 
-## Media-core roadmap
-
-1. Replace duration guesses with FFprobe metadata cached by content identity.
-2. Model edits as an immutable render graph shared by preview and export.
-3. Add frame and waveform caches with bounded memory and disk budgets.
-4. Decode ahead on worker threads and cancel stale preview requests.
-5. Move resampling, waveform generation, EQ, mixing, and transitions into Rust nodes.
-6. Add color management, proxies, background renders, and hardware decoding and filtering.
-7. Keep FFmpeg behind a backend trait so platform media APIs or specialist codecs can be added later.
-
 ## Editor roadmap
 
 ### Platform workspace
@@ -97,29 +87,7 @@ The platform workspace starts with editable presets for 16:9 long-form video, 9:
 
 Project Settings is the canonical surface for resolution, computed aspect ratio, frame rate, color space, video bitrate, audio sample rate, audio bitrate, channel layout, encoder preference, render threads, and safe areas. The export workflow always opens a settings review before choosing the destination. Preview scaling, proxy policy, autosave, and background-render controls should appear only as their workers land.
 
-### Milestone 1: dependable basics
-
-- Marker naming and range-aware export.
-- Accurate timeline-to-preview synchronization.
-- Folder-based missing-media search and relinking.
-- Text positioning, alignment, shadows, backgrounds, and simple keyframes.
-- Export validation, progress percentage, cancellation, and useful FFmpeg errors.
-
-### Milestone 2: serious audio work
-
-- Sample-accurate cuts and fades.
-- Record from an input device.
-- Noise reduction, compressor, limiter, gate, parametric EQ, loudness meters, and normalization.
-- Track routing, buses, effect chains, envelopes, and non-destructive spectral views.
-- VST3 hosting in an isolated process after licensing and stability research.
-
-### Milestone 3: extensible production
-
-- Nested sequences, compound clips, adjustment layers, masks, and blend modes.
-- Keyframe curves and reusable effect presets.
-- Background proxy generation and render queue.
-- Project packaging and collaborative interchange formats.
-- Linux and macOS shells after the editor core no longer depends on WPF concepts.
+The staged plan for the engine, timeline, effects, audio, color, export and everything else lives in [ROADMAP.md](ROADMAP.md).
 
 ## Quality gates
 

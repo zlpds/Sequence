@@ -66,5 +66,5 @@ dotnet run --project tests/Sequence.Smoke -- C:\tools\ffmpeg.exe
 cargo test
 ```
 
-FFmpeg has to be on PATH for thumbnails, waveforms and export when running from source. Built copies use the one in `tools`. Architecture and upcoming milestones are in [docs/PLANNING.md](docs/PLANNING.md). Plugin assemblies implementing `ISequencePlugin` can be placed in the built app's `plugins` folder.
+FFmpeg has to be on PATH for thumbnails, waveforms and export when running from source. Built copies use the one in `tools`. Architecture is in [docs/PLANNING.md](docs/PLANNING.md) and the plan for what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md). Plugin assemblies implementing `ISequencePlugin` can be placed in the built app's `plugins` folder.
 
