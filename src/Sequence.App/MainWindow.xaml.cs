@@ -209,7 +209,7 @@ public partial class MainWindow : Window
         if (await ConfirmLeaveAsync())
         {
             CloseConfirmed = true;
-            Close();
+            _ = Dispatcher.InvokeAsync(Close);
         }
     }
 
