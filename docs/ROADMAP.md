@@ -8,12 +8,12 @@ One rule runs through the whole thing: measure before replacing anything. FFmpeg
 
 ## Where things stand
 
-- **Preview and export are two different engines.** The viewer plays the top video layer through WPF's MediaElement (Windows Media Foundation), with a second player loading the next clip ahead of the cut. Export builds an FFmpeg filter graph and runs the FFmpeg command-line tool. That's why dissolves, blurred fills of moving video, see-through upper tracks and audio effects only show up exactly in the export.
+- **Preview and export are two different engines.** Since 0.4.0 the viewer plays the top video layer through a patched FlyleafLib (FFmpeg decoding with hardware acceleration, frames handed to WPF through a shared D3D surface), with a second player parked on the next clip's first frame. WPF's MediaElement is only a fallback when the FFmpeg libraries are missing. Export still builds an FFmpeg filter graph and runs the FFmpeg command-line tool, so dissolves, blurred fills of moving video, see-through upper tracks and audio effects only show up exactly in the export.
 - **Audio preview** uses one MediaPlayer per track, playing a cached AAC copy of each source. Level, pan, fades and crossfades work. EQ, dynamics and the room effect are export-only.
 - **The timeline** is a WPF Canvas holding one live element per clip. There's one selected clip at a time. Edits: split, trim, ripple delete, overwrite on drop, duplicate, linked audio and video, snapping, markers, in/out range and track locking.
 - **Keyframes** exist only for the reframing focus point on video clips.
 - **The Rust media core** is a stable C ABI with three small functions. It's the right home for the engine work below, but nothing heavy lives there yet.
-- **Tests** are a smoke test (export, recovery, plugins, framing maths), a UI smoke test that renders every window, and two Rust unit tests. There are no benchmarks in the repo yet.
+- **Tests** are a smoke test (export, recovery, plugins, framing maths), a UI smoke test that renders every window and checks cuts, project format and updates, two Rust unit tests, and the playback benchmark in `tests/Sequence.Bench`.
 
 ### Baseline numbers
 
@@ -41,7 +41,7 @@ Stage 5  Sound              P6 (can start alongside Stage 2, see below)
 Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 ```
 
-**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs.
+**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. Done so far: project format versioning and the first cut of P12.1 (playback, scrub and idle CPU). Still open: scroll, drag and export numbers in the benchmark, P12.2-3, P2.1 and P3.2. P3.1 waits on a Discord application ID.
 
 **Stage 2** is the critical path. Masks, color grading, motion graphics, real-time effects and true preview-to-export matching (P5, P7, P4, P10.5) all need a compositor that preview and export share. Building effects on the current split engines means building them twice.
 
@@ -51,7 +51,7 @@ Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 
 ## P1: Media engine
 
-Today: MediaElement for preview, FFmpeg CLI for export, NVENC/Quick Sync/AMF encoding with a libx264 fallback, no hardware decoding, no frame cache. Thumbnails, waveforms and audio copies are made by FFmpeg on import workers.
+Today: FlyleafLib for preview with hardware decoding and exact-frame seeks, FFmpeg CLI for export, NVENC/Quick Sync/AMF encoding with a libx264 fallback, no frame cache. Cuts land within about 50 ms and scrubbing forward shows nearly every frame (see the benchmark baseline); scrubbing backward still re-decodes from the keyframe, about 270 ms to settle on 2-second GOPs, which is what P1.2's frame cache should fix. Thumbnails, waveforms and audio copies are made by FFmpeg on import workers.
 
 The plan is to link FFmpeg's libraries into the Rust core (decode and demux only, to start), keep decoders alive per source, and composite on the GPU with Direct3D 11. Preview frames reach WPF through a shared D3D surface. Export reuses the same graph and hands finished frames to the encoder.
 
@@ -63,7 +63,7 @@ The plan is to link FFmpeg's libraries into the Rust core (decode and demux only
 | 4 | Prioritized scheduling | One job scheduler with priorities: playback, then scrub, then export, then thumbnails and waveforms | Importing 50 files never drops a frame during playback |
 | 5 | Adaptive quality and proxies | Preview resolution drops under load; optional proxies made in the background; disk and memory budgets in settings | 4K playback holds frame rate on a mid-range laptop with proxies on, and caches never exceed their budgets |
 
-Open decision: compositing in Direct3D 11 directly or through wgpu. Direct3D 11 is the shorter road to D3D11VA and WPF interop. wgpu would leave the door open for macOS and Linux shells later.
+Open decision: compositing in Direct3D 11 directly or through wgpu. Direct3D 11 is the shorter road to D3D11VA and WPF interop, and the FlyleafLib bridge already proves the D3D11 to WPF path. wgpu would leave the door open for macOS and Linux shells later.
 
 ## P2: Timeline
 
@@ -87,7 +87,7 @@ Today: fixed keyboard shortcuts handled in one key handler, a single-clip inspec
 | 2 | Shortcuts, command search, macros | Move every action into a command table; shortcuts read from that table and save per user; add a command palette (Ctrl+Shift+P); presets for Premiere and Resolve layouts | Every menu action is reachable from the palette and rebindable, and conflicts are reported when you bind |
 | 3 | Inspector | Edit shared properties across a multi-selection; type expressions such as `+10` or `*2` into number fields; right-click to reset | Changing one field on 20 selected clips is one undo step |
 | 4 | Viewer manipulation | Transform handles for position, scale and rotation; alignment guides to frame edges, centre and other layers; anchor points | Handles match the exported result to the pixel at 100% zoom |
-| 5 | Polish, DPI, accessibility | Per-monitor DPI awareness, keyboard focus order, screen reader names for every control, a latency check on common actions | Usable at 100%, 150% and 200% scaling and with Narrator on |
+| 5 | Polish, DPI, accessibility | Per-monitor DPI awareness (declared in the app manifest since 0.4.0), keyboard focus order, screen reader names for every control, a latency check on common actions | Usable at 100%, 150% and 200% scaling and with Narrator on |
 
 For item 1 we need a Discord application ID from the Discord Developer Portal before building it.
 
@@ -168,7 +168,7 @@ The pasted plan has no P9.1. It's left open here until we decide what goes there
 | 4 | Multicam and source monitor | Source monitor with its own in/out, then multicam clips synced by waveform | Four camera angles sync to within one frame |
 | 5 | Templates and search | Project presets, importing assets from other projects, search across clips, markers and text | Search finds a word inside a text clip in any open project |
 
-The project format version number planned in PLANNING.md goes in before any of this.
+Projects carry a format version since 0.4.0 (`formatVersion` 1), and newer files are refused instead of being saved back with fields missing.
 
 ## P10: Export
 
@@ -196,7 +196,7 @@ Today: API 1.2 with plugin identity, logging, effect descriptors, exporters, imp
 
 ## P12: Quality and optimization
 
-Today: smoke and UI smoke tests, Rust unit tests, and the numbers in the baseline table above, taken with throwaway harnesses.
+Today: smoke and UI smoke tests, Rust unit tests, and `tests/Sequence.Bench`, which covers playback cuts, scrubbing and idle CPU with a JSON baseline and a 10% regression check. Scroll, drag and export throughput are still measured with throwaway harnesses.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
