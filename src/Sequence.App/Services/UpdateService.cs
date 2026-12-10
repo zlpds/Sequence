@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -43,7 +44,7 @@ public sealed class UpdateService
             throw new InvalidDataException("GitHub did not provide a SHA-256 digest for this installer.");
         }
 
-        string DownloadFolder = Path.Combine(Path.GetTempPath(), $"SequenceUpdate-{Release.Version}");
+        string DownloadFolder = Path.Combine(Path.GetTempPath(), $"{Config.UpdateFolderPrefix}{Release.Version}");
         Directory.CreateDirectory(DownloadFolder);
         string InstallerPath = Path.Combine(DownloadFolder, Config.UpdateInstallerName);
         string PartialPath = $"{InstallerPath}.part";
@@ -79,6 +80,35 @@ public sealed class UpdateService
 
         File.Move(PartialPath, InstallerPath, true);
         return InstallerPath;
+    }
+
+    public static void InstallAndRestart(string InstallerPath)
+    {
+        string AppFolder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+        string Script = $"Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; "
+            + $"Start-Process -Wait -FilePath {Quote(InstallerPath)} -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',{Quote($"/DIR=\"{AppFolder}\"")}; "
+            + $"Start-Process -FilePath {Quote(Environment.ProcessPath!)}";
+        ProcessStartInfo Helper = new("powershell.exe") { CreateNoWindow = true, UseShellExecute = false };
+        foreach (string Argument in new[] { "-NoProfile", "-NonInteractive", "-Command", Script })
+        {
+            Helper.ArgumentList.Add(Argument);
+        }
+
+        Process.Start(Helper);
+    }
+
+    public static void DeleteDownloads()
+    {
+        foreach (string Folder in Directory.EnumerateDirectories(Path.GetTempPath(), $"{Config.UpdateFolderPrefix}*"))
+        {
+            try
+            {
+                Directory.Delete(Folder, true);
+            }
+            catch (Exception Exception) when (Exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     public void SetCheckAutomatically(bool Enabled)
@@ -141,6 +171,8 @@ public sealed class UpdateService
         string Numeric = Value.Trim().TrimStart('v', 'V').Split('-', '+')[0];
         return System.Version.TryParse(Numeric, out Version);
     }
+
+    private static string Quote(string Value) => $"'{Value.Replace("'", "''")}'";
 
     private static Version ReadCurrentVersion()
     {

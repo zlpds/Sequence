@@ -12,7 +12,9 @@ public static class Config
     public const string ReleasesUrl = "https://github.com/zlpds/Sequence/releases";
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/zlpds/Sequence/releases/latest";
     public const string UpdateInstallerName = "SequenceSetup.exe";
+    public const string UpdateFolderPrefix = "SequenceUpdate-";
     public const int UpdateTimeoutSeconds = 15;
+    public const int UpdateNoteLines = 12;
     public static readonly string DataFolder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } Local ? Local : Path.GetTempPath(), AppName);
 

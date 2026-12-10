@@ -36,6 +36,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
+[InstallDelete]
+Type: files; Name: "{app}\*.dll"
+
 [Files]
 Source: "..\builds\Sequence\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

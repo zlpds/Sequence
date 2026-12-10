@@ -296,6 +296,7 @@ public partial class MainWindow : Window
             .Skip(1)
             .FirstOrDefault(Argument => Path.GetExtension(Argument).Equals(Config.ProjectExtension, StringComparison.OrdinalIgnoreCase));
         AutosaveTimer.Start();
+        UpdateService.DeleteDownloads();
         ShowLibrary();
         if (ProjectPath is not null && File.Exists(ProjectPath))
         {
@@ -505,16 +506,15 @@ public partial class MainWindow : Window
             }
 
             bool CanInstall = Release.Installer?.Digest?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true;
-            string Notes = Release.Notes.ReplaceLineEndings(" ").Trim();
-            if (Notes.Length > 500)
-            {
-                Notes = $"{Notes[..500].Trim()}…";
-            }
-
+            string Notes = string.Join("\n", Release.Notes.ReplaceLineEndings("\n").Split('\n')
+                .Select(Line => Line.Trim().TrimStart('#').Trim())
+                .Where(Line => Line.Length > 0)
+                .Select(Line => Line.StartsWith("* ") || Line.StartsWith("- ") ? $"• {Line[2..]}" : Line)
+                .Take(Config.UpdateNoteLines));
             string Message = $"Sequence {Release.Version} is ready."
                 + (Notes.Length > 0 ? $"\n\n{Notes}" : "")
-                + (CanInstall ? "\n\nThe installer will be verified before it opens." : "\n\nThis release can be downloaded from GitHub.");
-            PromptChoice Choice = PromptWindow.Ask(this, "Update available", Message, CanInstall ? "Download and install" : "Open release", "Skip this version", "Later");
+                + (CanInstall ? "\n\nSequence will close, install it and open again." : "\n\nThis release can be downloaded from GitHub.");
+            PromptChoice Choice = PromptWindow.Ask(this, "Update available", Message, CanInstall ? "Update now" : "Open release", "Skip this version", "Later");
             if (Choice == PromptChoice.Secondary)
             {
                 UpdateService.Skip(Release.Tag);
@@ -544,7 +544,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            Process.Start(new ProcessStartInfo(InstallerPath) { UseShellExecute = true });
+            UpdateService.InstallAndRestart(InstallerPath);
             CloseConfirmed = true;
             Close();
         }
@@ -566,7 +566,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static void OpenUrl(string Url)
+    internal static void OpenUrl(string Url)
     {
         Process.Start(new ProcessStartInfo(Url) { UseShellExecute = true });
     }
