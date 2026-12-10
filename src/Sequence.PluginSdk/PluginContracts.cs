@@ -7,6 +7,7 @@ public interface ISequencePlugin
     string Author => "";
     string Description => "";
     Version MinimumApiVersion => new(1, 0);
+    Version? MaximumApiVersion => null;
     void Initialize(IPluginHost Host);
 }
 
@@ -20,7 +21,73 @@ public interface IPluginHost
     void RegisterCommand(IEditorCommand Command);
     void RegisterWorkspace(IWorkspaceDescriptor Workspace);
     void WriteLog(string Message);
+    IProjectAccess Project { get; }
 }
+
+public interface IProjectAccess
+{
+    ProjectSnapshot Read();
+    void Edit(string Description, Action<IProjectEditor> Changes);
+}
+
+public interface IProjectEditor
+{
+    ProjectSnapshot Current { get; }
+    int AddTrack(string Kind);
+    string AddClip(ClipRequest Request);
+    string AddText(int TrackIndex, double Start, double Duration, string Text);
+    void RemoveClip(string ClipId);
+    void MoveClip(string ClipId, double Start);
+    void TrimClip(string ClipId, double InPoint, double OutPoint);
+    void SetClipProperty(string ClipId, string Property, double Value);
+    void SetClipText(string ClipId, string Text);
+    void AddFocusKeyframe(string ClipId, double SourceTime, double X, double Y);
+    string AddMarker(double Time, string Name);
+    void RemoveMarker(string MarkerId);
+    void SetRange(double? In, double? Out);
+    void SetPlayhead(double Seconds);
+}
+
+public sealed record ProjectSnapshot(
+    string Name,
+    int Width,
+    int Height,
+    double FramesPerSecond,
+    double Duration,
+    double Playhead,
+    double? RangeIn,
+    double? RangeOut,
+    IReadOnlyList<TrackSnapshot> Tracks,
+    IReadOnlyList<MarkerSnapshot> Markers,
+    IReadOnlyList<AssetSnapshot> Assets);
+
+public sealed record TrackSnapshot(int Index, string Name, string Kind, bool Locked, bool Muted, IReadOnlyList<ClipSnapshot> Clips);
+
+public sealed record ClipSnapshot(
+    string Id,
+    string Name,
+    string Kind,
+    string AssetId,
+    string FilePath,
+    double Start,
+    double InPoint,
+    double OutPoint,
+    string Text,
+    string LinkId,
+    IReadOnlyDictionary<string, double> Properties,
+    IReadOnlyList<KeyframeSnapshot> FocusKeyframes)
+{
+    public double Duration => OutPoint - InPoint;
+    public double End => Start + Duration;
+}
+
+public sealed record KeyframeSnapshot(double SourceTime, double X, double Y);
+
+public sealed record MarkerSnapshot(string Id, double Time, string Name);
+
+public sealed record AssetSnapshot(string Id, string Name, string FilePath, string Kind, double Duration, bool HasAudio);
+
+public sealed record ClipRequest(int TrackIndex, string AssetId, double Start, double InPoint, double OutPoint, bool WithLinkedAudio = true);
 
 public interface IMediaImporter
 {

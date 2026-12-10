@@ -287,6 +287,7 @@ public partial class MainWindow : Window
 
     private async void WindowLoaded(object Sender, RoutedEventArgs Event)
     {
+        PluginService.Project = new PluginProjectAccess(ViewModel);
         PluginService.LoadFrom(Path.Combine(AppContext.BaseDirectory, Config.PluginFolderName));
         ViewModel.SetPluginCommands(PluginService.Commands);
         ViewModel.SetPluginExporters(PluginService.Exporters);
@@ -617,8 +618,29 @@ public partial class MainWindow : Window
         }
         catch (Exception Exception)
         {
-            ShowError($"{Command.DisplayName} didn't finish", Exception);
+            HandlePluginFailure(Command, Command.DisplayName, Exception);
         }
+    }
+
+    private void HandlePluginFailure(object Component, string Name, Exception Exception)
+    {
+        if (Exception is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException || PluginService.Owner(Component) is not { } Record)
+        {
+            ShowError($"{Name} didn't finish", Exception);
+            return;
+        }
+
+        PluginService.TurnOff(Record, $"Stopped after an error in {Name}: {Exception.Message}");
+        ViewModel.SetPluginCommands(PluginService.Commands);
+        ViewModel.SetPluginExporters(PluginService.Exporters);
+        ViewModel.Status = $"Turned off {Record.Name}";
+        PromptWindow.Ask(this, $"{Record.Name} stopped working",
+            $"{Name} failed with \"{Exception.Message}\", so Sequence turned the plugin off to keep editing safe. You can turn it back on in Plugins > Manage plugins.", "OK", Cancel: null);
+    }
+
+    private void ManagePluginsClick(object Sender, RoutedEventArgs Event)
+    {
+        new PluginsWindow(PluginService, Path.Combine(AppContext.BaseDirectory, Config.PluginFolderName)) { Owner = this }.ShowDialog();
     }
 
     private async void PluginExporterClick(object Sender, RoutedEventArgs Event)
@@ -660,7 +682,7 @@ public partial class MainWindow : Window
         }
         catch (Exception Exception)
         {
-            ShowError($"{Exporter.DisplayName} didn't finish", Exception);
+            HandlePluginFailure(Exporter, Exporter.DisplayName, Exception);
         }
         finally
         {

@@ -10,6 +10,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{19493D31
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sequence.Bench", "tests\Sequence.Bench\Sequence.Bench.csproj", "{8B3280E3-C353-4BA5-A63E-685ECADB0D11}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "samples", "samples", "{0EC381B0-FCE3-4DF3-ADBE-D3B6D5D16072}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RoughCutPlugin", "samples\RoughCutPlugin\RoughCutPlugin.csproj", "{230AB54C-C5E0-49BB-90E6-C394BCDCF721}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,8 +32,13 @@ Global
 		{8B3280E3-C353-4BA5-A63E-685ECADB0D11}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8B3280E3-C353-4BA5-A63E-685ECADB0D11}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8B3280E3-C353-4BA5-A63E-685ECADB0D11}.Release|Any CPU.Build.0 = Release|Any CPU
+		{230AB54C-C5E0-49BB-90E6-C394BCDCF721}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{230AB54C-C5E0-49BB-90E6-C394BCDCF721}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{230AB54C-C5E0-49BB-90E6-C394BCDCF721}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{230AB54C-C5E0-49BB-90E6-C394BCDCF721}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{8B3280E3-C353-4BA5-A63E-685ECADB0D11} = {19493D31-999D-4F90-BF10-8DA802713618}
+		{230AB54C-C5E0-49BB-90E6-C394BCDCF721} = {0EC381B0-FCE3-4DF3-ADBE-D3B6D5D16072}
 	EndGlobalSection
 EndGlobal

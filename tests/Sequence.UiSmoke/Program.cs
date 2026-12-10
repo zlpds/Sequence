@@ -8,6 +8,7 @@ using Sequence.App;
 using Sequence.App.Models;
 using Sequence.App.Services;
 using Sequence.App.ViewModels;
+using Sequence.PluginSdk;
 
 namespace Sequence.UiSmoke;
 
@@ -27,6 +28,7 @@ public static class Program
         CheckCuts();
         CheckProjectFormat();
         CheckRippleDelete();
+        CheckPlugins();
         CheckUpdates();
 
         MainWindow Window = new()
@@ -74,6 +76,7 @@ public static class Program
         Render(new ProjectSettingsWindow(Editor, true), Path.ChangeExtension(Arguments[0], ".export.png"));
         Render(new ProjectSettingsWindow(Editor, false), Path.ChangeExtension(Arguments[0], ".settings.png"));
         Render(new NewProjectWindow(), Path.ChangeExtension(Arguments[0], ".new.png"));
+        Render(new PluginsWindow(new PluginService(Path.GetTempPath()), Path.GetTempPath()), Path.ChangeExtension(Arguments[0], ".plugins.png"));
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();
@@ -223,6 +226,75 @@ public static class Program
         Check(Cropped.Count == 2 && Cropped[0].Start == 0 && Cropped[0].InPoint == 5 && Cropped[1].Start == 5 && Math.Abs(Range.Duration - 10) < 1e-9 && Cropped.All(Clip => Clip.Asset is not null),
             "Cropping to a range should trim the edge clips, shift them to zero and keep their media linked");
         Check(Range.Markers.Count == 1 && Math.Abs(Range.Markers[0].Time - 7) < 1e-9, "Cropping should keep markers inside the range and shift them");
+    }
+
+    private static void CheckPlugins()
+    {
+        string Root = Path.Combine(Path.GetTempPath(), $"SequencePlugins-{Guid.NewGuid():N}");
+        string Folder = Path.Combine(Root, "plugins");
+        Directory.CreateDirectory(Folder);
+        try
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "RoughCutPlugin.dll"), Path.Combine(Folder, "RoughCutPlugin.dll"));
+            File.WriteAllBytes(Path.Combine(Folder, "Broken.dll"), [1, 2, 3, 4]);
+
+            MainViewModel Editor = new();
+            foreach (MediaAsset Asset in MediaImportService.CreateAssets([@"C:\Clips\A.mp4", @"C:\Clips\B.mp4", @"C:\Clips\C.mp4"]))
+            {
+                Editor.Project.Assets.Add(Asset);
+                Editor.AppendAsset(Asset);
+            }
+
+            foreach (double Time in new[] { 3.0, 4.0, 25.0 })
+            {
+                Editor.Project.Markers.Add(new TimelineMarker { Time = Time });
+            }
+
+            PluginService Plugins = new(Root) { Project = new PluginProjectAccess(Editor) };
+            Plugins.LoadFrom(Folder);
+            Check(Plugins.Records.Single(Record => Record.FileName == "RoughCutPlugin.dll").State == PluginState.Loaded, "The sample plugin should load");
+            Check(Plugins.Records.Single(Record => Record.FileName == "Broken.dll") is { State: PluginState.Failed, Message.Length: > 0 }, "A broken plugin should be listed as failed with a reason");
+
+            int Tracks = Editor.Project.Tracks.Count;
+            Wait(Plugins.Commands.Single().ExecuteAsync(new Dictionary<string, string>(), CancellationToken.None));
+            List<TimelineClip> Cut = Editor.Project.Tracks.First().Clips.OrderBy(Clip => Clip.Start).ToList();
+            Check(Editor.Project.Tracks.Count == Tracks + 1
+                && Cut.Select(Clip => (Clip.Start, Clip.InPoint, Clip.OutPoint)).SequenceEqual([(31.0, 1.0, 7.0), (37.0, 3.0, 8.0)]),
+                $"The rough cut should merge nearby markers and lay the pieces end to end, got {string.Join(", ", Cut.Select(Clip => $"{Clip.Start}:{Clip.InPoint}-{Clip.OutPoint}"))}");
+            Editor.Undo();
+            Check(Editor.Project.Tracks.Count == Tracks && Editor.Project.AllClips.Count() == 3 && Editor.Project.Markers.Count == 3, "One undo should take the whole rough cut back");
+
+            bool Refused = false;
+            try
+            {
+                Plugins.Project.Edit("Bad edit", Session =>
+                {
+                    Session.AddMarker(1, "Kept only if the edit succeeds");
+                    Session.AddClip(new ClipRequest(0, Guid.NewGuid().ToString(), 0, 0, 1));
+                });
+            }
+            catch (ArgumentException)
+            {
+                Refused = true;
+            }
+
+            Check(Refused && Editor.Project.Markers.Count == 3, "A plugin edit that fails partway should leave the project as it was");
+
+            Plugins.SetEnabled(Plugins.Records.Single(Record => Record.FileName == "RoughCutPlugin.dll"), false);
+            PluginService Restarted = new(Root);
+            Restarted.LoadFrom(Folder);
+            Check(Restarted.Records.Single(Record => Record.FileName == "RoughCutPlugin.dll").State == PluginState.Disabled && Restarted.Commands.Count == 0, "A plugin that was turned off should stay off after a restart");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(Root, true);
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     private static void CheckProjectFormat()

@@ -127,7 +127,8 @@
                                     </Style>
                                 </MenuItem.ItemContainerStyle>
                             </MenuItem>
-                            <MenuItem Header="Plugin components are loaded from the plugins folder" IsEnabled="False" />
+                            <Separator />
+                            <MenuItem Header="Manage plugins…" Click="ManagePluginsClick" />
                         </MenuItem>
                         <MenuItem Header="_Help" SubmenuOpened="HelpMenuOpened">
                             <MenuItem Header="Check for updates…" InputGestureText="Ctrl+U" Click="CheckUpdatesClick" />

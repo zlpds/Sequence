@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sequence.App\Sequence.App.csproj" />
+    <ProjectReference Include="..\..\samples\RoughCutPlugin\RoughCutPlugin.csproj" />
   </ItemGroup>
 </Project>
 

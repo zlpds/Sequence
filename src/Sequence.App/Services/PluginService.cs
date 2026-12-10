@@ -1,22 +1,64 @@
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.Json;
 using Sequence.PluginSdk;
 
 namespace Sequence.App.Services;
 
+public enum PluginState
+{
+    Loaded,
+    Disabled,
+    Failed
+}
+
+public sealed class PluginRecord
+{
+    public required string FilePath { get; init; }
+    public string Name { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string Description { get; set; } = "";
+    public PluginState State { get; set; }
+    public string Message { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public string FileName => Path.GetFileName(FilePath);
+    internal Assembly? Assembly { get; set; }
+}
+
 public sealed class PluginService : IPluginHost
 {
+    private sealed class PluginContext(string FilePath) : AssemblyLoadContext(Path.GetFileNameWithoutExtension(FilePath))
+    {
+        private readonly AssemblyDependencyResolver Resolver = new(FilePath);
+
+        protected override Assembly? Load(AssemblyName Name)
+        {
+            if (Name.Name == typeof(ISequencePlugin).Assembly.GetName().Name)
+            {
+                return null;
+            }
+
+            return Resolver.ResolveAssemblyToPath(Name) is { } Path ? LoadFromAssemblyPath(Path) : null;
+        }
+    }
+
     private readonly List<ISequencePlugin> LoadedPluginsValue = [];
+    private readonly List<PluginRecord> RecordsValue = [];
     private readonly List<IProjectExporter> ExportersValue = [];
     private readonly List<IEffectDescriptor> EffectsValue = [];
     private readonly List<IMediaImporter> ImportersValue = [];
     private readonly List<IEditorCommand> CommandsValue = [];
     private readonly List<IWorkspaceDescriptor> WorkspacesValue = [];
     private readonly List<string> LogValue = [];
+    private readonly string SettingsPath;
+    private readonly HashSet<string> Disabled;
+    private IProjectAccess? ProjectValue;
 
-    public Version ApiVersion { get; } = new(1, 2);
+    public Version ApiVersion { get; } = new(1, 3);
     public string PluginDataPath { get; }
     public IReadOnlyList<ISequencePlugin> LoadedPlugins => LoadedPluginsValue;
+    public IReadOnlyList<PluginRecord> Records => RecordsValue;
     public IReadOnlyList<IProjectExporter> Exporters => ExportersValue;
     public IReadOnlyList<IEffectDescriptor> Effects => EffectsValue;
     public IReadOnlyList<IMediaImporter> Importers => ImportersValue;
@@ -24,9 +66,17 @@ public sealed class PluginService : IPluginHost
     public IReadOnlyList<IWorkspaceDescriptor> Workspaces => WorkspacesValue;
     public IReadOnlyList<string> Log => LogValue;
 
-    public PluginService()
+    public IProjectAccess Project
     {
-        PluginDataPath = Path.Combine(Config.DataFolder, "Plugins");
+        get => ProjectValue ?? throw new InvalidOperationException("The editor isn't open yet, so there's no project to read.");
+        set => ProjectValue = value;
+    }
+
+    public PluginService(string? DataFolder = null)
+    {
+        PluginDataPath = Path.Combine(DataFolder ?? Config.DataFolder, "Plugins");
+        SettingsPath = Path.Combine(DataFolder ?? Config.DataFolder, "plugins.json");
+        Disabled = LoadDisabled();
     }
 
     public void LoadFrom(string DirectoryPath)
@@ -36,10 +86,39 @@ public sealed class PluginService : IPluginHost
             return;
         }
 
-        foreach (string FilePath in Directory.EnumerateFiles(DirectoryPath, "*.dll", SearchOption.AllDirectories))
+        foreach (string FilePath in Directory.EnumerateFiles(DirectoryPath, "*.dll", SearchOption.AllDirectories)
+            .Where(FilePath => !Path.GetFileName(FilePath).Equals(Path.GetFileName(typeof(ISequencePlugin).Assembly.Location), StringComparison.OrdinalIgnoreCase)))
         {
             TryLoad(FilePath);
         }
+    }
+
+    public void SetEnabled(PluginRecord Record, bool Enabled)
+    {
+        Record.Enabled = Enabled;
+        if (Enabled)
+        {
+            Disabled.Remove(Record.FileName);
+        }
+        else
+        {
+            Disabled.Add(Record.FileName);
+        }
+
+        SaveDisabled();
+    }
+
+    public PluginRecord? Owner(object Component) => RecordsValue.FirstOrDefault(Record => Record.Assembly == Component.GetType().Assembly);
+
+    public void TurnOff(PluginRecord Record, string Reason)
+    {
+        Record.State = PluginState.Failed;
+        Record.Message = Reason;
+        SetEnabled(Record, false);
+        CommandsValue.RemoveAll(Command => Command.GetType().Assembly == Record.Assembly);
+        ExportersValue.RemoveAll(Exporter => Exporter.GetType().Assembly == Record.Assembly);
+        ImportersValue.RemoveAll(Importer => Importer.GetType().Assembly == Record.Assembly);
+        WriteLog($"Turned off {Record.Name}: {Reason}");
     }
 
     public void RegisterExporter(IProjectExporter Exporter)
@@ -84,30 +163,48 @@ public sealed class PluginService : IPluginHost
 
     private void TryLoad(string FilePath)
     {
+        PluginRecord Record = new() { FilePath = FilePath, Name = Path.GetFileNameWithoutExtension(FilePath) };
+        RecordsValue.Add(Record);
+        if (Disabled.Contains(Record.FileName))
+        {
+            Record.Enabled = false;
+            Record.State = PluginState.Disabled;
+            Record.Message = "Turned off";
+            return;
+        }
+
         try
         {
-            Assembly Assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(FilePath));
-            IEnumerable<Type> PluginTypes = Assembly.GetTypes()
-                .Where(Type => !Type.IsAbstract && typeof(ISequencePlugin).IsAssignableFrom(Type));
+            Record.Assembly = new PluginContext(Path.GetFullPath(FilePath)).LoadFromAssemblyPath(Path.GetFullPath(FilePath));
+            List<Type> PluginTypes = Record.Assembly.GetTypes()
+                .Where(Type => !Type.IsAbstract && typeof(ISequencePlugin).IsAssignableFrom(Type))
+                .ToList();
+            if (PluginTypes.Count == 0)
+            {
+                RecordsValue.Remove(Record);
+                return;
+            }
 
             foreach (Type PluginType in PluginTypes)
             {
-                if (Activator.CreateInstance(PluginType) is not ISequencePlugin Plugin)
+                if (Activator.CreateInstance(PluginType) is ISequencePlugin Plugin)
                 {
-                    continue;
+                    InitializePlugin(Plugin, Record);
                 }
-
-                InitializePlugin(Plugin);
             }
         }
         catch (Exception Exception)
         {
-            WriteLog($"Could not load {Path.GetFileName(FilePath)}: {Exception.Message}");
+            Fail(Record, $"Couldn't load: {Exception.Message}");
         }
     }
 
-    private void InitializePlugin(ISequencePlugin Plugin)
+    private void InitializePlugin(ISequencePlugin Plugin, PluginRecord Record)
     {
+        Record.Name = Plugin.Name;
+        Record.Version = Plugin.Version.ToString();
+        Record.Author = Plugin.Author;
+        Record.Description = Plugin.Description;
         int Exporters = ExportersValue.Count;
         int Effects = EffectsValue.Count;
         int Importers = ImportersValue.Count;
@@ -117,11 +214,18 @@ public sealed class PluginService : IPluginHost
         {
             if (Plugin.MinimumApiVersion > ApiVersion)
             {
-                throw new NotSupportedException($"{Plugin.Name} needs plugin API {Plugin.MinimumApiVersion} or newer");
+                throw new NotSupportedException($"needs plugin API {Plugin.MinimumApiVersion} or newer, and this Sequence has {ApiVersion}");
+            }
+
+            if (Plugin.MaximumApiVersion is { } Maximum && ApiVersion > Maximum)
+            {
+                throw new NotSupportedException($"supports plugin API up to {Maximum}, and this Sequence has {ApiVersion}");
             }
 
             Plugin.Initialize(this);
             LoadedPluginsValue.Add(Plugin);
+            Record.State = PluginState.Loaded;
+            Record.Message = "Loaded";
             WriteLog($"Loaded {Plugin.Name} {Plugin.Version}");
         }
         catch (Exception Exception)
@@ -131,8 +235,35 @@ public sealed class PluginService : IPluginHost
             RemoveFrom(ImportersValue, Importers);
             RemoveFrom(CommandsValue, Commands);
             RemoveFrom(WorkspacesValue, Workspaces);
-            WriteLog($"Could not initialize {Plugin.Name}: {Exception.Message}");
+            Fail(Record, $"Couldn't start: {Exception.Message}");
         }
+    }
+
+    private void Fail(PluginRecord Record, string Message)
+    {
+        Record.State = PluginState.Failed;
+        Record.Message = Message;
+        WriteLog($"{Record.Name}: {Message}");
+    }
+
+    private HashSet<string> LoadDisabled()
+    {
+        try
+        {
+            return File.Exists(SettingsPath)
+                ? JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(SettingsPath)) is { } Names ? new(Names, StringComparer.OrdinalIgnoreCase) : new(StringComparer.OrdinalIgnoreCase)
+                : new(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception Exception) when (Exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private void SaveDisabled()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(Disabled.Order()));
     }
 
     private static void AddUnique<T>(List<T> Items, T Item, Func<T, string> Id, string Kind)
@@ -159,4 +290,3 @@ public sealed class PluginService : IPluginHost
         }
     }
 }
-

@@ -1267,6 +1267,52 @@ public sealed class MainViewModel : ObservableObject
         string State = From[^1];
         From.RemoveAt(From.Count - 1);
 
+        Restore(State);
+        NotifyUndoChanged();
+        Status = Message;
+    }
+
+    internal void ApplyEdit(Action Edit)
+    {
+        string Before = ProjectService.Serialize(Project);
+        BeginGesture();
+        try
+        {
+            Edit();
+        }
+        catch
+        {
+            GestureState = null;
+            Restore(Before);
+            throw;
+        }
+
+        EndGesture();
+    }
+
+    internal TimelineClip PlaceClip(MediaAsset Asset, Track Target, double Start, double InPoint, double OutPoint, bool WithLinkedAudio)
+    {
+        TimelineClip Main = CreateClip(Asset, Asset.Kind, Start);
+        Main.InPoint = InPoint;
+        Main.OutPoint = OutPoint;
+        Main.Fit = Project.DefaultFit;
+        Overwrite(Target, Main);
+        if (WithLinkedAudio && Asset.Kind == MediaKind.Video && Asset.HasAudio && Target.Kind == TrackKind.Video)
+        {
+            TimelineClip Sound = CreateClip(Asset, MediaKind.Audio, Start);
+            Sound.InPoint = InPoint;
+            Sound.OutPoint = OutPoint;
+            Main.LinkId = Sound.LinkId = Guid.NewGuid();
+            Overwrite(AudioTrack(VideoTracks.ToList().IndexOf(Target)), Sound);
+        }
+
+        return Main;
+    }
+
+    internal static void PlaceOn(Track Target, TimelineClip Clip) => Overwrite(Target, Clip);
+
+    private void Restore(string State)
+    {
         Guid? Selected = SelectedClip?.Id;
         Dictionary<Guid, MediaAsset> Previous = Project.Assets.ToDictionary(Asset => Asset.Id);
         ProjectState Restored = ProjectService.Deserialize(State);
@@ -1281,8 +1327,6 @@ public sealed class MainViewModel : ObservableObject
 
         Project = Restored;
         SelectedClip = Restored.AllClips.FirstOrDefault(Clip => Clip.Id == Selected);
-        NotifyUndoChanged();
-        Status = Message;
     }
 
     private IEnumerable<Track> VideoTracks => Project.Tracks.Where(Track => Track.Kind == TrackKind.Video).Reverse();
