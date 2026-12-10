@@ -16,6 +16,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly List<string> RedoStack = [];
     private readonly Dictionary<Track, TimelineClip[]> TimelineIndex = [];
     private double[] VideoEditPoints = [];
+    private (double Scale, double Rate, double From, double To) RulerBand;
     private double DurationValue;
     private string? GestureState;
     private ProjectState ProjectValue = new();
@@ -1077,9 +1078,17 @@ public sealed class MainViewModel : ObservableObject
     public void UpdateRuler(double Offset, double Width)
     {
         double Step = RulerSteps.FirstOrDefault(Candidate => Candidate * PixelsPerSecond >= 110, RulerSteps[^1]);
+        double Start = Offset / PixelsPerSecond;
+        double End = (Offset + Width) / PixelsPerSecond;
+        if (RulerBand.Scale == PixelsPerSecond && RulerBand.Rate == Project.FramesPerSecond && Start >= RulerBand.From && End <= RulerBand.To)
+        {
+            return;
+        }
+
         double Minor = Step / 5;
-        double First = Math.Floor(Offset / PixelsPerSecond / Minor) * Minor;
-        double Last = (Offset + Width) / PixelsPerSecond;
+        double First = Math.Max(0, Math.Floor((2 * Start - End) / Minor) * Minor);
+        double Last = 2 * End - Start;
+        RulerBand = (PixelsPerSecond, Project.FramesPerSecond, First, Last);
         RulerMarks.Clear();
         for (double Time = First; Time <= Last + Minor; Time += Minor)
         {
