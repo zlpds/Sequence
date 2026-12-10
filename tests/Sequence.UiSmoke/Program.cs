@@ -26,6 +26,7 @@ public static class Program
         CheckPlaybackResume();
         CheckCuts();
         CheckProjectFormat();
+        CheckRippleDelete();
         CheckUpdates();
 
         MainWindow Window = new()
@@ -190,6 +191,28 @@ public static class Program
         public void Play() => IsPlaying = true;
 
         public void Pause() => IsPlaying = false;
+    }
+
+    private static void CheckRippleDelete()
+    {
+        MainViewModel Editor = new();
+        foreach (MediaAsset Asset in MediaImportService.CreateAssets([@"C:\Clips\A.mp4", @"C:\Clips\B.mp4", @"C:\Clips\C.mp4"]))
+        {
+            Editor.AppendAsset(Asset);
+        }
+
+        List<double> Starts() => Editor.Project.Tracks.First(Track => Track.Kind == TrackKind.Video).Clips.Select(Clip => Clip.Start).Order().ToList();
+        List<double> Before = Starts();
+
+        Editor.SelectedClip = Editor.Project.Tracks.First(Track => Track.Kind == TrackKind.Video).Clips.First(Clip => Clip.Start == 0);
+        Editor.DeleteSelected(true);
+        Check(Starts().SequenceEqual([Before[0], Before[1]]), "Ripple delete should close the gap it leaves");
+        Editor.Undo();
+        Check(Starts().SequenceEqual(Before), "Undo should bring back a ripple-deleted clip and move the others back");
+
+        Editor.SelectedClip = Editor.Project.Tracks.First(Track => Track.Kind == TrackKind.Video).Clips.First(Clip => Clip.Start == 0);
+        Editor.DeleteSelected(false);
+        Check(Starts().SequenceEqual([Before[1], Before[2]]), "A plain delete should leave the gap in place");
     }
 
     private static void CheckProjectFormat()
