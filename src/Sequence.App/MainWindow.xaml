@@ -315,10 +315,6 @@
                                                                                Cursor="SizeAll" />
                                                     </Border>
                                                     <DataTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding FontFamily}" Value="Segoe UI Bold">
-                                                            <Setter TargetName="Words" Property="FontFamily" Value="Segoe UI" />
-                                                            <Setter TargetName="Words" Property="FontWeight" Value="Bold" />
-                                                        </DataTrigger>
                                                         <DataTrigger Binding="{Binding TextBold}" Value="True">
                                                             <Setter TargetName="Words" Property="FontWeight" Value="Bold" />
                                                         </DataTrigger>

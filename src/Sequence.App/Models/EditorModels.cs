@@ -454,10 +454,10 @@ public sealed class TimelineClip : ObservableObject
     private double FocalXValue = 0.5;
     private double FocalYValue = 0.5;
     private string TextValue = "Your text";
-    private string FontFamilyValue = "Segoe UI Bold";
+    private string FontFamilyValue = "Segoe UI";
     private double FontSizeValue = Config.DefaultTextSize;
     private string TextColorValue = "#FFFFFF";
-    private bool TextBoldValue;
+    private bool TextBoldValue = true;
     private bool TextItalicValue;
     private TextAlignmentMode TextAlignmentValue = TextAlignmentMode.Center;
     private double TextOpacityValue = 1;
@@ -711,10 +711,13 @@ public sealed class TimelineClip : ObservableObject
         get => FontFamilyValue;
         set
         {
-            if (SetField(ref FontFamilyValue, value))
+            if (value == "Segoe UI Bold")
             {
-                OnPropertyChanged(nameof(TextBold));
+                value = "Segoe UI";
+                TextBold = true;
             }
+
+            SetField(ref FontFamilyValue, value);
         }
     }
 
@@ -732,16 +735,8 @@ public sealed class TimelineClip : ObservableObject
 
     public bool TextBold
     {
-        get => TextBoldValue || FontFamily == "Segoe UI Bold";
-        set
-        {
-            if (FontFamily == "Segoe UI Bold")
-            {
-                FontFamily = "Segoe UI";
-            }
-
-            SetField(ref TextBoldValue, value);
-        }
+        get => TextBoldValue;
+        set => SetField(ref TextBoldValue, value);
     }
 
     public bool TextItalic
