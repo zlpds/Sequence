@@ -58,12 +58,8 @@ public partial class MainWindow : Window
             AutosaveTimer.Stop();
             Engine.Dispose();
         };
-        StateChanged += (_, _) =>
-        {
-            bool Maximized = WindowState == WindowState.Maximized;
-            Root.Margin = new Thickness(Maximized ? 7 : 0);
-            MaximizeButton.Content = Maximized ? "" : "";
-        };
+        SourceInitialized += (_, _) => MaximizedBounds.Attach(this);
+        StateChanged += (_, _) => MaximizeButton.Content = WindowState == WindowState.Maximized ? "" : "";
         PreviewMouseLeftButtonDown += (_, _) => ViewModel.BeginGesture();
         AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => ViewModel.EndGesture()), true);
         AddHandler(Keyboard.PreviewLostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, Event) =>
