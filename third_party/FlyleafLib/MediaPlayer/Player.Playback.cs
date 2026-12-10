@@ -314,6 +314,24 @@ partial class Player
         Raise(nameof(CurTime));
     }
 
+    const long FastSeekLimit = 3 * 1000 * 10000;
+
+    bool SeekForwardInPlace(long target)
+    {   // Decodes forward from the frame on screen instead of seeking back to a keyframe
+        var shown = vFrames.RendererFrame;
+        if (shown == null || decoder.VideoStream == null || target <= shown.Timestamp || target - shown.Timestamp > FastSeekLimit)
+            return false;
+
+        long half = decoder.VideoStream.FrameDuration / 2;
+        while (vFrames.PeekNext() is { } queued && queued.Timestamp + half < target)
+            vFrames.TryDequeue(out _);
+
+        if (vFrames.PeekNext() == null)
+            decoder.GetVideoFrame(target);
+
+        return vFrames.PeekNext() != null;
+    }
+
     void StartPausedSeekTask()
     {
         try
@@ -396,15 +414,29 @@ partial class Player
                     lock (stepSeekLock)
                     {
                         decoder.PauseDecoders();
-                        ret = decoder.Seek(seekData.accurate ? Math.Max(0, seekData.ms - 3000) : seekData.ms, seekData.forward, !seekData.accurate); // 3sec ffmpeg bug for seek accurate when fails to seek backwards (see videodecoder getframe)
-                        if (ret < 0)
+                        long target = seekData.ms * (long)10000;
+                        if (seekData.accurate && !ReversePlayback && CanPlay && SeekForwardInPlace(target))
+                        {
+                            ResetFrameStats();
+                            ShowOneFrame();
+                            VideoDemuxer.Start();
+                            decoder.PauseOnQueueFull();
+                            seekCompletedMs = seekData.ms;
+                        }
+                        else if ((ret = decoder.Seek(seekData.ms, seekData.forward, !seekData.accurate)) < 0)
                         {
                             if (CanWarn) Log.Warn("Seek failed");
                             seekCompletedMs = -1;
                         }
                         else if (!ReversePlayback && CanPlay)
                         {
-                            decoder.GetVideoFrame(seekData.accurate ? seekData.ms * (long)10000 : -1);
+                            decoder.GetVideoFrame(seekData.accurate ? target : -1);
+                            if (seekData.accurate && vFrames.PeekNext() is { } landed && landed.Timestamp > target + decoder.VideoStream.FrameDuration / 2)
+                            {   // Some files (e.g. HEVC) can land past the target when seeking backwards, so retry from 3 seconds earlier
+                                decoder.Seek(Math.Max(0, seekData.ms - 3000), seekData.forward, false);
+                                decoder.GetVideoFrame(target);
+                            }
+
                             ResetFrameStats();
                             ShowOneFrame();
                             VideoDemuxer.Start();

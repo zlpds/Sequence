@@ -221,9 +221,9 @@ public unsafe partial class Renderer
             lock (Frames)
             {
                 var oldvp = VideoProcessor;
-                var avframe = Frames.RendererFrame?.AVFrame;
-                if (avframe == null)
-                    avframe = Frames.Last?.AVFrame;
+                var avframe = Frames.RendererFrame != null ? Frames.RendererFrame.AVFrame : null;
+                if (avframe == null && Frames.Last != null)
+                    avframe = Frames.Last.AVFrame;
 
                 VPConfigHelper(request: false, avframe); // this comes from RenderLoop
 

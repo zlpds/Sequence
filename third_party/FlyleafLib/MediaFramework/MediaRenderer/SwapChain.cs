@@ -412,11 +412,20 @@ public class SwapChain
         return needsResize;
     }
 
+    /// <summary>Runs on the render thread with the finished back buffer just before each present.</summary>
+    public Action<ID3D11Texture2D> Presenting { get; set; }
+
     public Result Present()
-        => sc.Present(ucfg.VSync, PresentFlags.None);
+    {
+        Presenting?.Invoke(bb);
+        return sc.Present(ucfg.VSync, PresentFlags.None);
+    }
 
     public Result Present(uint syncInterval, PresentFlags flags)
-        => sc.Present(syncInterval, flags);
+    {
+        Presenting?.Invoke(bb);
+        return sc.Present(syncInterval, flags);
+    }
 
     internal void ApplyCompositionScale(bool force = false)
     {

@@ -65,6 +65,15 @@ public class VideoCache
         }
     }
 
+    internal VideoFrame PeekNext()
+    {
+        lock (this)
+        {
+            var next = isCurrentNext ? Current : Current?.Next;
+            return next != null && next.isReady ? next : null;
+        }
+    }
+
     public bool TryDequeue(out VideoFrame frame)
     {
         lock (this)
