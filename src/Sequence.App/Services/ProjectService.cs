@@ -139,6 +139,46 @@ public sealed class ProjectService
 
     public static string Serialize(ProjectState Project) => JsonSerializer.Serialize(Project, JsonOptions);
 
+    public static ProjectState CropToRange(ProjectState Project, double From, double To)
+    {
+        ProjectState Copy = Deserialize(Serialize(Project));
+        Dictionary<Guid, MediaAsset> Assets = Copy.Assets.ToDictionary(Asset => Asset.Id);
+        foreach (Track Track in Copy.Tracks)
+        {
+            foreach (TimelineClip Clip in Track.Clips.ToList())
+            {
+                Clip.Asset = Assets.GetValueOrDefault(Clip.AssetId);
+                double Start = Math.Max(Clip.Start, From);
+                double End = Math.Min(Clip.End, To);
+                if (End - Start < Config.EditPointTolerance)
+                {
+                    Track.Clips.Remove(Clip);
+                    continue;
+                }
+
+                Clip.InPoint += Start - Clip.Start;
+                Clip.OutPoint = Clip.InPoint + End - Start;
+                Clip.Start = Start - From;
+            }
+        }
+
+        foreach (TimelineMarker Marker in Copy.Markers.ToList())
+        {
+            if (Marker.Time < From || Marker.Time > To)
+            {
+                Copy.Markers.Remove(Marker);
+            }
+            else
+            {
+                Marker.Time -= From;
+            }
+        }
+
+        Copy.RangeIn = null;
+        Copy.RangeOut = null;
+        return Copy;
+    }
+
     public static ProjectState Deserialize(string Json)
     {
         ProjectState Project = JsonSerializer.Deserialize<ProjectState>(Json, JsonOptions) ?? throw new InvalidDataException("This project file is empty.");

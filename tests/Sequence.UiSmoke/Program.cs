@@ -198,6 +198,7 @@ public static class Program
         MainViewModel Editor = new();
         foreach (MediaAsset Asset in MediaImportService.CreateAssets([@"C:\Clips\A.mp4", @"C:\Clips\B.mp4", @"C:\Clips\C.mp4"]))
         {
+            Editor.Project.Assets.Add(Asset);
             Editor.AppendAsset(Asset);
         }
 
@@ -213,6 +214,15 @@ public static class Program
         Editor.SelectedClip = Editor.Project.Tracks.First(Track => Track.Kind == TrackKind.Video).Clips.First(Clip => Clip.Start == 0);
         Editor.DeleteSelected(false);
         Check(Starts().SequenceEqual([Before[1], Before[2]]), "A plain delete should leave the gap in place");
+
+        Editor.Undo();
+        Editor.Project.Markers.Add(new TimelineMarker { Time = 12 });
+        Editor.Project.Markers.Add(new TimelineMarker { Time = 25 });
+        ProjectState Range = ProjectService.CropToRange(Editor.Project, Before[0] + 5, Before[1] + 5);
+        List<TimelineClip> Cropped = Range.Tracks.First(Track => Track.Kind == TrackKind.Video).Clips.OrderBy(Clip => Clip.Start).ToList();
+        Check(Cropped.Count == 2 && Cropped[0].Start == 0 && Cropped[0].InPoint == 5 && Cropped[1].Start == 5 && Math.Abs(Range.Duration - 10) < 1e-9 && Cropped.All(Clip => Clip.Asset is not null),
+            "Cropping to a range should trim the edge clips, shift them to zero and keep their media linked");
+        Check(Range.Markers.Count == 1 && Math.Abs(Range.Markers[0].Time - 7) < 1e-9, "Cropping should keep markers inside the range and shift them");
     }
 
     private static void CheckProjectFormat()

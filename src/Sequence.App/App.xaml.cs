@@ -10,7 +10,21 @@ public partial class App : Application
     {
         SetCurrentProcessExplicitAppUserModelID(Config.AppUserModelId);
         base.OnStartup(Event);
+        if (BatchExport.IsRequested(Event.Args))
+        {
+            _ = RunBatchAsync(Event.Args);
+            return;
+        }
+
         ThemeService.LoadSaved();
+        MainWindow = new MainWindow();
+        MainWindow.Show();
+    }
+
+    private async Task RunBatchAsync(string[] Arguments)
+    {
+        int ExitCode = await BatchExport.RunAsync(Arguments, BatchExport.OpenConsole());
+        Shutdown(ExitCode);
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]

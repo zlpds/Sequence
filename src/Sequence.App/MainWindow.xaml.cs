@@ -352,7 +352,11 @@ public partial class MainWindow : Window
 
     private void RemoveUnusedMediaClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveUnusedMedia();
 
-    private async void ExportClick(object Sender, RoutedEventArgs Event)
+    private void ExportClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(false);
+
+    private void ExportRangeClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(true);
+
+    private async Task ExportAsync(bool RangeOnly)
     {
         if (ViewModel.IsExporting)
         {
@@ -377,13 +381,16 @@ public partial class MainWindow : Window
         {
             Title = "Export",
             Filter = HasPicture ? $"{VideoFormats}|{AudioFormats}" : $"{AudioFormats}|{VideoFormats}",
-            FileName = ViewModel.Project.ProjectName
+            FileName = RangeOnly ? $"{ViewModel.Project.ProjectName} range" : ViewModel.Project.ProjectName
         };
         if (Dialog.ShowDialog(this) != true)
         {
             return;
         }
 
+        ProjectState Project = RangeOnly && ViewModel.HasRange
+            ? ProjectService.CropToRange(ViewModel.Project, ViewModel.Project.RangeIn!.Value, ViewModel.Project.RangeOut!.Value)
+            : ViewModel.Project;
         ExportCancellation = new CancellationTokenSource();
         try
         {
@@ -394,7 +401,7 @@ public partial class MainWindow : Window
                 ViewModel.ExportProgress = Value;
                 ViewModel.Status = $"Exporting {Value:P0} · {ExportService.ActiveEncoderName} · Esc cancels";
             });
-            await ExportService.ExportAsync(ViewModel.Project, Dialog.FileName, ViewModel.SelectedPreset, Progress, ExportCancellation.Token);
+            await ExportService.ExportAsync(Project, Dialog.FileName, ViewModel.SelectedPreset, Progress, ExportCancellation.Token);
             ViewModel.Status = $"Exported {Path.GetFileName(Dialog.FileName)}";
         }
         catch (OperationCanceledException)

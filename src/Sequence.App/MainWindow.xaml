@@ -61,6 +61,7 @@
                             <MenuItem Header="Relink selected media…" Click="RelinkMediaClick" />
                             <MenuItem Header="Remove unused media" Click="RemoveUnusedMediaClick" />
                             <MenuItem Header="Export…" InputGestureText="Ctrl+M" Click="ExportClick" />
+                            <MenuItem Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
                             <Separator />
                             <MenuItem Header="Project settings…" Click="ProjectSettingsClick" />
                             <Separator />
