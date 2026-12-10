@@ -1,0 +1,36 @@
+{
+  "projectName": "Compatibility fixture",
+  "canvasWidth": 1080,
+  "canvasHeight": 1920,
+  "framesPerSecond": 60,
+  "defaultFit": "Fill",
+  "masterVolumeDb": -3,
+  "assets": [
+    { "id": "6f1f6c0e-6b8a-4f53-9d0c-1a2b3c4d5e6f", "name": "Interview", "filePath": "C:/Media/Interview.mp4", "kind": "Video", "duration": 42.5, "hasAudio": true }
+  ],
+  "markers": [
+    { "id": "0d1c2b3a-4f5e-6d7c-8b9a-a1b2c3d4e5f6", "time": 3.25, "name": "Laugh", "color": "#FFE14D" }
+  ],
+  "tracks": [
+    {
+      "kind": "Video", "name": "V2", "clips": [
+        { "id": "a1a1a1a1-0000-0000-0000-000000000001", "kind": "Text", "name": "Title", "start": 1, "inPoint": 0, "outPoint": 3, "text": "Hello", "fontSize": 96, "textBold": true, "positionY": 0.8 }
+      ]
+    },
+    {
+      "kind": "Video", "name": "V1", "clips": [
+        { "id": "b2b2b2b2-0000-0000-0000-000000000002", "assetId": "6f1f6c0e-6b8a-4f53-9d0c-1a2b3c4d5e6f", "filePath": "C:/Media/Interview.mp4", "kind": "Video", "name": "Interview",
+          "start": 0, "inPoint": 2, "outPoint": 12, "linkId": "c3c3c3c3-0000-0000-0000-000000000003", "transition": "Fade", "transitionSeconds": 0.5, "fit": "Fill", "zoom": 1.2,
+          "keyframes": [ { "time": 2, "x": 0.3, "y": 0.5 }, { "time": 8, "x": 0.7, "y": 0.5 } ] }
+      ]
+    },
+    {
+      "kind": "Audio", "name": "A1", "volumeDb": -2, "clips": [
+        { "id": "d4d4d4d4-0000-0000-0000-000000000004", "assetId": "6f1f6c0e-6b8a-4f53-9d0c-1a2b3c4d5e6f", "filePath": "C:/Media/Interview.mp4", "kind": "Audio", "name": "Interview",
+          "start": 0, "inPoint": 2, "outPoint": 12, "linkId": "c3c3c3c3-0000-0000-0000-000000000003", "volume": 0.8, "fadeOutSeconds": 1, "compressor": true }
+      ]
+    }
+  ],
+  "rangeIn": 1,
+  "rangeOut": 9
+}

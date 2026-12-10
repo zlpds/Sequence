@@ -314,6 +314,14 @@ public static class Program
         }
 
         Check(Refused, "Projects from a newer Sequence should be refused instead of silently losing data");
+
+        ProjectState Old = ProjectService.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "project-before-versions.sequence")));
+        TimelineClip Video = Old.AllClips.Single(Clip => Clip.Kind == MediaKind.Video);
+        Check(Old.FormatVersion == Config.ProjectFormatVersion && Old.CanvasHeight == 1920 && Old.Tracks.Count == 3 && Video.Keyframes.Count == 2 && Video.LinkId != Guid.Empty
+            && Old.AllClips.Single(Clip => Clip.Kind == MediaKind.Text).Text == "Hello" && Old.RangeOut == 9 && Old.Markers.Single().Name == "Laugh",
+            "A project from before format versions should open with everything in it");
+        string Resaved = ProjectService.Serialize(Old);
+        Check(ProjectService.Serialize(ProjectService.Deserialize(Resaved)) == Resaved, "Saving and reopening an older project should change nothing");
     }
 
     private static void CheckUpdates()
