@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Sequence.App.Models;
 using Sequence.App.ViewModels;
 
@@ -24,6 +25,7 @@ public sealed class PlaybackEngine : IDisposable
     private readonly Stopwatch SinceVideoSeek = new();
     private readonly Stopwatch SinceWaitStarted = new();
     private readonly Dictionary<Track, Voice> Voices = [];
+    private readonly DispatcherTimer IdleTimer;
     private IVideoPlayback Video;
     private IVideoPlayback Standby;
     private TimelineClip? VideoClip;
@@ -49,7 +51,7 @@ public sealed class PlaybackEngine : IDisposable
         Standby.IsShown = false;
         Primary.Opened += () => ForceSeek |= Video == Primary;
         Secondary.Opened += () => ForceSeek |= Video == Secondary;
-        CompositionTarget.Rendering += Render;
+        IdleTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(Config.IdleTickMilliseconds), DispatcherPriority.Render, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
     }
 
     public void Toggle()
@@ -78,6 +80,7 @@ public sealed class PlaybackEngine : IDisposable
         AudioSeekPending |= Restarted;
         Video.ScrubbingEnabled = false;
         ViewModel.IsPlaying = true;
+        UseFrameClock(true);
         WaitForVideo();
     }
 
@@ -89,6 +92,7 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         ViewModel.IsPlaying = false;
+        UseFrameClock(false);
         WaitingForVideo = false;
         ViewModel.PlayheadSeconds = Math.Min(ViewModel.DurationSeconds, Clock.Pause());
         Video.Pause();
@@ -100,6 +104,7 @@ public sealed class PlaybackEngine : IDisposable
     public void Dispose()
     {
         CompositionTarget.Rendering -= Render;
+        IdleTimer.Stop();
         Video.Pause();
         Standby.Pause();
         foreach (Voice Voice in Voices.Values)
@@ -111,6 +116,16 @@ public sealed class PlaybackEngine : IDisposable
     }
 
     private void Render(object? Sender, EventArgs Event) => Tick();
+
+    private void UseFrameClock(bool PerFrame)
+    {
+        CompositionTarget.Rendering -= Render;
+        IdleTimer.IsEnabled = !PerFrame;
+        if (PerFrame)
+        {
+            CompositionTarget.Rendering += Render;
+        }
+    }
 
     private void Tick()
     {
