@@ -497,7 +497,7 @@ public sealed partial class FfmpegExportService
                         string Blurred = Label();
                         string Behind = Label();
                         Graph.Append($"[{Source}]split[{Foreground}][{Blurred}];");
-                        Graph.Append($"[{Blurred}]scale={Number(BlurWidth)}:{Number(BlurHeight)},boxblur=5:3,scale={Number(Backdrop.Width)}:{Number(Backdrop.Height)},setsar=1,eq=brightness=-0.06,fps={Fps},{Format},{Shift}[{Blurred}x];");
+                        Graph.Append($"[{Blurred}]fps={Fps},scale={Number(BlurWidth)}:{Number(BlurHeight)},boxblur=5:3,scale={Number(Backdrop.Width)}:{Number(Backdrop.Height)},setsar=1,eq=brightness=-0.06,{Format},{Shift}[{Blurred}x];");
                         Graph.Append($"[{Current}][{Blurred}x]overlay=x={Number(Backdrop.X)}:y={Number(Backdrop.Y)}:eof_action=pass:{Enable}[{Behind}];");
                         Current = Behind;
                         Source = Foreground;
@@ -508,7 +508,7 @@ public sealed partial class FfmpegExportService
                     string Y = PositionExpression(Clip, Height, Layout.Height, Keyframe => Keyframe.Y, Layout.Y);
                     X = TransitionX(Clip, X, Width, Layout.Width, FadeIn);
                     string Scaled = Label();
-                    Graph.Append($"[{Source}]scale={Number(Layout.Width)}:{Number(Layout.Height)},setsar=1,fps={Fps},{Format},{Shift}[{Scaled}];");
+                    Graph.Append($"[{Source}]fps={Fps},scale={Number(Layout.Width)}:{Number(Layout.Height)},setsar=1,{Format},{Shift}[{Scaled}];");
                     Graph.Append($"[{Current}][{Scaled}]overlay=x='{X}':y='{Y}':eof_action=pass:{Enable}[{Next}];");
                     Current = Next;
                 }
@@ -565,7 +565,7 @@ public sealed partial class FfmpegExportService
                 bool Pads = Layout.Width <= Project.CanvasWidth && Layout.Height <= Project.CanvasHeight;
                 int Input = AddInput(Clip, Clip.Duration);
                 string Output = Label();
-                Graph.Append($"[{Input}:v]scale={Number(Layout.Width)}:{Number(Layout.Height)},setsar=1,fps={Fps},format=yuv420p,trim=duration={Number(Clip.Duration)},setpts=PTS-STARTPTS");
+                Graph.Append($"[{Input}:v]fps={Fps},scale={Number(Layout.Width)}:{Number(Layout.Height)},setsar=1,format=yuv420p,trim=duration={Number(Clip.Duration)},setpts=PTS-STARTPTS");
                 if (Pads)
                 {
                     Graph.Append($",pad={Project.CanvasWidth}:{Project.CanvasHeight}:{Number(Layout.X)}:{Number(Layout.Y)}:color=black");
