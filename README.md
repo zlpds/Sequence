@@ -63,8 +63,9 @@ The release workflow builds the installer and portable ZIP, then publishes them 
 ```powershell
 dotnet run --project src/Sequence.App
 dotnet run --project tests/Sequence.Smoke -- C:\tools\ffmpeg.exe
+dotnet run --project tests/Sequence.Bench -- --baseline tests/Sequence.Bench/baseline.json
 cargo test
 ```
 
-FFmpeg has to be on PATH for thumbnails, waveforms and export when running from source. Built copies use the one in `tools`. The viewer plays video through a modified FlyleafLib in `third_party`, which needs the FFmpeg libraries that `Build.cmd` downloads into `builds/cache/flyleaf-ffmpeg`. Without them, source runs fall back to the WPF media player. Architecture is in [docs/PLANNING.md](docs/PLANNING.md) and the plan for what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md). Plugin assemblies implementing `ISequencePlugin` can be placed in the built app's `plugins` folder.
+FFmpeg has to be on PATH for thumbnails, waveforms and export when running from source. Built copies use the one in `tools`. The viewer plays video through a modified FlyleafLib in `third_party`, which needs the FFmpeg libraries that `Build.cmd` downloads into `builds/cache/flyleaf-ffmpeg`. Without them, source runs fall back to the WPF media player. The benchmark makes its own silent 1080p60 test video, plays across two cuts three times each, scrubs both ways, measures idle CPU, and writes `bench-results.json`. With `--baseline` it fails if any result is more than 10% worse than the baseline, plus one frame of slack for timings. The baseline in the repo comes from the main dev machine, so compare against your own run on other hardware. Architecture is in [docs/PLANNING.md](docs/PLANNING.md) and the plan for what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md). Plugin assemblies implementing `ISequencePlugin` can be placed in the built app's `plugins` folder.
 

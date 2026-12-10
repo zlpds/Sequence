@@ -1,10 +1,14 @@
-Microsoft Visual Studio Solution File, Format Version 12.00
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sequence.PluginSdk", "src\Sequence.PluginSdk\Sequence.PluginSdk.csproj", "{86F4313B-E2AF-464D-A3CA-7D232541E834}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sequence.App", "src\Sequence.App\Sequence.App.csproj", "{3B3902AD-C8B4-4AFE-8199-3698FCB0C38F}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{19493D31-999D-4F90-BF10-8DA802713618}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sequence.Bench", "tests\Sequence.Bench\Sequence.Bench.csproj", "{8B3280E3-C353-4BA5-A63E-685ECADB0D11}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -20,6 +24,12 @@ Global
 		{3B3902AD-C8B4-4AFE-8199-3698FCB0C38F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3B3902AD-C8B4-4AFE-8199-3698FCB0C38F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3B3902AD-C8B4-4AFE-8199-3698FCB0C38F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8B3280E3-C353-4BA5-A63E-685ECADB0D11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8B3280E3-C353-4BA5-A63E-685ECADB0D11}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8B3280E3-C353-4BA5-A63E-685ECADB0D11}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8B3280E3-C353-4BA5-A63E-685ECADB0D11}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{8B3280E3-C353-4BA5-A63E-685ECADB0D11} = {19493D31-999D-4F90-BF10-8DA802713618}
 	EndGlobalSection
 EndGlobal
-

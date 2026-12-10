@@ -1,0 +1,18 @@
+{
+  "Player": "FlyleafPlayback",
+  "Cores": 16,
+  "Date": "2026-12-09T23:46:19.1091825-06:00",
+  "Results": {
+    "cut60StartMs": 19.0825,
+    "cut60PictureErrorMs": 51.94392404341386,
+    "cut60LongestFreezeMs": 26.74330000000009,
+    "cut120StartMs": 18.2985,
+    "cut120PictureErrorMs": 47.29301032847878,
+    "cut120LongestFreezeMs": 27.3746000000001,
+    "scrubForwardMissedFrames": 1,
+    "scrubForwardSettleMs": 0.7070999999998548,
+    "scrubBackwardMissedFrames": 10,
+    "scrubBackwardSettleMs": 276.0453,
+    "idleCpuPercent": 0.31154289660562196
+  }
+}
