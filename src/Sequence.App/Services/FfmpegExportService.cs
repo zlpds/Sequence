@@ -69,9 +69,9 @@ public sealed partial class FfmpegExportService
             && SmartRender.Candidates(Project, OutputPath) is { } Candidates
             && await SmartRender.PlanAsync(Project, Candidates, Path.Combine(Path.GetDirectoryName(FfmpegPath) ?? "", "ffprobe.exe"), CancellationToken) is { } Spans)
         {
-            await SmartRender.ExportAsync(Project, Spans, OutputPath, FfmpegPath, async SoundPath =>
+            await SmartRender.ExportAsync(Project, Spans, OutputPath, FfmpegPath, Control, async SoundPath =>
             {
-                await new FfmpegExportService().ExportAsync(Project, SoundPath, Preset, new Progress<double>(), CancellationToken);
+                await new FfmpegExportService().ExportAsync(Project, SoundPath, Preset, new Progress<double>(), CancellationToken, null, Control);
                 if (AudioCopyPath is not null)
                 {
                     File.Copy(SoundPath, AudioCopyPath, true);
@@ -141,6 +141,7 @@ public sealed partial class FfmpegExportService
 
         Process.Start();
         Scheduler.Lower(Process, ProcessPriorityClass.BelowNormal);
+        Control?.Attach(Process);
         Process.BeginErrorReadLine();
         try
         {
@@ -157,6 +158,10 @@ public sealed partial class FfmpegExportService
             File.Delete(OutputPath);
             throw;
         }
+        finally
+        {
+            Control?.Detach(Process);
+        }
 
         if (Process.ExitCode != 0)
         {
@@ -171,7 +176,7 @@ public sealed partial class FfmpegExportService
 
         if (AudioCopySeparately)
         {
-            await new FfmpegExportService().ExportAsync(Project, AudioCopyPath!, Preset, new Progress<double>(), CancellationToken);
+            await new FfmpegExportService().ExportAsync(Project, AudioCopyPath!, Preset, new Progress<double>(), CancellationToken, null, Control);
         }
     }
 
@@ -747,7 +752,61 @@ public sealed partial class FfmpegExportService
 
 public sealed class ExportControl
 {
-    public volatile bool Paused;
+    private readonly List<Process> Processes = [];
+    private volatile bool PausedValue;
+
+    public bool Paused
+    {
+        get => PausedValue;
+        set
+        {
+            lock (Processes)
+            {
+                PausedValue = value;
+                foreach (Process Process in Processes)
+                {
+                    Hold(Process, value);
+                }
+            }
+        }
+    }
+
+    internal void Attach(Process Process)
+    {
+        lock (Processes)
+        {
+            Processes.Add(Process);
+            Hold(Process, PausedValue);
+        }
+    }
+
+    internal void Detach(Process Process)
+    {
+        lock (Processes)
+        {
+            Processes.Remove(Process);
+        }
+    }
+
+    private static void Hold(Process Process, bool Suspend)
+    {
+        try
+        {
+            if (!Process.HasExited)
+            {
+                _ = Suspend ? NtSuspendProcess(Process.Handle) : NtResumeProcess(Process.Handle);
+            }
+        }
+        catch (Exception Error) when (Error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+    private static extern int NtSuspendProcess(nint Handle);
+
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+    private static extern int NtResumeProcess(nint Handle);
 }
 
 public enum ExportSpeed

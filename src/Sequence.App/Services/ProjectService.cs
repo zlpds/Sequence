@@ -139,6 +139,17 @@ public sealed class ProjectService
 
     public static string Serialize(ProjectState Project) => JsonSerializer.Serialize(Project, JsonOptions);
 
+    public static ProjectState Relink(ProjectState Project)
+    {
+        Dictionary<Guid, MediaAsset> Assets = Project.Assets.GroupBy(Asset => Asset.Id).ToDictionary(Group => Group.Key, Group => Group.First());
+        foreach (TimelineClip Clip in Project.AllClips)
+        {
+            Clip.Asset = Assets.GetValueOrDefault(Clip.AssetId);
+        }
+
+        return Project;
+    }
+
     public static ProjectState CropToRange(ProjectState Project, double From, double To)
     {
         ProjectState Copy = Deserialize(Serialize(Project));

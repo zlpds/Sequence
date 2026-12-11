@@ -89,7 +89,7 @@ internal static class SmartRender
         return Spans.Any(Span => Span.Copy) ? Spans : null;
     }
 
-    public static async Task ExportAsync(ProjectState Project, List<Span> Spans, string OutputPath, string Ffmpeg, Func<string, Task> RenderSound, IProgress<double> Progress, CancellationToken Cancellation)
+    public static async Task ExportAsync(ProjectState Project, List<Span> Spans, string OutputPath, string Ffmpeg, ExportControl? Control, Func<string, Task> RenderSound, IProgress<double> Progress, CancellationToken Cancellation)
     {
         string Work = Path.Combine(Path.GetTempPath(), $"SequenceSmart-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Work);
@@ -107,7 +107,7 @@ internal static class SmartRender
                 if (Span.Copy)
                 {
                     await RunAsync(Ffmpeg, ["-ss", Seconds(Span.SourceStart), "-i", Span.FilePath!, "-frames:v", Span.Frames.ToString(CultureInfo.InvariantCulture),
-                        "-map", "0:v:0", "-c", "copy", "-f", "mpegts", Segment], null, Cancellation);
+                        "-map", "0:v:0", "-c", "copy", "-f", "mpegts", Segment], null, Control, Cancellation);
                 }
                 else
                 {
@@ -115,7 +115,7 @@ internal static class SmartRender
                     await RunAsync(Ffmpeg, ["-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{Renderer.Width}x{Renderer.Height}", "-framerate", Rate, "-i", "pipe:0",
                         "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-profile:v", Profile,
                         "-x264-params", "repeat-headers=1", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-f", "mpegts", Segment],
-                        Input => Renderer.Render(Times, (_, Pixels) => Input.Write(Pixels), Cancellation), Cancellation);
+                        Input => Renderer.Render(Times, (_, Pixels) => Input.Write(Pixels), Cancellation), Control, Cancellation);
                 }
 
                 Segments.Add(Segment);
@@ -128,7 +128,7 @@ internal static class SmartRender
             string List = Path.Combine(Work, "segments.txt");
             await File.WriteAllLinesAsync(List, Segments.Select(Segment => $"file '{Segment.Replace("'", "'\\''")}'"), new UTF8Encoding(false), Cancellation);
             await RunAsync(Ffmpeg, ["-f", "concat", "-safe", "0", "-i", List, "-i", Sound, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-                "-c:a", "aac", "-b:a", $"{Project.AudioBitrateKbps}k", "-movflags", "+faststart", "-t", Seconds(Project.Duration), OutputPath], null, Cancellation);
+                "-c:a", "aac", "-b:a", $"{Project.AudioBitrateKbps}k", "-movflags", "+faststart", "-t", Seconds(Project.Duration), OutputPath], null, Control, Cancellation);
             Progress.Report(1);
         }
         finally
@@ -212,7 +212,7 @@ internal static class SmartRender
         return Output;
     }
 
-    private static async Task RunAsync(string Ffmpeg, IEnumerable<string> Arguments, Action<Stream>? Feed, CancellationToken Cancellation)
+    private static async Task RunAsync(string Ffmpeg, IEnumerable<string> Arguments, Action<Stream>? Feed, ExportControl? Control, CancellationToken Cancellation)
     {
         ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardInput = Feed is not null, CreateNoWindow = true };
         foreach (string Argument in new[] { "-v", "error", "-y", "-hide_banner" }.Concat(Arguments))
@@ -222,6 +222,7 @@ internal static class SmartRender
 
         using Process Process = Process.Start(Start)!;
         Scheduler.Lower(Process, ProcessPriorityClass.BelowNormal);
+        Control?.Attach(Process);
         Task<string> Errors = Process.StandardError.ReadToEndAsync(CancellationToken.None);
         try
         {
@@ -255,6 +256,10 @@ internal static class SmartRender
         {
             Process.Kill(true);
             throw;
+        }
+        finally
+        {
+            Control?.Detach(Process);
         }
 
         string Detail = await Errors;

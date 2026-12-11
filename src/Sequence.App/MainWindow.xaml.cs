@@ -26,7 +26,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel ViewModel = new();
     private readonly MediaImportService MediaImportService = new();
     private readonly ProjectService ProjectService = new();
-    private readonly FfmpegExportService ExportService = new();
+    private readonly RenderQueue Queue = new();
     private readonly PluginService PluginService = new();
     private readonly UpdateService UpdateService = new();
     private readonly PlaybackEngine Engine;
@@ -200,6 +200,18 @@ public partial class MainWindow : Window
 
     private async void WindowClosing(object? Sender, CancelEventArgs Event)
     {
+        if (!CloseConfirmed && Queue.HasWork)
+        {
+            int Count = Queue.Jobs.Count(Job => Job.IsActive);
+            PromptChoice Choice = PromptWindow.Ask(this, Count == 1 ? "An export is still rendering" : $"{Count} exports are still rendering",
+                "If you quit now, Sequence picks them up again from the start the next time it opens.", "Keep Sequence open", "Quit anyway");
+            if (Choice != PromptChoice.Secondary)
+            {
+                Event.Cancel = true;
+                return;
+            }
+        }
+
         if (CloseConfirmed || !IsEditing)
         {
             return;
@@ -287,6 +299,12 @@ public partial class MainWindow : Window
 
     private async void WindowLoaded(object Sender, RoutedEventArgs Event)
     {
+        Queue.Changed += QueueChanged;
+        if (Queue.Jobs.Any(Job => Job.State == RenderState.Queued))
+        {
+            Queue.Start();
+        }
+
         PluginService.Project = new PluginProjectAccess(ViewModel);
         PluginService.LoadFrom(Path.Combine(AppContext.BaseDirectory, Config.PluginFolderName));
         ViewModel.SetPluginCommands(PluginService.Commands);
@@ -360,19 +378,14 @@ public partial class MainWindow : Window
         Clip
     }
 
-    private void ExportClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(ExportScope.Timeline);
+    private void ExportClick(object Sender, RoutedEventArgs Event) => Export(ExportScope.Timeline);
 
-    private void ExportRangeClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(ExportScope.Range);
+    private void ExportRangeClick(object Sender, RoutedEventArgs Event) => Export(ExportScope.Range);
 
-    private void ExportClipClick(object Sender, RoutedEventArgs Event) => _ = ExportAsync(ExportScope.Clip);
+    private void ExportClipClick(object Sender, RoutedEventArgs Event) => Export(ExportScope.Clip);
 
-    private async Task ExportAsync(ExportScope Scope)
+    private void Export(ExportScope Scope)
     {
-        if (ViewModel.IsExporting)
-        {
-            return;
-        }
-
         if (ViewModel.IsTimelineEmpty)
         {
             ViewModel.Status = "Put something on the timeline before exporting";
@@ -409,37 +422,42 @@ public partial class MainWindow : Window
             ExportScope.Clip when ViewModel.SelectedClip is { } Clip => ProjectService.IsolateClips(ViewModel.Project, [Clip, .. ViewModel.Partners(Clip)]),
             _ => ViewModel.Project
         };
-        ExportCancellation = new CancellationTokenSource();
-        try
+        string? AudioCopy = ViewModel.ExportAudioCopy && !FfmpegExportService.AudioExtensions.Contains(Path.GetExtension(Dialog.FileName))
+            ? Path.ChangeExtension(Dialog.FileName, ".wav")
+            : null;
+        Queue.Add(Project, Dialog.FileName, ViewModel.SelectedPreset, AudioCopy, ViewModel.Project.ProjectName);
+        ViewModel.Status = Queue.Jobs.Count(Job => Job.IsActive) > 1
+            ? $"Added {Path.GetFileName(Dialog.FileName)} to the render queue"
+            : $"Rendering {Path.GetFileName(Dialog.FileName)}. Keep editing, it carries on in the background";
+    }
+
+    private void QueueChanged()
+    {
+        if (Queue.Active is { } Job)
         {
-            ViewModel.ExportProgress = 0;
-            ViewModel.Status = "Exporting…  Esc cancels";
-            Progress<double> Progress = new(Value =>
-            {
-                ViewModel.ExportProgress = Value;
-                ViewModel.Status = $"Exporting {Value:P0} · {ExportService.ActiveEncoderName} · Esc cancels";
-            });
-            string? AudioCopy = ViewModel.ExportAudioCopy && !FfmpegExportService.AudioExtensions.Contains(Path.GetExtension(Dialog.FileName))
-                ? Path.ChangeExtension(Dialog.FileName, ".wav")
-                : null;
-            await ExportService.ExportAsync(Project, Dialog.FileName, ViewModel.SelectedPreset, Progress, ExportCancellation.Token, AudioCopy);
-            ViewModel.Status = AudioCopy is null ? $"Exported {Path.GetFileName(Dialog.FileName)}" : $"Exported {Path.GetFileName(Dialog.FileName)} and {Path.GetFileName(AudioCopy)}";
+            ViewModel.ExportProgress = Job.Progress;
+            ViewModel.Status = Job.State == RenderState.Paused
+                ? $"Paused {Job.FileName} at {Job.Progress:P0}"
+                : $"Rendering {Job.FileName} {Job.Progress:P0} · {Job.Message}";
+            return;
         }
-        catch (OperationCanceledException)
-        {
-            ViewModel.Status = "Export cancelled";
-        }
-        catch (Exception Exception)
-        {
-            ShowError("The export didn't finish", Exception);
-        }
-        finally
+
+        if (ViewModel.ExportProgress >= 0 && ExportCancellation is null)
         {
             ViewModel.ExportProgress = -1;
-            ExportCancellation.Dispose();
-            ExportCancellation = null;
+            if (Queue.Jobs.LastOrDefault(Job => Job.IsFinished) is { } Finished)
+            {
+                ViewModel.Status = Finished.State switch
+                {
+                    RenderState.Done => Finished.AudioCopyPath is null ? $"Exported {Finished.FileName}" : $"Exported {Finished.FileName} and {Path.GetFileName(Finished.AudioCopyPath)}",
+                    RenderState.Cancelled => "Export cancelled",
+                    _ => $"{Finished.FileName} didn't finish: {Finished.Message}"
+                };
+            }
         }
     }
+
+    private void RenderQueueClick(object Sender, RoutedEventArgs Event) => new RenderQueueWindow(Queue) { Owner = this }.Show();
 
     private void ProjectSettingsClick(object Sender, RoutedEventArgs Event) => ShowProjectSettings(false);
 

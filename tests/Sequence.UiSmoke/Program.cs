@@ -58,6 +58,7 @@ public static class Program
 
             CheckEditing(Editor);
             CheckLivePreview(Window);
+            CheckRenderQueue(Editor);
             int Preset = int.Parse(Arguments[2]);
             if (Preset >= 0)
             {
@@ -79,6 +80,11 @@ public static class Program
         Render(new ProjectSettingsWindow(Editor, false), Path.ChangeExtension(Arguments[0], ".settings.png"));
         Render(new NewProjectWindow(), Path.ChangeExtension(Arguments[0], ".new.png"));
         Render(new PluginsWindow(new PluginService(Path.GetTempPath()), Path.GetTempPath()), Path.ChangeExtension(Arguments[0], ".plugins.png"));
+        RenderQueue Sample = new(Path.Combine(Path.GetTempPath(), $"SequenceQueueShot-{Guid.NewGuid():N}"));
+        Sample.Jobs.Add(new RenderJob { Name = "Trailer", OutputPath = @"C:\Exports\Trailer.mp4", State = RenderState.Rendering, Progress = 0.43, Message = "NVIDIA NVENC" });
+        Sample.Jobs.Add(new RenderJob { Name = "Trailer", OutputPath = @"C:\Exports\Trailer vertical.mp4", State = RenderState.Queued });
+        Sample.Jobs.Add(new RenderJob { Name = "Podcast", OutputPath = @"C:\Exports\Episode 12.wav", State = RenderState.Done, Progress = 1 });
+        Render(new RenderQueueWindow(Sample), Path.ChangeExtension(Arguments[0], ".queue.png"));
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();
@@ -97,6 +103,47 @@ public static class Program
         Pump(1000);
         Engine.Pause();
         Check(Engine.PresentedFrames - Before >= 20, $"Playback should keep presenting frames, it presented {Engine.PresentedFrames - Before} in a second");
+    }
+
+    private static void CheckRenderQueue(MainViewModel Editor)
+    {
+        string Folder = Path.Combine(Path.GetTempPath(), $"SequenceQueue-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Folder);
+        try
+        {
+            RenderQueue Queue = new(Folder);
+            string Saved = ProjectService.Serialize(Editor.Project);
+            RenderJob Job = Queue.Add(Editor.Project, Path.Combine(Folder, "queued.mp4"), FfmpegExportService.Presets[3], null);
+            Editor.LoadProject(new ProjectState());
+            while (Job.State == RenderState.Rendering && Job.Progress < 0.2)
+            {
+                Pump(50);
+            }
+
+            Queue.Pause(Job);
+            Pump(300);
+            double Held = Job.Progress;
+            Pump(1200);
+            Check(Job.State == RenderState.Paused && Job.Progress == Held, $"A paused export should stop rendering, it moved from {Held:P0} to {Job.Progress:P0}");
+            Queue.Resume(Job);
+            Wait(Queue.WhenIdleAsync());
+            Check(Job.State == RenderState.Done && File.Exists(Job.OutputPath), $"Closing the project shouldn't stop its queued export, it ended {Job.State}: {Job.Message}");
+
+            string Crashed = Path.Combine(Folder, "crashed");
+            Directory.CreateDirectory(Crashed);
+            RenderJob Interrupted = new() { Name = "Interrupted", OutputPath = Path.Combine(Folder, "resumed.mp4"), PresetName = "Fastest", ProjectJson = Saved, State = RenderState.Rendering, Progress = 0.4 };
+            File.WriteAllText(Path.Combine(Crashed, "render-queue.json"), System.Text.Json.JsonSerializer.Serialize(new[] { Interrupted }));
+            RenderQueue Restored = new(Crashed);
+            Check(Restored.Jobs is [{ State: RenderState.Queued }], "An export that was rendering when Sequence closed should be queued again");
+            Restored.Start();
+            Wait(Restored.WhenIdleAsync());
+            Check(Restored.Jobs[0].State == RenderState.Done && File.Exists(Restored.Jobs[0].OutputPath), $"A restarted export should finish, it ended {Restored.Jobs[0].State}: {Restored.Jobs[0].Message}");
+            Editor.LoadProject(ProjectService.Deserialize(Saved));
+        }
+        finally
+        {
+            Directory.Delete(Folder, true);
+        }
     }
 
     private static void CheckEditing(MainViewModel Editor)
