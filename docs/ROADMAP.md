@@ -41,7 +41,7 @@ Stage 5  Sound              P6 (can start alongside Stage 2, see below)
 Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 ```
 
-**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. It's done: project format versioning, the benchmark (P12.1), the fixture set, CI and unit-style checks for timeline edits and the export graph (P12.2), the profiling routine (P12.3), the drawn timeline (P2.1: 10,000 clips across 20 tracks scroll in 1.9 ms and zoom in 3.9 ms per step), the command table, palette and rebindable shortcuts (P3.2), and Discord Rich Presence (P3.1). Presence stays hidden until `Config.DiscordApplicationId` holds an application ID from the Discord Developer Portal.
+**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. It's done: project format versioning, the benchmark (P12.1), the fixture set, CI and unit-style checks for timeline edits and the export graph (P12.2), the profiling routine (P12.3), the drawn timeline (P2.1: 10,000 clips across 20 tracks scroll in 1.9 ms and zoom in 3.9 ms per step), the command table, palette and rebindable shortcuts (P3.2), and Discord Rich Presence (P3.1), which uses Sequence's own Discord application and stays off until it's switched on in Settings.
 
 **Stage 2** is the critical path. Masks, color grading, motion graphics, real-time effects and true preview-to-export matching (P5, P7, P4, P10.5) all need a compositor that preview and export share. Building effects on the current split engines means building them twice.
 
@@ -54,7 +54,7 @@ Stage 2 status:
 | P1.3 Hardware acceleration | Done. D3D11VA where the codec allows it, software decoding otherwise, chosen per file when it opens and switchable per computer. Nine fixtures (H.264, variable frame rate, rotated, Unicode path, odd size, HEVC 10-bit, ProRes 422, full-range MJPEG, VP9) are compared with FFmpeg's own decode with hardware decoding on and off |
 | P1.4 Prioritized scheduling | Done. Playback decoders run above normal priority, export below normal, and thumbnail, waveform and proxy jobs at idle priority, one at a time while playing. Playing while 50 files import holds every frame but one |
 | P1.5 Adaptive quality and proxies | Done. Preview quality (Auto, Full, Half, Quarter), proxies made in the background, and frame memory and disk budgets in Project settings |
-| P10.1 Smart rendering | Done for single-track H.264 cuts with the Fastest preset. Whole GOPs are copied at disk speed and only the frames around each cut are re-encoded, three spans at a time. 48 s of 1080p60 with four cuts mid-GOP takes 4.7 s, against about 10 s for a full hardware encode |
+| P10.1 Smart rendering | Done for H.264 with the Fastest preset, per segment. Every frame is checked against the render plan: where the picture is one untouched clip at full size and normal speed, whole GOPs are copied at disk speed, and only frames under titles, transitions, other tracks, effects or speed changes, plus the part-GOPs at their edges, are re-encoded through the compositor. 48 s of 1080p60 with four cuts mid-GOP takes 4.7 s, against about 10 s for a full hardware encode |
 | P10.2 Render queue | Done. Exports queue in the background with pause, resume and cancel, survive closing the project, and restart after a crash |
 | P10.5 Consistency | Done. Export renders through the same compositor. Preview frames hash the same as exported frames, and both normal and smart exports are checked against the timeline after encoding |
 
@@ -121,7 +121,7 @@ Today: each track draws its own clips and only the ones in view. Multi-select, t
 
 ## P3: Interface and workflow
 
-Today: every action is a command with rebindable shortcuts (Sequence, Premiere Pro and DaVinci Resolve layouts) and a palette (Ctrl+Shift+P), an inspector that edits many clips at once and takes simple expressions, drag to reframe and drag to move text in the viewer, Discord Rich Presence, and Dark, Midnight and Light themes.
+Today: every action is a command with rebindable shortcuts (Sequence, Premiere Pro and DaVinci Resolve layouts) and a palette (Ctrl+Shift+P), an inspector that edits many clips at once and takes simple expressions, drag to reframe and drag to move text in the viewer, Discord Rich Presence, Dark, Midnight and Light themes, and a Settings window (Ctrl+, or the gear at the top left) for choices that apply to the whole program, which opens from the projects screen too.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -130,8 +130,6 @@ Today: every action is a command with rebindable shortcuts (Sequence, Premiere P
 | 3 | Inspector | Edit shared properties across a multi-selection; type expressions such as `+10` or `*2` into number fields; right-click to reset | Changing one field on 20 selected clips is one undo step |
 | 4 | Viewer manipulation | Transform handles for position, scale and rotation; alignment guides to frame edges, centre and other layers; anchor points | Handles match the exported result to the pixel at 100% zoom |
 | 5 | Polish, DPI, accessibility | Per-monitor DPI awareness (declared in the app manifest since 0.4.0), keyboard focus order, screen reader names for every control, a latency check on common actions | Usable at 100%, 150% and 200% scaling and with Narrator on |
-
-For item 1 we need a Discord application ID from the Discord Developer Portal before building it.
 
 ## P4: Animation and motion graphics
 
@@ -214,7 +212,7 @@ Projects carry a format version since 0.4.0, and newer files are refused instead
 
 ## P10: Export
 
-Today: export renders through the preview compositor, one-clip smart copy for untouched H.264 and HEVC, smart rendering for cuts-only H.264 timelines, a background render queue, hardware encoders with a CPU fallback, five presets and seven output formats, marked range export, a WAV of the mix from the same render, batch export from the command line, and a summary of every setting before rendering.
+Today: export renders through the preview compositor, one-clip smart copy for untouched H.264 and HEVC, smart rendering that copies every untouched stretch of H.264 and re-encodes only what changed, a background render queue, hardware encoders with a CPU fallback, five presets and seven output formats, marked range export, a WAV of the mix from the same render, batch export from the command line, and a summary of every setting before rendering.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -252,6 +250,6 @@ Today: smoke and UI smoke tests with a media fixture set, Rust unit tests, a Tes
 
 - Compositor: Direct3D 11 directly, or wgpu for later cross-platform support (P1).
 - FFmpeg licensing: the bundled build is a GPL build. Linking FFmpeg's libraries into the Rust core means picking an LGPL or GPL build deliberately and meeting its terms.
-- Discord Rich Presence: create a Discord application for Sequence, and confirm it stays off by default.
+- A custom FFmpeg build: not now. Sequence scales, composites and converts color in its own Direct3D compositor, so FFmpeg only encodes, muxes and mixes sound, and filters like libplacebo or zimg would never touch the picture. The bundled build already has zimg, libass, libvmaf, Opus, x264, x265 and hardware AV1 encoders. Revisit it for SVT-AV1 if AV1 export becomes a format, or libsoxr if resampling quality is ever measured short.
 - What P3.1 and P9.1 were meant to be. This plan treats Discord Rich Presence as P3.1 and leaves P9.1 empty.
 - Who has access to Premiere Pro and VEGAS licenses for P12.4.

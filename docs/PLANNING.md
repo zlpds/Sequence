@@ -107,7 +107,7 @@ The staged plan for the engine, timeline, effects, audio, color, export and ever
 - Reversed clips, time remapping and freeze frames are silent in preview. Exports play reversed and remapped sound.
 - A compound clip's speed setting changes its picture but not its sound.
 - Projects saved by the first sequential build don't open, because clip times are now stored as seconds on tracks.
-- Smart rendering covers single-track H.264 timelines whose clips already match the project's size and frame rate. Anything else is fully encoded.
+- Smart rendering copies H.264 only, from sources that match the project's size and frame rate and share one profile and level. Other stretches are encoded.
 - A render interrupted by closing Sequence starts again from the beginning rather than where it stopped.
-- Undo history lives in memory and is capped at 200 steps. Autosave recovery keeps the current project state, not the undo stack.
+- Undo history is capped at 200 steps.
 

@@ -6,9 +6,9 @@ The viewer and export draw every frame with the same Direct3D 11 compositor, so 
 
 Export is built around the quickest safe path. The Fastest preset copies untouched H.264 and HEVC video directly into MP4 or MOV instead of encoding it again, and on cuts-only timelines from one camera it copies every whole group of frames and only re-encodes the few frames around each cut. Everything else is encoded with NVIDIA NVENC, Intel Quick Sync, AMD AMF, or a CPU fallback. Auto keeps small renders on the CPU and tests hardware encoders for larger frames. Exports go into a render queue (File > Render queue) and keep going while you edit, even after you close the project. They can be paused or cancelled, and anything interrupted when Sequence closes starts again the next time it opens.
 
-The current Windows build has a multi-track timeline with linked video and audio, trimming, snapping, splitting, duplication, ripple delete, track locking, markers, in/out ranges, and undo. It also has a mixer with per-track faders, pan, mute, solo and meters, adjustable audio crossfades, styled text clips, three-band EQ, high- and low-pass filters, a noise gate, compressor, limiter, room effect, fades, dissolves, and slide transitions. It opens in a dark theme, and Midnight and Light are under View > Theme.
+The current Windows build has a multi-track timeline with linked video and audio, trimming, snapping, splitting, duplication, ripple delete, track locking, markers, in/out ranges, and undo. It also has a mixer with per-track faders, pan, mute, solo and meters, adjustable audio crossfades, styled text clips, three-band EQ, high- and low-pass filters, a noise gate, compressor, limiter, room effect, fades, dissolves, and slide transitions. It opens in a dark theme, and Midnight and Light are under View > Theme or in Settings.
 
-Every project shows up on the projects screen with a thumbnail, its length and its shape. The thumbnail is the first shot on the timeline unless you give the project a cover image, which is handy for planning a video before any footage exists. The gear next to a project's name opens its settings, both on that screen and in the editor's title bar. New projects are saved to Documents\Sequence Projects the moment you create them.
+Every project shows up on the projects screen with a thumbnail, its length and its shape. The thumbnail is the first shot on the timeline unless you give the project a cover image, which is handy for planning a video before any footage exists. The sliders next to a project's name open its settings, both on that screen and in the editor's title bar. The gear at the top left (Ctrl+,) opens Settings for the whole program, such as theme, shortcuts, updates, memory and Discord, without opening a project. New projects are saved to Documents\Sequence Projects the moment you create them.
 
 Edits are autosaved every 30 seconds to a separate copy, so the project file only changes when you save. If Sequence closes before you save, that project's card says "Unsaved changes" and opening it asks whether to restore the autosave or go back to the last save. Leaving a project with unsaved edits asks first. Missing media can be relinked from the media panel or File menu, and unused media can be cleared without touching files on disk.
 
@@ -22,7 +22,7 @@ Editing goes as deep as a full editor: insert and overwrite from a source viewer
 
 Every save keeps the previous file as a backup and the undo history is saved with autosave, so reopening after a crash brings back both. File > Collect project and media packs a project and everything it uses into a folder or zip that opens on another computer.
 
-The timeline toolbar has a search box (Ctrl+F) that steps through clips, text and markers that match. File > Export marked range exports just the in/out range, Export selected clip exports one clip with its linked sound, and the export settings can save the mix as a WAV next to the video from the same render. Every setting the export will use is listed before you pick where to save.
+The timeline toolbar has a search box (Ctrl+F) that steps through clips, text and markers that match. File > Export marked range exports just the in/out range, Export selected clip exports one clip with its linked sound, and the export settings can save the mix as a WAV next to the video from the same render. With the Fastest preset, stretches of H.264 that the edit leaves untouched are copied rather than re-encoded, so only titles, transitions, effects and speed changes cost encoding time. Every setting the export will use is listed before you pick where to save.
 
 Sequence can also export without opening a window:
 
@@ -57,7 +57,7 @@ The release workflow builds the installer and portable ZIP, then publishes them 
 
 ## Shortcuts
 
-These are the Sequence layout. Edit > Keyboard shortcuts (Ctrl+Alt+K) rebinds any of them or switches to a Premiere Pro or DaVinci Resolve layout, and Ctrl+Shift+P finds any command by name.
+These are the Sequence layout. Edit > Keyboard shortcuts (Ctrl+Alt+K) rebinds any of them or switches to a Premiere Pro or DaVinci Resolve layout, and Ctrl+Shift+P finds any command by name. Ctrl+, opens Settings.
 
 | Keys | Action |
 |---|---|
