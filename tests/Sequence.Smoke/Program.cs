@@ -73,6 +73,7 @@ try
     await Run(FfmpegPath, "-y", "-f", "lavfi", "-i", "sine=frequency=220:duration=5", MusicPath);
 
     ProjectState Project = new() { ProjectName = "Smoke", CanvasWidth = 360, CanvasHeight = 640, FramesPerSecond = 30 };
+    EngineChecks.Step("Probing media");
     MediaAsset First = await Probe(FirstPath, MediaKind.Video);
     MediaAsset Second = await Probe(SecondPath, MediaKind.Video);
     MediaAsset Music = await Probe(MusicPath, MediaKind.Audio);
@@ -87,6 +88,7 @@ try
     SmartProject.Tracks[0].Clips.Add(SmartVideo);
     SmartProject.Tracks[1].Clips.Add(SmartAudio);
     Check(FfmpegExportService.CanSmartCopy(SmartProject, SmartOutputPath), "Unchanged source video should use smart copy");
+    EngineChecks.Step("Smart copy export");
     FfmpegExportService SmartExporter = new();
     Stopwatch SmartExportTime = Stopwatch.StartNew();
     await SmartExporter.ExportAsync(SmartProject, SmartOutputPath, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None);
@@ -98,6 +100,7 @@ try
     FlatProject.Tracks[0].Clips.Add(Clip(First, MediaKind.Video, 1.5, 3, Clip => Clip.InPoint = 1.5));
     FlatProject.EncoderPreference = "CPU (libx264)";
     string FlatAudioPath = Path.ChangeExtension(FlatOutputPath, ".wav");
+    EngineChecks.Step("Flat export");
     await new FfmpegExportService().ExportAsync(FlatProject, FlatOutputPath, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None, FlatAudioPath);
     Check(File.Exists(FlatOutputPath), "Flat timeline export should finish");
     Check(new FileInfo(FlatAudioPath).Length > 44, "A video export with a WAV copy should write the sound too");
@@ -183,14 +186,17 @@ try
 
     FfmpegExportService Exporter = new();
     Stopwatch ExportTime = Stopwatch.StartNew();
+    EngineChecks.Step("Main export");
     await Exporter.ExportAsync(Project, OutputPath, FfmpegExportService.Presets[3], new Progress<double>(), CancellationToken.None);
     ExportTime.Stop();
 
     MediaAsset Output = await Probe(OutputPath, MediaKind.Video);
     Check(Output.Width == 360 && Output.Height == 640 && Output.HasAudio, "Export should match the canvas and carry audio");
     Check(Math.Abs(Output.Duration - 4) < 0.15, $"Export should last 4 seconds, got {Output.Duration:0.00}");
+    EngineChecks.Step("Project checks");
     await ProjectChecks.RunAsync(TestPath, First, Music);
     Stopwatch EngineTime = Stopwatch.StartNew();
+    EngineChecks.Step("Engine checks");
     await EngineChecks.RunAsync(FfmpegPath, TestPath);
     Console.WriteLine($"Engine checks passed in {EngineTime.Elapsed.TotalSeconds:0.0}s");
     Console.WriteLine($"Smoke test passed: {new FileInfo(OutputPath).Length:N0} bytes, {Output.Width}x{Output.Height}, {Output.Duration:0.00}s, smart copy {SmartExportTime.Elapsed.TotalSeconds:0.00}s, {Exporter.ActiveEncoderName} {ExportTime.Elapsed.TotalSeconds:0.00}s");

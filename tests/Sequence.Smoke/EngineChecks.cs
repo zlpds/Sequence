@@ -35,6 +35,7 @@ internal static class EngineChecks
         CheckDeviceFallbacks();
         foreach (Fixture Fixture in Fixtures)
         {
+            Step(Fixture.Name);
             string FilePath = Path.Combine(Folder, Fixture.FileName);
             await Run(Ffmpeg, ["-y", .. Fixture.Arguments, FilePath]);
             if (Fixture.Rotate)
@@ -58,10 +59,15 @@ internal static class EngineChecks
             }
         }
 
+        Step("CheckPreviewMatchesExport");
         await CheckPreviewMatchesExport(Folder);
+        Step("CheckScrubbing");
         await CheckScrubbing(Ffmpeg, Folder);
+        Step("CheckProxies");
         await CheckProxies(Folder);
+        Step("CheckSmartRender");
         await CheckSmartRender(Ffmpeg, Folder);
+        Step("CheckRetiming");
         await CheckRetiming(Ffmpeg, Folder);
     }
 
@@ -389,6 +395,8 @@ internal static class EngineChecks
         await Process.WaitForExitAsync();
         Check(Process.ExitCode == 0, Errors);
     }
+
+    internal static void Step(string Name) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {Name}");
 
     private static void Check(bool Condition, string Message)
     {

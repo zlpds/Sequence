@@ -37,12 +37,14 @@ jobs:
 
       - name: Smoke test and media fixtures
         shell: pwsh
+        timeout-minutes: 20
         run: |
           & tests\Sequence.Smoke\bin\Debug\net8.0-windows\Sequence.Smoke.exe $env:SEQUENCE_FFMPEG
           if ($LASTEXITCODE -ne 0) { throw "Smoke test failed" }
 
       - name: UI smoke test
         shell: pwsh
+        timeout-minutes: 15
         run: |
           $Env:PATH = "$(Split-Path $env:SEQUENCE_FFMPEG);$Env:PATH"
           $Media = Join-Path $env:RUNNER_TEMP "ui"
