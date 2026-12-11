@@ -54,6 +54,53 @@ internal static class EngineChecks
         await CheckPreviewMatchesExport(Folder);
         await CheckScrubbing(Ffmpeg, Folder);
         await CheckProxies(Folder);
+        await CheckSmartRender(Ffmpeg, Folder);
+    }
+
+    private static async Task CheckSmartRender(string Ffmpeg, string Folder)
+    {
+        string Camera = Path.Combine(Folder, "camera.mp4");
+        await Run(Ffmpeg, ["-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=12", "-f", "lavfi", "-i", "sine=frequency=500:duration=12", "-c:v", "libx264", "-preset", "ultrafast",
+            "-g", "30", "-pix_fmt", "yuv420p", .. Bt709, "-c:a", "aac", "-shortest", Camera]);
+        MediaAsset Asset = await Probe(Camera);
+        ProjectState Project = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 30, EncoderPreference = "CPU (libx264)" };
+        Project.Assets.Add(Asset);
+        foreach ((double Start, double In, double Out) in new[] { (0.0, 0.4, 3.6), (3.2, 5.2, 9.0) })
+        {
+            Guid Link = Guid.NewGuid();
+            Project.Tracks[0].Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = Camera, Kind = MediaKind.Video, Start = Start, InPoint = In, OutPoint = Out, LinkId = Link });
+            Project.Tracks[1].Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = Camera, Kind = MediaKind.Audio, Start = Start, InPoint = In, OutPoint = Out, LinkId = Link });
+        }
+
+        string Output = Path.Combine(Folder, "smart.mp4");
+        FfmpegExportService Exporter = new();
+        await Exporter.ExportAsync(Project, Output, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None);
+        Check(Exporter.ActiveEncoderName.StartsWith("Smart render"), $"A cuts-only timeline from one camera should smart render, it used {Exporter.ActiveEncoderName}");
+        string Problems = await Capture(Ffmpeg, ["-v", "error", "-i", Output, "-f", "null", "-"]);
+        Check(Problems.Length == 0, $"The smart render should decode cleanly: {Problems}");
+        MediaAsset Rendered = await Probe(Output);
+        Check(Rendered.HasAudio && Math.Abs(Rendered.Duration - 7) < 0.1, $"The smart render should last 7 seconds with sound, got {Rendered.Duration:0.00}");
+
+        using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>());
+        foreach (double Time in new[] { 0.0, 0.6, 2.0, 3.1, 3.2, 5.0, 6.9 })
+        {
+            double Error = Difference(Renderer.RenderOne(Time), await Reference(Ffmpeg, Output, Time, 1920, 1080));
+            Check(Error < 4, $"Smart rendered frame at {Time}s is {Error:0.0} levels away from the timeline");
+        }
+    }
+
+    private static async Task<string> Capture(string Ffmpeg, string[] Arguments)
+    {
+        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string Argument in Arguments)
+        {
+            Start.ArgumentList.Add(Argument);
+        }
+
+        using Process Process = Process.Start(Start)!;
+        string Errors = await Process.StandardError.ReadToEndAsync();
+        await Process.WaitForExitAsync();
+        return Errors.Trim();
     }
 
     private static async Task CheckProxies(string Folder)

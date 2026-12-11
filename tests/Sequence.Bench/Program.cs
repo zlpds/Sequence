@@ -85,6 +85,7 @@ public static class Program
         typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
         Window.Close();
         (Results["exportCutsSeconds"], Results["exportLayersSeconds"]) = ExportTimes(Assets[0]);
+        Results["exportSmartSeconds"] = SmartExportTime(Assets[0]);
         Application.Shutdown();
 
         File.WriteAllText(Output, JsonSerializer.Serialize(new { Player, Gpu = Sequence.App.Engine.Gpu.IsHardware ? "Hardware" : "WARP", Machine = Environment.MachineName, Cores = Environment.ProcessorCount, Date = DateTime.Now, Results }, new JsonSerializerOptions { WriteIndented = true }));
@@ -285,11 +286,33 @@ public static class Program
         return (Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Cuts))), Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Layers))));
     }
 
-    private static double ExportSeconds(ProjectState Project)
+    private static double SmartExportTime(MediaAsset Source)
+    {
+        ProjectState Smart = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 60 };
+        Smart.Assets.Add(Source);
+        for (int Index = 0; Index < 4; Index++)
+        {
+            double In = Index * 10 + 0.5;
+            Smart.Tracks[0].Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Video, Start = Index * 6, InPoint = In, OutPoint = In + 6 });
+            Smart.Tracks[1].Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Audio, Start = Index * 6, InPoint = In, OutPoint = In + 6 });
+        }
+
+        return Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Smart, FfmpegExportService.Presets[4])));
+    }
+
+    private static double ExportSeconds(ProjectState Project) => ExportSeconds(Project, FfmpegExportService.Presets[3]);
+
+    private static double ExportSeconds(ProjectState Project, ExportPreset Preset)
     {
         string Output = Path.Combine(Path.GetTempPath(), "SequenceBench", "export.mp4");
+        FfmpegExportService Exporter = new();
         Stopwatch Clock = Stopwatch.StartNew();
-        Wait(new FfmpegExportService().ExportAsync(Project, Output, FfmpegExportService.Presets[3], new Progress<double>(), CancellationToken.None));
+        Wait(Exporter.ExportAsync(Project, Output, Preset, new Progress<double>(), CancellationToken.None));
+        if (Preset.Speed == ExportSpeed.Fastest && !Exporter.ActiveEncoderName.StartsWith("Smart"))
+        {
+            throw new InvalidOperationException($"The smart export benchmark fell back to {Exporter.ActiveEncoderName}");
+        }
+
         return Clock.Elapsed.TotalSeconds;
     }
 

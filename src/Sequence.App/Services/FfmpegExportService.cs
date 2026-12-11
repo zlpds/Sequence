@@ -64,6 +64,23 @@ public sealed partial class FfmpegExportService
             throw new InvalidOperationException("An audio export already is the sound. Pick a video format to save a WAV alongside it.");
         }
 
+        if (Preset.Speed == ExportSpeed.Fastest
+            && !TryBuildSmartCopyArguments(Project, OutputPath, out _)
+            && SmartRender.Candidates(Project, OutputPath) is { } Candidates
+            && await SmartRender.PlanAsync(Project, Candidates, Path.Combine(Path.GetDirectoryName(FfmpegPath) ?? "", "ffprobe.exe"), CancellationToken) is { } Spans)
+        {
+            await SmartRender.ExportAsync(Project, Spans, OutputPath, FfmpegPath, async SoundPath =>
+            {
+                await new FfmpegExportService().ExportAsync(Project, SoundPath, Preset, new Progress<double>(), CancellationToken);
+                if (AudioCopyPath is not null)
+                {
+                    File.Copy(SoundPath, AudioCopyPath, true);
+                }
+            }, Progress, CancellationToken);
+            ActiveEncoderName = "Smart render · only changed frames re-encoded";
+            return;
+        }
+
         if (Preset.Speed == ExportSpeed.Fastest && TryBuildSmartCopyArguments(Project, OutputPath, out IReadOnlyList<string>? SmartArguments))
         {
             ActiveEncoderName = "Smart copy · no video re-encode";
@@ -154,7 +171,7 @@ public sealed partial class FfmpegExportService
 
         if (AudioCopySeparately)
         {
-            await ExportAsync(Project, AudioCopyPath!, Preset, new Progress<double>(), CancellationToken);
+            await new FfmpegExportService().ExportAsync(Project, AudioCopyPath!, Preset, new Progress<double>(), CancellationToken);
         }
     }
 
