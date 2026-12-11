@@ -70,5 +70,6 @@ Measured on the main dev machine (16 logical cores, NVIDIA GPU with NVENC) with 
 - Scrubbing backwards no longer misses frames or takes 270 ms to settle; both are zero. Stepping back through a GOP decodes it once and serves the rest from the cache.
 - 4K30 H.264 at full preview quality plays without dropped frames and with no CPU readbacks.
 - Importing 50 files while playing costs at most one repeated frame. Background jobs run at idle priority and one at a time during playback.
-- Export: 24 seconds of 1080p cuts takes 5.4 s (was 7.4 s; a plain FFmpeg encode of the same footage takes 5.0 s). The multi-track case takes 5.6 s (was 7.8 s).
+- Export: 24 seconds of 1080p cuts takes 4.4 s (was 7.4 s; a plain FFmpeg encode of the same footage takes 5.0 s). The multi-track case takes 4.9 s (was 7.8 s). Frames are converted to NV12 on the GPU, so FFmpeg only encodes.
+- Smart render: 48 seconds of 1080p60 from one camera with four cuts that all fall mid-GOP takes 4.7 s, against about 10 s for a full hardware encode. The copied GOPs move at disk speed; the time goes on the re-encoded frames around each cut, about a quarter of this timeline because its source has 2-second GOPs.
 - Idle CPU stays under 1% of a core. The paused viewer only redraws when something it shows changes.

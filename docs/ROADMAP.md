@@ -8,12 +8,12 @@ One rule runs through the whole thing: measure before replacing anything. FFmpeg
 
 ## Where things stand
 
-- **Preview and export are two different engines.** Since 0.4.0 the viewer plays the top video layer through a patched FlyleafLib (FFmpeg decoding with hardware acceleration, frames handed to WPF through a shared D3D surface), with a second player parked on the next clip's first frame. WPF's MediaElement is only a fallback when the FFmpeg libraries are missing. Export still builds an FFmpeg filter graph and runs the FFmpeg command-line tool, so dissolves, blurred fills of moving video, see-through upper tracks and audio effects only show up exactly in the export.
+- **Preview and export share one engine** since Stage 2. FFmpeg's libraries decode into GPU textures, a Direct3D 11 compositor draws every video track, and the viewer shows the result through a shared surface. Export renders the same frames, converts them to NV12 on the GPU and hands them to the FFmpeg encoder. Audio effects (EQ, dynamics, room) are still export-only; that's Stage 5.
 - **Audio preview** uses one MediaPlayer per track, playing a cached AAC copy of each source. Level, pan, fades and crossfades work. EQ, dynamics and the room effect are export-only.
 - **The timeline** is a WPF Canvas holding one live element per clip. There's one selected clip at a time. Edits: split, trim, ripple delete, overwrite on drop, duplicate, linked audio and video, snapping, markers, in/out range and track locking.
 - **Keyframes** exist only for the reframing focus point on video clips.
-- **The Rust media core** is a stable C ABI with three small functions. It's the right home for the engine work below, but nothing heavy lives there yet.
-- **Tests** are a smoke test (export, recovery, plugins, framing maths), a UI smoke test that renders every window and checks cuts, project format and updates, two Rust unit tests, and the playback benchmark in `tests/Sequence.Bench`.
+- **The Rust media core** is a stable C ABI with three small functions. The video engine ended up in C# instead (see P1), so the Rust core stays small until the audio graph in Stage 5 needs it.
+- **Tests** are a smoke test (export, recovery, plugins, framing maths, and nine media fixtures checked against FFmpeg's own decode), a UI smoke test that renders every window and checks the live viewer, the render queue, project format and updates, two Rust unit tests, and the benchmark in `tests/Sequence.Bench`. A Tests workflow runs them on every pull request.
 
 ### Baseline numbers
 
@@ -28,7 +28,7 @@ Measured on 2026-12-09 during the performance pass, on the main dev machine (16 
 | Multi-track export, same source, with a dissolve and a title | 8.2 s | 7.8 s |
 | Plain FFmpeg encode of the same 24 s, for reference | 5.0 s | |
 
-The gap between the 7.4 s export and the 5.0 s plain encode is the graph overhead that P1 and P10 should close.
+The gap between the 7.4 s export and the 5.0 s plain encode was the graph overhead that P1 and P10 set out to close. After Stage 2 the same cuts-only export takes 4.4 s and the multi-track one 4.9 s, both now faster than the plain encode because the engine decodes on the GPU and hands NV12 straight to the encoder. The full Stage 2 numbers are in [PROFILING.md](PROFILING.md).
 
 ## Staging
 
@@ -41,9 +41,22 @@ Stage 5  Sound              P6 (can start alongside Stage 2, see below)
 Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 ```
 
-**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. Done so far: project format versioning and the first cut of P12.1 (playback, scrub, scroll and idle CPU). Still open: drag and export numbers in the benchmark, P12.2-3, P2.1 and P3.2. P3.1 waits on a Discord application ID.
+**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. Done: project format versioning, P12.1 (the benchmark now covers playback, cuts, scrubbing, 4K, playing during an import, scroll, drag, idle CPU and three exports), P12.2's fixture set and CI, and P12.3's profiling routine. Still open: P12.2's unit tests for individual timeline edits, P2.1 and P3.2, which Stage 2 didn't depend on. P3.1 waits on a Discord application ID.
 
 **Stage 2** is the critical path. Masks, color grading, motion graphics, real-time effects and true preview-to-export matching (P5, P7, P4, P10.5) all need a compositor that preview and export share. Building effects on the current split engines means building them twice.
+
+Stage 2 status:
+
+| Item | State |
+|---|---|
+| P1.1 Zero-copy GPU frames | Done for preview. D3D11VA frames are copied GPU to GPU into the frame cache, composited and shown through a shared surface. The engine counts readbacks; the UI smoke test and the 4K benchmark both check preview makes none. Export reads frames back once, as NV12, to feed the encoder |
+| P1.2 Decoders, caching, seeking | Done. Decoders stay open per file and position, frames are cached by file and time within a memory budget, and a newer scrub target cancels the old one. The smoke test checks 90% of scrub steps show a frame within 50 ms and that stepping back through a GOP decodes it once |
+| P1.3 Hardware acceleration | Done. D3D11VA where the codec allows it, software decoding otherwise, chosen per file when it opens and switchable per computer. Nine fixtures (H.264, variable frame rate, rotated, Unicode path, odd size, HEVC 10-bit, ProRes 422, full-range MJPEG, VP9) are compared with FFmpeg's own decode with hardware decoding on and off |
+| P1.4 Prioritized scheduling | Done. Playback decoders run above normal priority, export below normal, and thumbnail, waveform and proxy jobs at idle priority, one at a time while playing. Playing while 50 files import holds every frame but one |
+| P1.5 Adaptive quality and proxies | Done. Preview quality (Auto, Full, Half, Quarter), proxies made in the background, and frame memory and disk budgets in Project settings |
+| P10.1 Smart rendering | Done for single-track H.264 cuts with the Fastest preset. Whole GOPs are copied at disk speed and only the frames around each cut are re-encoded, three spans at a time. 48 s of 1080p60 with four cuts mid-GOP takes 4.7 s, against about 10 s for a full hardware encode |
+| P10.2 Render queue | Done. Exports queue in the background with pause, resume and cancel, survive closing the project, and restart after a crash |
+| P10.5 Consistency | Done. Export renders through the same compositor. Preview frames hash the same as exported frames, and both normal and smart exports are checked against the timeline after encoding |
 
 **Stage 5** depends only on a real-time audio graph, not on the video compositor, so a second person could take it on in parallel with Stage 2.
 
@@ -54,7 +67,7 @@ Stage 6 status after 0.5.0:
 | Item | State |
 |---|---|
 | P11.1 Wider SDK | First cut done. Snapshots and edit sessions over tracks, clips, text, focus keyframes, markers, range and playhead; the rough-cut sample works. Registering media processors and keyframes on other properties wait for P4.1 |
-| P11.2 Shader effects | Not started. Needs the Stage 2 compositor to render anything |
+| P11.2 Shader effects | Not started. The Stage 2 compositor it needs is in place now |
 | P11.3 Scripting and batch | Batch export done (`Sequence.exe --export`). A C# scripting host isn't built yet |
 | P11.4 Plugin management | Done: manager window, on/off, API version ranges, one load context per plugin, crashing plugins turned off with a message. Unloading without a restart isn't possible yet |
 | P11.5 Docs and compatibility | Done: PROJECT_FORMAT.md, PLUGIN_API.md and a pre-version project fixture checked on every run |
@@ -66,9 +79,9 @@ Stage 6 status after 0.5.0:
 
 ## P1: Media engine
 
-Today: FlyleafLib for preview with hardware decoding and exact-frame seeks, FFmpeg CLI for export, NVENC/Quick Sync/AMF encoding with a libx264 fallback, no frame cache. Cuts land within about 50 ms and scrubbing forward shows nearly every frame (see the benchmark baseline); scrubbing backward still re-decodes from the keyframe, about 270 ms to settle on 2-second GOPs, which is what P1.2's frame cache should fix. Thumbnails, waveforms and audio copies are made by FFmpeg on import workers.
+Today: one engine in `src/Sequence.App/Engine`. FFmpeg's shared libraries decode (D3D11VA where possible) into textures held in a frame cache, a Direct3D 11 compositor draws each frame, the viewer shows it through a shared surface, and export converts it to NV12 and pipes it to the FFmpeg encoder. Cuts land within a frame, scrubbing both ways settles immediately, and 4K30 plays without dropped frames (see [PROFILING.md](PROFILING.md)). Thumbnails, waveforms, audio copies and proxies are made by FFmpeg at idle priority.
 
-The plan is to link FFmpeg's libraries into the Rust core (decode and demux only, to start), keep decoders alive per source, and composite on the GPU with Direct3D 11. Preview frames reach WPF through a shared D3D surface. Export reuses the same graph and hands finished frames to the encoder.
+The engine lives in C# rather than the Rust core. FlyleafLib had already proved the FFmpeg, D3D11 and WPF path in .NET, and the bindings (Flyleaf.FFmpeg.ABI and Vortice) were already in the build, so this was the shorter road. FlyleafLib itself is gone.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -78,7 +91,7 @@ The plan is to link FFmpeg's libraries into the Rust core (decode and demux only
 | 4 | Prioritized scheduling | One job scheduler with priorities: playback, then scrub, then export, then thumbnails and waveforms | Importing 50 files never drops a frame during playback |
 | 5 | Adaptive quality and proxies | Preview resolution drops under load; optional proxies made in the background; disk and memory budgets in settings | 4K playback holds frame rate on a mid-range laptop with proxies on, and caches never exceed their budgets |
 
-Open decision: compositing in Direct3D 11 directly or through wgpu. Direct3D 11 is the shorter road to D3D11VA and WPF interop, and the FlyleafLib bridge already proves the D3D11 to WPF path. wgpu would leave the door open for macOS and Linux shells later.
+Decided: Direct3D 11 directly. A macOS or Linux shell would need a second compositor backend, and the render plan in `RenderPlan.cs` is the part to share when that happens.
 
 ## P2: Timeline
 
@@ -187,7 +200,7 @@ Projects carry a format version since 0.4.0 (`formatVersion` 1), and newer files
 
 ## P10: Export
 
-Today: one-clip smart copy for untouched H.264 and HEVC, a concat graph for cuts-only timelines, hardware encoders with a CPU fallback, five presets and seven output formats, marked range export, a WAV of the mix from the same render, batch export from the command line, and a summary of every setting before rendering.
+Today: export renders through the preview compositor, one-clip smart copy for untouched H.264 and HEVC, smart rendering for cuts-only H.264 timelines, a background render queue, hardware encoders with a CPU fallback, five presets and seven output formats, marked range export, a WAV of the mix from the same render, batch export from the command line, and a summary of every setting before rendering.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -211,7 +224,7 @@ Today: API 1.3 adds project snapshots and edit sessions to plugin identity, logg
 
 ## P12: Quality and optimization
 
-Today: smoke and UI smoke tests, Rust unit tests, and `tests/Sequence.Bench`, which covers playback cuts, scrubbing, timeline scrolling with 600 clips and idle CPU, with a JSON baseline and a 10% regression check. Its scroll figure averages every step, ruler rebuilds included, so it reads higher than the 0.13 ms in the table above. Drag and export throughput are still measured with throwaway harnesses.
+Today: smoke and UI smoke tests with a media fixture set, Rust unit tests, a Tests workflow on every pull request, the profiling routine in [PROFILING.md](PROFILING.md), and `tests/Sequence.Bench`, which covers playback cuts, scrubbing, 4K playback, playing during an import, timeline scrolling and dragging with 600 clips, idle CPU and three exports, with a JSON baseline and a 10% regression check. Its scroll figure averages every step, ruler rebuilds included, so it reads higher than the 0.13 ms in the table above.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|

@@ -27,6 +27,8 @@ Unknown properties are ignored when reading, so a project saved by a newer build
 | `colorSpace` | string | `"Rec. 709"` | |
 | `encoderPreference` | string | `"Auto"` | `Auto`, `NVIDIA NVENC`, `Intel Quick Sync`, `AMD AMF` or `CPU (libx264)` |
 | `renderThreads` | int | 0 | 0 lets FFmpeg decide |
+| `previewQuality` | string | `"Auto"` | `Auto`, `Full`, `Half` or `Quarter`. Preview only; export always renders at full size |
+| `useProxies` | bool | false | Preview reads small proxy copies of tall videos when they exist |
 | `defaultFit` | `Fit`, `Fill` or `Blur` | `Fit` | Framing for new clips |
 | `showSafeAreas` | bool | false | |
 | `masterVolumeDb` | number | 0 | |
@@ -46,7 +48,7 @@ Unknown properties are ignored when reading, so a project saved by a newer build
 | `duration` | number | Seconds |
 | `width`, `height`, `framesPerSecond`, `videoCodec`, `hasAudio` | | Filled in by probing; re-probed if missing |
 
-Thumbnails, waveforms and audio preview copies are caches in `%LOCALAPPDATA%\Sequence`, not part of the project.
+Thumbnails, waveforms, audio preview copies and proxies are caches in `%LOCALAPPDATA%\Sequence`, not part of the project.
 
 ## Track
 

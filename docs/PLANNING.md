@@ -30,19 +30,20 @@ Sequence should feel immediate on launch, remain responsive on hour-long timelin
 - Benchmark CPU encoding and supported hardware encoders separately; never silently trade compatibility for speed.
 - Add fixtures for 1, 4, 12, and 24-hour projects with thousands of edits and report startup, seek, memory, and export throughput.
 
-The current build already avoids startup network calls, publishes ReadyToRun, invokes FFmpeg out of process for streaming renders, and keeps the native media boundary in Rust. Export can remux untouched H.264 or HEVC video without re-encoding, uses a smaller concat graph for simple cut timelines, probes NVIDIA NVENC, Intel Quick Sync, and AMD AMF before falling back to libx264, and exposes manual encoder and render-thread controls. Proxy generation, timeline virtualization, and render caching remain milestone work.
+The current build already avoids startup network calls, publishes ReadyToRun, decodes on the GPU into a bounded frame cache, and streams export frames to an out-of-process FFmpeg encoder. Export can remux untouched H.264 or HEVC video without re-encoding, smart renders cuts-only H.264 timelines, probes NVIDIA NVENC, Intel Quick Sync, and AMD AMF before falling back to libx264, and exposes manual encoder and render-thread controls. Proxies and preview quality are in Project settings. Timeline virtualization remains milestone work.
 
 ## Architecture
 
 | Layer | Current owner | Boundary |
 |---|---|---|
-| Desktop shell | C# / WPF | Windows UI, project workflow, preview, timeline interaction |
+| Desktop shell | C# / WPF | Windows UI, project workflow, timeline interaction |
+| Video engine | C# / Direct3D 11 | Decoding through FFmpeg's libraries, frame cache, compositor shared by preview and export |
 | Plugin SDK | C# / .NET | Versioned interfaces for effects and exporters |
-| Media core | Rust | Stable C ABI for performance-sensitive math, buffers, graphs, caching, and decoding work |
+| Media core | Rust | Stable C ABI for performance-sensitive math; the home of the Stage 5 audio graph |
 | Codec backend | FFmpeg | Mainstream media probing, decoding, filtering, encoding, and containers |
 | Project format | JSON | Human-readable `.sequence` document with assets, clips, text, and settings |
 
-The UI references only editor models and services. Native code is reached through a narrow adapter, and plugins reference `Sequence.PluginSdk` rather than the app. That lets the Rust core, FFmpeg command graph, and desktop UI evolve independently.
+The UI references only editor models and services. The video engine is reached through the playback engine and the export service, native code through a narrow adapter, and plugins reference `Sequence.PluginSdk` rather than the app. That lets the engine, the Rust core and the desktop UI evolve independently.
 
 ## First usable slice
 
@@ -85,7 +86,7 @@ The API 1.2 SDK exposes plugin identity and compatibility, host logging, effect 
 
 The platform workspace starts with editable presets for 16:9 long-form video, 9:16 short-form video, 4:5 social feeds, square delivery, presentations, and 4K masters. Presets set canvas, frame rate, video bitrate, and audio bitrate together. The project keeps those values after applying a preset, and users can change every field afterward.
 
-Project Settings is the canonical surface for resolution, computed aspect ratio, frame rate, color space, video bitrate, audio sample rate, audio bitrate, channel layout, encoder preference, render threads, and safe areas. The export workflow always opens a settings review before choosing the destination. Preview scaling, proxy policy, autosave, and background-render controls should appear only as their workers land.
+Project Settings is the canonical surface for resolution, computed aspect ratio, frame rate, color space, video bitrate, audio sample rate, audio bitrate, channel layout, encoder preference, render threads, and safe areas. The export workflow always opens a settings review before choosing the destination. Preview quality and proxies sit there too, with frame memory, the cache disk budget and hardware decoding under This computer.
 
 The staged plan for the engine, timeline, effects, audio, color, export and everything else lives in [ROADMAP.md](ROADMAP.md).
 
@@ -101,10 +102,10 @@ The staged plan for the engine, timeline, effects, audio, color, export and ever
 
 ## Known limits of the current build
 
-- The viewer plays the top picture layer through Windows media support, so dissolves, blurred fills of moving video, and see-through upper tracks only show up exactly in the export.
 - EQ, cleanup, dynamics, and room effects are rendered in exports; preview currently plays the source audio with level, pan, fades, and crossfades.
 - Zoom is fixed per clip. Only the focus point can be keyframed.
 - Projects saved by the first sequential build don't open, because clip times are now stored as seconds on tracks.
-- Phone footage with rotation metadata exports upright, but the viewer may show it sideways.
+- Smart rendering covers single-track H.264 timelines whose clips already match the project's size and frame rate. Anything else is fully encoded.
+- A render interrupted by closing Sequence starts again from the beginning rather than where it stopped.
 - Undo history lives in memory and is capped at 200 steps. Autosave recovery keeps the current project state, not the undo stack.
 
