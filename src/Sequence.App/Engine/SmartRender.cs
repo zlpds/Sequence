@@ -16,73 +16,96 @@ internal static class SmartRender
         public bool Copy => FilePath is not null;
     }
 
-    public static List<TimelineClip>? Candidates(ProjectState Project, string OutputPath)
+    internal sealed record Window(TimelineClip Clip, int First, int Count, double SourceStart);
+
+    // ponytail: plans every frame through RenderPlan, sample only at clip and key boundaries if long timelines plan slowly
+    public static List<Window>? Candidates(ProjectState Project, string OutputPath)
     {
-        if (Path.GetExtension(OutputPath).ToLowerInvariant() is not (".mp4" or ".mov"))
+        if (Path.GetExtension(OutputPath).ToLowerInvariant() is not (".mp4" or ".mov") || Project.ColorSpace != "Rec. 709")
         {
             return null;
         }
 
-        List<Track> Visible = Project.Tracks.Where(Track => Track.Kind == TrackKind.Video && !Track.Mute && Track.Clips.Count > 0).ToList();
-        if (Visible is not [Track Only])
-        {
-            return null;
-        }
-
-        List<TimelineClip> Clips = Only.Clips.OrderBy(Clip => Clip.Start).ToList();
-        bool Untouched = Clips.All(Clip => Clip.Kind == MediaKind.Video
-            && Clip.Asset is { VideoCodec: "h264" } Asset
-            && Asset.Width == Project.CanvasWidth
-            && Asset.Height == Project.CanvasHeight
-            && Math.Abs(Asset.FramesPerSecond - Project.FramesPerSecond) < 0.01
-            && Clip.Zoom == 1
-            && Clip.Transition == TransitionKind.None
-            && Clip.FadeInSeconds == 0
-            && Clip.FadeOutSeconds == 0
-            && File.Exists(Clip.FilePath)
-            && !Path.GetFullPath(Clip.FilePath).Equals(Path.GetFullPath(OutputPath), StringComparison.OrdinalIgnoreCase));
-        return Untouched && Project.ColorSpace == "Rec. 709" ? Clips : null;
-    }
-
-    public static async Task<List<Span>?> PlanAsync(ProjectState Project, List<TimelineClip> Clips, string Ffprobe, CancellationToken Cancellation)
-    {
         double Rate = Project.FramesPerSecond;
-        Dictionary<string, Source> Sources = new(StringComparer.OrdinalIgnoreCase);
-        List<Span> Spans = [];
-        int Cursor = 0;
-        foreach (TimelineClip Clip in Clips)
+        int Total = (int)Math.Round(Project.Duration * Rate);
+        List<Window> Windows = [];
+        for (int Frame = 0; Frame < Total; Frame++)
         {
-            int First = (int)Math.Round(Clip.Start * Rate);
-            int Count = (int)Math.Round(Clip.Duration * Rate);
-            if (First < Cursor)
+            if (PlainAt(Project, Frame / Rate, OutputPath) is not { } Plain)
             {
-                return null;
+                continue;
             }
 
-            Add(Spans, Cursor / Rate, First - Cursor, null, 0);
-            Source? Probed = await ProbeAsync(Ffprobe, Clip.FilePath, Clip.InPoint, Clip.OutPoint, Cancellation);
-            if (Probed is null || Sources.Values.FirstOrDefault() is { } Known && (Known.Profile, Known.Level) != (Probed.Profile, Probed.Level))
+            if (Windows.Count > 0 && Windows[^1] is { } Last && Last.Clip == Plain.Clip && Last.First + Last.Count == Frame
+                && Math.Abs(Last.SourceStart + Last.Count / Rate - Plain.SourceTime) < 0.5 / Rate)
             {
-                return null;
-            }
-
-            Sources[Clip.FilePath] = Probed;
-            double Tolerance = 0.5 / Rate;
-            double[] Inside = Probed.Keyframes.Where(Key => Key >= Clip.InPoint - Tolerance && Key <= Clip.OutPoint + Tolerance).ToArray();
-            int Head = Inside.Length > 0 ? (int)Math.Round((Inside[0] - Clip.InPoint) * Rate) : Count;
-            int Tail = Inside.Length > 1 ? (int)Math.Round((Inside[^1] - Clip.InPoint) * Rate) : Head;
-            if (Tail - Head <= 0)
-            {
-                Add(Spans, First / Rate, Count, null, 0);
+                Windows[^1] = Last with { Count = Last.Count + 1 };
             }
             else
             {
-                Add(Spans, First / Rate, Head, null, 0);
-                Add(Spans, (First + Head) / Rate, Tail - Head, Clip.FilePath, Inside[0]);
-                Add(Spans, (First + Tail) / Rate, Count - Tail, null, 0);
+                Windows.Add(new Window(Plain.Clip, Frame, 1, Plain.SourceTime));
+            }
+        }
+
+        return Windows.Count > 0 ? Windows : null;
+    }
+
+    private static Layer? PlainAt(ProjectState Project, double Time, string OutputPath)
+    {
+        if (RenderPlan.At(Project, Time) is not [{ Clip: { Kind: MediaKind.Video, Asset: { VideoCodec: "h264" } Asset } Clip } Layer]
+            || Asset.Width != Project.CanvasWidth
+            || Asset.Height != Project.CanvasHeight
+            || Math.Abs(Asset.FramesPerSecond - Project.FramesPerSecond) >= 0.01
+            || Layer.Alpha < 1
+            || Layer.Backdrop is not null
+            || Layer.Rotation != 0
+            || Layer.Scale != 1
+            || Layer.BlendWeight != 0
+            || Clip.Reverse
+            || Math.Abs(Layer.Destination.X) > 0.5 || Math.Abs(Layer.Destination.Y) > 0.5
+            || Math.Abs(Layer.Destination.Width - Project.CanvasWidth) > 0.5 || Math.Abs(Layer.Destination.Height - Project.CanvasHeight) > 0.5
+            || Math.Abs(Layer.SourceTime - (Clip.InPoint + Time - Clip.Start)) > 0.5 / Project.FramesPerSecond
+            || !File.Exists(Clip.FilePath)
+            || Path.GetFullPath(Clip.FilePath).Equals(Path.GetFullPath(OutputPath), StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return Layer;
+    }
+
+    public static async Task<List<Span>?> PlanAsync(ProjectState Project, List<Window> Windows, string Ffprobe, CancellationToken Cancellation)
+    {
+        double Rate = Project.FramesPerSecond;
+        (string Profile, string Level)? Format = null;
+        List<Span> Spans = [];
+        int Cursor = 0;
+        foreach (Window Window in Windows)
+        {
+            Add(Spans, Cursor / Rate, Window.First - Cursor, null, 0);
+            Cursor = Window.First + Window.Count;
+            double SourceEnd = Window.SourceStart + Window.Count / Rate;
+            Source? Probed = await ProbeAsync(Ffprobe, Window.Clip.FilePath, Window.SourceStart, SourceEnd, Cancellation);
+            Format ??= Probed is null ? null : (Probed.Profile, Probed.Level);
+            if (Probed is null || (Probed.Profile, Probed.Level) != Format)
+            {
+                Add(Spans, Window.First / Rate, Window.Count, null, 0);
+                continue;
             }
 
-            Cursor = First + Count;
+            double Tolerance = 0.5 / Rate;
+            double[] Inside = Probed.Keyframes.Where(Key => Key >= Window.SourceStart - Tolerance && Key <= SourceEnd + Tolerance).ToArray();
+            int Head = Inside.Length > 0 ? (int)Math.Round((Inside[0] - Window.SourceStart) * Rate) : Window.Count;
+            int Tail = Inside.Length > 1 ? (int)Math.Round((Inside[^1] - Window.SourceStart) * Rate) : Head;
+            if (Tail - Head <= 0)
+            {
+                Add(Spans, Window.First / Rate, Window.Count, null, 0);
+                continue;
+            }
+
+            Add(Spans, Window.First / Rate, Head, null, 0);
+            Add(Spans, (Window.First + Head) / Rate, Tail - Head, Window.Clip.FilePath, Inside[0]);
+            Add(Spans, (Window.First + Tail) / Rate, Window.Count - Tail, null, 0);
         }
 
         Add(Spans, Cursor / Rate, (int)Math.Round(Project.Duration * Rate) - Cursor, null, 0);
@@ -93,6 +116,7 @@ internal static class SmartRender
     {
         string Work = Path.Combine(Path.GetTempPath(), $"SequenceSmart-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Work);
+        Dictionary<TimelineClip, GpuFrame?> Texts = await FfmpegExportService.TextImagesAsync(Project);
         try
         {
             string Profile = (await ProbeAsync(Path.Combine(Path.GetDirectoryName(Ffmpeg) ?? "", "ffprobe.exe"), Spans.First(Span => Span.Copy).FilePath!, 0, 0.01, Cancellation))!.Profile;
@@ -111,7 +135,7 @@ internal static class SmartRender
                 }
                 else
                 {
-                    using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>(), Nv12: true);
+                    using OffscreenRenderer Renderer = new(Project, Texts, Nv12: true);
                     IReadOnlyList<double> Times = Enumerable.Range(0, Span.Frames).Select(Frame => Span.Start + Frame / Project.FramesPerSecond).ToList();
                     await RunAsync(Ffmpeg, ["-f", "rawvideo", "-pix_fmt", "nv12", "-s", $"{Renderer.Width}x{Renderer.Height}", "-framerate", Rate, "-i", "pipe:0",
                         "-vf", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709", "-pix_fmt", "yuv420p", .. Stitching(Encoder, Profile),
@@ -131,6 +155,11 @@ internal static class SmartRender
         }
         finally
         {
+            foreach (GpuFrame? Text in Texts.Values)
+            {
+                Text?.Dispose();
+            }
+
             try
             {
                 Directory.Delete(Work, true);

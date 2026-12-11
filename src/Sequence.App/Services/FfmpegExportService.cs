@@ -211,6 +211,12 @@ public sealed partial class FfmpegExportService
             || Math.Abs(Video.InPoint) > 0.001
             || Math.Abs(Video.Duration - Asset.Duration) > Math.Max(0.05, 1 / Math.Max(1, Project.FramesPerSecond))
             || Video.Zoom != 1
+            || Video.IsRetimed
+            || Video.Opacity != 1
+            || Video.Rotation != 0
+            || Video.OffsetX != 0
+            || Video.OffsetY != 0
+            || Video.Animation.Count != 0
             || Video.Keyframes.Count != 0
             || Video.Transition != TransitionKind.None
             || Video.FadeInSeconds != 0
@@ -233,6 +239,8 @@ public sealed partial class FfmpegExportService
             || Math.Abs(Sound.InPoint) > 0.001
             || Math.Abs(Sound.Duration - Asset.Duration) > 0.05
             || Sound.Volume != 1
+            || Sound.IsRetimed
+            || Sound.Animation.Count != 0
             || Sound.LowEq != 0
             || Sound.MidEq != 0
             || Sound.HighEq != 0

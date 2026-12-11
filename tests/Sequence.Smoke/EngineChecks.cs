@@ -132,6 +132,67 @@ internal static class EngineChecks
             Error = Difference(Timeline, await Reference(Ffmpeg, Encoded, Time, 1920, 1080));
             Check(Error < 3, $"Exported frame at {Time}s is {Error:0.0} levels away from the timeline");
         }
+
+        await CheckMixedSmartRender(Ffmpeg, Folder);
+    }
+
+    private static async Task CheckMixedSmartRender(string Ffmpeg, string Folder)
+    {
+        string Camera = Path.Combine(Folder, "long camera.mp4");
+        await Run(Ffmpeg, ["-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=20", "-f", "lavfi", "-i", "sine=frequency=500:duration=20", "-c:v", "libx264", "-preset", "ultrafast",
+            "-g", "30", "-pix_fmt", "yuv420p", .. Bt709, "-c:a", "aac", "-shortest", Camera]);
+        MediaAsset Asset = await Probe(Camera);
+        ProjectState Project = new() { CanvasWidth = 1280, CanvasHeight = 720, FramesPerSecond = 30 };
+        Project.Assets.Add(Asset);
+        Track Titles = new() { Name = "V2", Kind = TrackKind.Video };
+        Project.Tracks.Insert(0, Titles);
+        TimelineClip Add(double Start, double In, double Out)
+        {
+            TimelineClip Clip = new() { Asset = Asset, AssetId = Asset.Id, FilePath = Camera, Kind = MediaKind.Video, Start = Start, InPoint = In, OutPoint = Out };
+            Project.Tracks[1].Clips.Add(Clip);
+            return Clip;
+        }
+
+        Add(0, 0.4, 8.4);
+        TimelineClip Dissolved = Add(8, 10, 14);
+        Dissolved.Transition = TransitionKind.Dissolve;
+        Dissolved.TransitionSeconds = 0.5;
+        Add(12, 15, 17).Speed = 2;
+        Titles.Clips.Add(new TimelineClip { Kind = MediaKind.Text, Text = "Title", Start = 2, OutPoint = 1, FontSize = 60, TextBackground = true });
+
+        List<SmartRender.Span> Spans = (await SmartRender.PlanAsync(Project, SmartRender.Candidates(Project, Path.Combine(Folder, "mixed.mp4"))!, Path.Combine(Path.GetDirectoryName(Ffmpeg)!, "ffprobe.exe"), CancellationToken.None))!;
+        Check(Spans.Count(Span => Span.Copy) == 3, $"The camera around the title, after the dissolve and before the fast clip should be copied, got {Spans.Count(Span => Span.Copy)} copied spans");
+        (double From, double To)[] Changed = [(2, 3), (8, 8.5), (12, 13)];
+        Check(Spans.Where(Span => Span.Copy).All(Span => Changed.All(Range => Span.Start + Span.Frames / 30.0 <= Range.From + 0.001 || Span.Start >= Range.To - 0.001)),
+            "Nothing under the title, the dissolve or the fast clip should be copied");
+        Check(Spans.Sum(Span => Span.Frames) == 390, $"The spans should cover all 390 frames, got {Spans.Sum(Span => Span.Frames)}");
+
+        string Output = Path.Combine(Folder, "mixed.mp4");
+        FfmpegExportService Exporter = new();
+        await Exporter.ExportAsync(Project, Output, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None);
+        Check(Exporter.ActiveEncoderName.StartsWith("Smart render"), $"A timeline with a title and a dissolve should still smart render, it used {Exporter.ActiveEncoderName}");
+        string Problems = await Capture(Ffmpeg, ["-v", "error", "-i", Output, "-f", "null", "-"]);
+        Check(Problems.Length == 0, $"The mixed smart render should decode cleanly: {Problems}");
+        MediaAsset Rendered = await Probe(Output);
+        Check(Math.Abs(Rendered.Duration - 13) < 0.1, $"The mixed smart render should last 13 seconds, got {Rendered.Duration:0.00}");
+
+        Dictionary<TimelineClip, GpuFrame?> Texts = await FfmpegExportService.TextImagesAsync(Project);
+        using OffscreenRenderer Renderer = new(Project, Texts);
+        foreach (double Time in new[] { 1.5, 2.5, 5.0, 8.2, 10.0, 12.5 })
+        {
+            double Error = Difference(Renderer.RenderOne(Time), await Reference(Ffmpeg, Output, Time, 1280, 720));
+            Check(Error < 3, $"Mixed smart rendered frame at {Time}s is {Error:0.0} levels away from the timeline");
+        }
+
+        Project.Tracks[0].Clips.Clear();
+        Project.Tracks[1].Clips.Clear();
+        Guid Link = Guid.NewGuid();
+        TimelineClip Whole = Add(0, 0, Asset.Duration);
+        Whole.LinkId = Link;
+        Project.Tracks[2].Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = Camera, Kind = MediaKind.Audio, OutPoint = Asset.Duration, LinkId = Link });
+        Check(FfmpegExportService.CanSmartCopy(Project, Output), "An untouched whole camera file should be stream copied");
+        Whole.Reverse = true;
+        Check(!FfmpegExportService.CanSmartCopy(Project, Output), "A reversed clip must not be stream copied");
     }
 
     private static async Task<string> Capture(string Ffmpeg, string[] Arguments)
