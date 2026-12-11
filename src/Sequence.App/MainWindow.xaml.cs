@@ -118,11 +118,15 @@ public partial class MainWindow : Window
             ProjectState Project = await ProjectService.OpenPathAsync(FilePath, FromAutosave);
             Engine.Pause();
             ViewModel.LoadProject(Project);
+            if (ProjectService.LoadHistory(Project) is { } History)
+            {
+                ViewModel.ResumeHistory(History.Undo, History.Redo);
+            }
             ProjectLibrary.Add(FilePath);
             ShowEditor();
             if (FromAutosave)
             {
-                ViewModel.Status = "Restored the autosave. Save to keep it.";
+                ViewModel.Status = ViewModel.CanUndo ? "Restored the autosave and its undo history. Save to keep it." : "Restored the autosave. Save to keep it.";
             }
         }
         catch (Exception Exception)
@@ -376,6 +380,7 @@ public partial class MainWindow : Window
         {
             if (await ProjectService.SaveAsync(ViewModel.Project, SaveAs) is { } FilePath)
             {
+                await ProjectService.SaveHistoryAsync(ViewModel.Project, ViewModel.UndoHistory, ViewModel.RedoHistory);
                 ProjectLibrary.Add(FilePath);
                 ViewModel.Status = $"Saved {Path.GetFileName(FilePath)}";
                 return true;
@@ -387,6 +392,78 @@ public partial class MainWindow : Window
         }
 
         return false;
+    }
+
+    private async Task CollectAsync()
+    {
+        OpenFolderDialog Dialog = new() { Title = "Choose where to collect the project and its media" };
+        if (Dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        PromptChoice Choice = PromptWindow.Ask(this, "Collect project and media",
+            "Sequence copies the project and every media file it uses into one folder, so it opens on another computer with nothing missing. A zip is easier to send.",
+            "Make a zip", "Just a folder");
+        if (Choice == PromptChoice.Cancel)
+        {
+            return;
+        }
+
+        try
+        {
+            ViewModel.ExportProgress = 0;
+            Progress<double> Progress = new(Value =>
+            {
+                ViewModel.ExportProgress = Value;
+                ViewModel.Status = $"Collecting media {Value:P0}";
+            });
+            string Result = await ArchiveService.CollectAsync(ViewModel.Project, Dialog.FolderName, Choice == PromptChoice.Primary, Progress);
+            ViewModel.Status = $"Collected into {Result}";
+        }
+        catch (Exception Exception) when (Exception is IOException or UnauthorizedAccessException)
+        {
+            ShowError("Couldn't collect the project", Exception);
+        }
+        finally
+        {
+            ViewModel.ExportProgress = -1;
+        }
+    }
+
+    private async Task RelinkFolderAsync()
+    {
+        if (ViewModel.MissingMediaCount == 0)
+        {
+            ViewModel.Status = "Nothing is missing";
+            return;
+        }
+
+        OpenFolderDialog Dialog = new() { Title = "Choose a folder to look for the missing media in" };
+        if (Dialog.ShowDialog(this) == true)
+        {
+            List<MediaAsset> Missing = ViewModel.MissingMedia;
+            Dictionary<MediaAsset, string> Found = await Task.Run(() => ArchiveService.FindIn(Missing, Dialog.FolderName));
+            ViewModel.ApplyRelinks(Found, Missing.Count);
+        }
+    }
+
+    private async Task SaveVersionAsync()
+    {
+        if (ProjectService.CurrentPath is null && !await SaveProject(false))
+        {
+            return;
+        }
+
+        try
+        {
+            ProjectService.Backup Saved = await ProjectService.SaveVersionAsync(ViewModel.Project, "");
+            ViewModel.Status = $"Saved {Saved.Title}. File > Versions and backups goes back to it";
+        }
+        catch (Exception Exception) when (Exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ShowError("Couldn't save a version", Exception);
+        }
     }
 
     private void ImportClick(object Sender, RoutedEventArgs Event) => ImportFromDialog();
@@ -929,6 +1006,10 @@ public partial class MainWindow : Window
             Make("releases", "View releases on GitHub", "Help", () => ViewReleasesClick(this, None), [], Anywhere: true),
             Make("end", "Go to end", "Playback", () => SeekTo(ViewModel.ViewerDuration), ["End"]),
             Make("select-all", "Select all clips", "Edit", ViewModel.SelectAll, ["Ctrl+A"]),
+            Make("save-version", "Save a numbered version", "File", () => _ = SaveVersionAsync(), ["Ctrl+Alt+S"]),
+            Make("collect", "Collect project and media", "File", () => _ = CollectAsync(), []),
+            Make("relink-folder", "Relink missing media from a folder", "File", () => _ = RelinkFolderAsync(), []),
+            Make("versions", "Versions and backups", "File", () => new VersionsWindow(ProjectService, ViewModel) { Owner = this }.ShowDialog(), []),
             Make("adjustment", "Add adjustment layer", "Timeline", ViewModel.AddAdjustmentLayer, []),
             Make("new-timeline", "New timeline", "Timeline", ViewModel.NewTimeline, ["Ctrl+Alt+N"]),
             Make("nest", "Nest selection into a compound clip", "Timeline", ViewModel.NestSelection, ["Alt+G"], ["Alt+G"], ["Alt+G"]),
@@ -1136,6 +1217,7 @@ public partial class MainWindow : Window
         {
             if (await ProjectService.SaveRecoveryAsync(ViewModel.Project))
             {
+                await ProjectService.SaveHistoryAsync(ViewModel.Project, ViewModel.UndoHistory, ViewModel.RedoHistory);
                 ViewModel.Status = $"Autosaved at {DateTime.Now:t}";
             }
         }

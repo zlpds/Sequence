@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using Sequence.App.Models;
+using Sequence.App.Services;
 
 namespace Sequence.App.ViewModels;
 
@@ -217,6 +218,57 @@ public sealed partial class MainViewModel
 
             ShiftAfter([Track], At, Length);
         }
+    }
+
+    public List<MediaAsset> MissingMedia => Project.Assets.Where(Asset => Asset.IsMissing).ToList();
+
+    public int ApplyRelinks(IReadOnlyDictionary<MediaAsset, string> Found, int Missing)
+    {
+        if (Found.Count > 0)
+        {
+            Checkpoint(() =>
+            {
+                foreach ((MediaAsset Asset, string FilePath) in Found)
+                {
+                    Asset.FilePath = FilePath;
+                    foreach (TimelineClip Clip in Project.EveryClip.Where(Clip => Clip.AssetId == Asset.Id))
+                    {
+                        Clip.FilePath = FilePath;
+                    }
+                }
+            });
+            foreach (MediaAsset Asset in Found.Keys)
+            {
+                _ = MediaImportService.ProbeAsync(Asset);
+            }
+        }
+
+        OnPropertyChanged(nameof(MissingMediaCount));
+        AssetView.Refresh();
+        Status = Missing == 0 ? "Nothing is missing"
+            : Found.Count == Missing ? $"Found all {Found.Count} missing file{(Found.Count == 1 ? "" : "s")}"
+            : $"Found {Found.Count} of {Missing} missing files. The rest aren't in that folder";
+        return Found.Count;
+    }
+
+    public IReadOnlyList<string> UndoHistory => UndoStack;
+    public IReadOnlyList<string> RedoHistory => RedoStack;
+
+    public void ResumeHistory(IEnumerable<string> Undo, IEnumerable<string> Redo)
+    {
+        UndoStack.Clear();
+        UndoStack.AddRange(Undo.TakeLast(Config.UndoLimit));
+        RedoStack.Clear();
+        RedoStack.AddRange(Redo);
+        NotifyUndoChanged();
+    }
+
+    public void RestoreVersion(ProjectState Version, string Description)
+    {
+        Checkpoint(() => Project = ProjectService.Relink(Version));
+        Select([], null);
+        NotifyTimelineChanged();
+        Status = $"Went back to {Description}. Undo brings your latest work back";
     }
 
     public IReadOnlyList<TimelineEntry> Timelines =>

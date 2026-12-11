@@ -189,6 +189,7 @@ try
     MediaAsset Output = await Probe(OutputPath, MediaKind.Video);
     Check(Output.Width == 360 && Output.Height == 640 && Output.HasAudio, "Export should match the canvas and carry audio");
     Check(Math.Abs(Output.Duration - 4) < 0.15, $"Export should last 4 seconds, got {Output.Duration:0.00}");
+    await ProjectChecks.RunAsync(TestPath, First, Music);
     Stopwatch EngineTime = Stopwatch.StartNew();
     await EngineChecks.RunAsync(FfmpegPath, TestPath);
     Console.WriteLine($"Engine checks passed in {EngineTime.Elapsed.TotalSeconds:0.0}s");

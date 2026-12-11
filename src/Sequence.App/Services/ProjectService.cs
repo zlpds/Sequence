@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,22 +16,131 @@ public sealed class ProjectService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter() }
     };
+    private sealed record HistoryFile(string Head, List<string> Undo, List<string> Redo);
+
     private readonly string RecoveryFolder;
+    private readonly string DataFolder;
     private string? LastSavedState;
     private string? LastRecoveryState;
 
     public ProjectService(string? RecoveryFolder = null)
     {
         this.RecoveryFolder = RecoveryFolder ?? Path.Combine(Config.DataFolder, "Recovery");
+        DataFolder = Path.GetDirectoryName(this.RecoveryFolder) ?? Config.DataFolder;
     }
+
+    public sealed record Backup(string FilePath, DateTime When, int Version, string Label)
+    {
+        public string Title => Version > 0 ? $"Version {Version}" : "Automatic backup";
+        public string Detail => $"{When:MMM d, h:mm tt}{(Label.Length > 0 ? $" · {Label}" : "")}";
+    }
+
+    private string Key(string? ProjectPath) => ProjectPath is null ? "Untitled" : Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(ProjectPath).ToLowerInvariant())));
+
+    private string BackupFolder(string ProjectPath) => Path.Combine(DataFolder, "Backups", Key(ProjectPath));
+
+    private string HistoryPath(string? ProjectPath) => Path.Combine(DataFolder, "History", $"{Key(ProjectPath)}.history");
+
+    public async Task SaveHistoryAsync(ProjectState Project, IReadOnlyList<string> Undo, IReadOnlyList<string> Redo)
+    {
+        string Target = HistoryPath(CurrentPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
+        await using (FileStream Output = new(Target + ".part", FileMode.Create))
+        await using (GZipStream Zip = new(Output, CompressionLevel.Fastest))
+        {
+            await JsonSerializer.SerializeAsync(Zip, new HistoryFile(Fingerprint(Serialize(Project)), [.. Undo], [.. Redo]));
+        }
+
+        File.Move(Target + ".part", Target, true);
+    }
+
+    public (List<string> Undo, List<string> Redo)? LoadHistory(ProjectState Project)
+    {
+        string Source = HistoryPath(CurrentPath);
+        try
+        {
+            if (!File.Exists(Source))
+            {
+                return null;
+            }
+
+            using FileStream Input = new(Source, FileMode.Open, FileAccess.Read);
+            using GZipStream Zip = new(Input, CompressionMode.Decompress);
+            HistoryFile? History = JsonSerializer.Deserialize<HistoryFile>(Zip);
+            return History is not null && History.Head == Fingerprint(Serialize(Project)) ? (History.Undo, History.Redo) : null;
+        }
+        catch (Exception Error) when (Error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<Backup> SaveVersionAsync(ProjectState Project, string Label)
+    {
+        if (CurrentPath is not { } ProjectPath)
+        {
+            throw new InvalidOperationException("Save the project once before saving versions of it.");
+        }
+
+        string Folder = BackupFolder(ProjectPath);
+        Directory.CreateDirectory(Folder);
+        int Number = ListBackups().Select(Item => Item.Version).DefaultIfEmpty(0).Max() + 1;
+        string Clean = string.Concat(Label.Select(Character => Path.GetInvalidFileNameChars().Contains(Character) ? '_' : Character)).Trim();
+        string FilePath = Path.Combine(Folder, $"v{Number:000} {DateTime.Now:yyyyMMdd-HHmmss}{(Clean.Length > 0 ? $" {Clean}" : "")}{Config.ProjectExtension}");
+        await WriteAtomicAsync(FilePath, Serialize(Project));
+        return ListBackups().First(Item => Item.FilePath == FilePath);
+    }
+
+    public IReadOnlyList<Backup> ListBackups()
+    {
+        if (CurrentPath is not { } ProjectPath || !Directory.Exists(BackupFolder(ProjectPath)))
+        {
+            return [];
+        }
+
+        List<Backup> Found = [];
+        foreach (string FilePath in Directory.EnumerateFiles(BackupFolder(ProjectPath), $"*{Config.ProjectExtension}"))
+        {
+            string Name = Path.GetFileNameWithoutExtension(FilePath);
+            int Version = Name.StartsWith('v') && int.TryParse(Name.AsSpan(1, 3), out int Parsed) ? Parsed : 0;
+            string[] Parts = Name.Split(' ', 3);
+            string Label = Version > 0 && Parts.Length == 3 ? Parts[2] : "";
+            Found.Add(new Backup(FilePath, File.GetLastWriteTime(FilePath), Version, Label));
+        }
+
+        return Found.OrderByDescending(Item => Item.When).ToList();
+    }
+
+    private void BackUp(string FilePath, string Next)
+    {
+        if (!File.Exists(FilePath))
+        {
+            return;
+        }
+
+        string Previous = File.ReadAllText(FilePath);
+        if (Previous == Next)
+        {
+            return;
+        }
+
+        string Folder = BackupFolder(FilePath);
+        Directory.CreateDirectory(Folder);
+        File.WriteAllText(Path.Combine(Folder, $"{DateTime.Now:yyyyMMdd-HHmmss-fff}{Config.ProjectExtension}"), Previous);
+        foreach (string Old in Directory.EnumerateFiles(Folder, $"2*{Config.ProjectExtension}").OrderByDescending(Name => Name).Skip(Config.BackupCount))
+        {
+            File.Delete(Old);
+        }
+    }
+
+    private static string Fingerprint(string State) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(State)));
 
     public string? CurrentPath { get; private set; }
     public string RecoveryPath => RecoveryFor(CurrentPath);
 
     public string RecoveryFor(string? ProjectPath)
     {
-        string Key = ProjectPath is null ? "Untitled" : Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(ProjectPath).ToLowerInvariant())));
-        return Path.Combine(RecoveryFolder, $"{Key}{Config.ProjectExtension}");
+        return Path.Combine(RecoveryFolder, $"{Key(ProjectPath)}{Config.ProjectExtension}");
     }
 
     public DateTime? AutosaveTime(string ProjectPath)
@@ -46,6 +156,14 @@ public sealed class ProjectService
     public async Task CreateAsync(ProjectState Project, string FilePath)
     {
         string State = Serialize(Project);
+        try
+        {
+            BackUp(FilePath, State);
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
+        {
+        }
+
         await WriteAtomicAsync(FilePath, State);
         CurrentPath = FilePath;
         LastSavedState = State;
@@ -96,8 +214,11 @@ public sealed class ProjectService
         string Saved = await File.ReadAllTextAsync(FilePath);
         string State = FromAutosave ? await File.ReadAllTextAsync(RecoveryFor(FilePath)) : Saved;
         ProjectState Project = Deserialize(State);
+        ArchiveService.ResolvePaths(Project, FilePath);
         CurrentPath = FilePath;
-        LastSavedState = FromAutosave ? Serialize(Deserialize(Saved)) : Serialize(Project);
+        ProjectState SavedProject = Deserialize(Saved);
+        ArchiveService.ResolvePaths(SavedProject, FilePath);
+        LastSavedState = FromAutosave ? Serialize(SavedProject) : Serialize(Project);
         LastRecoveryState = FromAutosave ? State : null;
         return Project;
     }

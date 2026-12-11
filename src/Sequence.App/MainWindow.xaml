@@ -54,10 +54,14 @@
                             <MenuItem Tag="open" Header="Open…" Click="OpenClick" />
                             <MenuItem Tag="save" Header="Save" Click="SaveClick" />
                             <MenuItem Tag="save-as" Header="Save as…" Click="SaveAsClick" />
+                            <MenuItem Tag="save-version" Header="Save a numbered version" Click="CommandClick" />
+                            <MenuItem Tag="versions" Header="Versions and backups…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="import" Header="Import media…" Click="ImportClick" />
                             <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />
+                            <MenuItem Tag="relink-folder" Header="Relink missing media from a folder…" Click="CommandClick" />
                             <MenuItem Tag="remove-unused" Header="Remove unused media" Click="RemoveUnusedMediaClick" />
+                            <MenuItem Tag="collect" Header="Collect project and media…" Click="CommandClick" />
                             <MenuItem Tag="export" Header="Export…" Click="ExportClick" />
                             <MenuItem Tag="export-range" Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
                             <MenuItem Tag="export-clip" Header="Export selected clip…" Click="ExportClipClick" IsEnabled="{Binding HasSelection}" />
