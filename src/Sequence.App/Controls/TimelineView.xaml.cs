@@ -162,10 +162,10 @@ public partial class TimelineView : UserControl
         bool Control = PressedModifiers.HasFlag(ModifierKeys.Control);
         bool Shift = PressedModifiers.HasFlag(ModifierKeys.Shift);
         bool Alt = PressedModifiers.HasFlag(ModifierKeys.Alt);
-        (TimelineClip? Clip, FrameworkElement? Element) = ClipFrom(Event.OriginalSource);
+        (TimelineClip? Clip, double LocalX, double Width) = Hit(Event);
         Surface.CaptureMouse();
         Event.Handled = true;
-        if (Clip is null || Element is null)
+        if (Clip is null)
         {
             Pressed = null;
             Mode = DragMode.Pending;
@@ -190,7 +190,7 @@ public partial class TimelineView : UserControl
             return;
         }
 
-        DragMode Edge = EdgeAt(Event.GetPosition(Element).X, Element.ActualWidth);
+        DragMode Edge = EdgeAt(LocalX, Width);
         if (Edge == DragMode.Move && (Control || Shift) && !(Control && Shift))
         {
             Mode = DragMode.Pending;
@@ -255,7 +255,7 @@ public partial class TimelineView : UserControl
 
     private void SurfaceRightButtonDown(object Sender, MouseButtonEventArgs Event)
     {
-        if (ClipFrom(Event.OriginalSource).Item1 is { } Clip && !ViewModel.Selection.Contains(Clip))
+        if (Hit(Event).Clip is { } Clip && !ViewModel.Selection.Contains(Clip))
         {
             ViewModel.SelectedClip = Clip;
         }
@@ -266,9 +266,9 @@ public partial class TimelineView : UserControl
         Point Position = Event.GetPosition(Surface);
         if (Mode == DragMode.None)
         {
-            (TimelineClip? Clip, FrameworkElement? Element) = ClipFrom(Event.OriginalSource);
-            Surface.Cursor = Clip is null || Element is null ? null
-                : EdgeAt(Event.GetPosition(Element).X, Element.ActualWidth) == DragMode.Move ? Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? Cursors.ScrollWE : Cursors.Hand
+            (TimelineClip? Clip, double LocalX, double Width) = Hit(Event);
+            Surface.Cursor = Clip is null ? null
+                : EdgeAt(LocalX, Width) == DragMode.Move ? Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? Cursors.ScrollWE : Cursors.Hand
                 : Cursors.SizeWE;
             return;
         }
@@ -592,25 +592,35 @@ public partial class TimelineView : UserControl
         return X <= Handle ? DragMode.TrimStart : X >= Width - Handle ? DragMode.TrimEnd : DragMode.Move;
     }
 
-    private static (TimelineClip?, FrameworkElement?) ClipFrom(object Source)
+    private static (TimelineClip? Clip, double LocalX, double Width) Hit(MouseEventArgs Event)
     {
-        DependencyObject? Node = Source as DependencyObject;
-        FrameworkElement? Found = null;
-        while (Node is not null)
+        DependencyObject? Node = Event.OriginalSource as DependencyObject;
+        while (Node is not null and not ClipLane)
         {
-            if (Node is FrameworkElement { DataContext: TimelineClip } Element)
-            {
-                Found = Element;
-            }
-            else if (Found is not null)
-            {
-                break;
-            }
-
             Node = Node is Visual ? VisualTreeHelper.GetParent(Node) : LogicalTreeHelper.GetParent(Node);
         }
 
-        return (Found?.DataContext as TimelineClip, Found);
+        if (Node is not ClipLane Lane)
+        {
+            return (null, 0, 0);
+        }
+
+        double X = Event.GetPosition(Lane).X;
+        if (Lane.ClipAt(X) is not { } Clip)
+        {
+            return (null, 0, 0);
+        }
+
+        Rect Area = Lane.Bounds(Clip);
+        return (Clip, X - Area.X, Area.Width);
+    }
+
+    private void LaneMenuOpening(object Sender, ContextMenuEventArgs Event)
+    {
+        if (ViewModel.SelectedClip is null)
+        {
+            Event.Handled = true;
+        }
     }
 
     private Track? TrackAt(Point Position)

@@ -1,0 +1,323 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using Sequence.App.Models;
+
+namespace Sequence.App.Controls;
+
+public sealed class ClipLane : FrameworkElement
+{
+    private const double Header = 17;
+
+    public static readonly DependencyProperty TrackProperty = DependencyProperty.Register(nameof(Track), typeof(Track), typeof(ClipLane),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (Owner, Change) => ((ClipLane)Owner).Attach((Track?)Change.OldValue, (Track?)Change.NewValue)));
+
+    public static readonly DependencyProperty PixelsPerSecondProperty = DependencyProperty.Register(nameof(PixelsPerSecond), typeof(double), typeof(ClipLane),
+        new FrameworkPropertyMetadata(40d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty VisibleFromProperty = DependencyProperty.Register(nameof(VisibleFrom), typeof(double), typeof(ClipLane),
+        new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty VisibleToProperty = DependencyProperty.Register(nameof(VisibleTo), typeof(double), typeof(ClipLane),
+        new FrameworkPropertyMetadata(60d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private static readonly Dictionary<MediaAsset, ImageBrush> Filmstrips = [];
+    private static readonly Dictionary<(float[], double, double), Geometry> Waves = [];
+    private readonly Dictionary<(string, double, bool), (Drawing Picture, double Width)> Labels = [];
+    private Brush? LabelInk;
+    private readonly Dictionary<string, Brush> Palette = [];
+    private static readonly Pen Edge = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)), 1.5));
+    private static readonly Pen Outline = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)), 1));
+    private Pen? Chosen;
+    private bool Pending;
+
+    public static double RenderMilliseconds { get; private set; }
+
+    public Track? Track { get => (Track?)GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
+    public double PixelsPerSecond { get => (double)GetValue(PixelsPerSecondProperty); set => SetValue(PixelsPerSecondProperty, value); }
+    public double VisibleFrom { get => (double)GetValue(VisibleFromProperty); set => SetValue(VisibleFromProperty, value); }
+    public double VisibleTo { get => (double)GetValue(VisibleToProperty); set => SetValue(VisibleToProperty, value); }
+
+    public TimelineClip? ClipAt(double X)
+    {
+        double Seconds = X / PixelsPerSecond;
+        return Track?.Clips.Where(Clip => Seconds >= Clip.Start && Seconds < Clip.End).OrderByDescending(Clip => Clip.Start).FirstOrDefault();
+    }
+
+    public Rect Bounds(TimelineClip Clip) => new(Clip.Start * PixelsPerSecond, 2, Math.Max(1, Clip.Duration * PixelsPerSecond), Math.Max(0, ActualHeight - 4));
+
+    protected override void OnRender(DrawingContext Context)
+    {
+        long Started = System.Diagnostics.Stopwatch.GetTimestamp();
+        Context.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        if (Track is null)
+        {
+            return;
+        }
+
+        Palette.Clear();
+        Chosen = null;
+
+        double Scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        foreach (TimelineClip Clip in Track.Clips)
+        {
+            if (Clip.End < VisibleFrom || Clip.Start > VisibleTo)
+            {
+                continue;
+            }
+
+            Rect Area = Bounds(Clip);
+            Draw(Context, Clip, Area, Scale);
+        }
+
+        RenderMilliseconds += System.Diagnostics.Stopwatch.GetElapsedTime(Started).TotalMilliseconds;
+    }
+
+    private void Draw(DrawingContext Context, TimelineClip Clip, Rect Area, double Scale)
+    {
+        Brush Fill = Find(Clip.Kind switch
+        {
+            MediaKind.Audio => "AudioClipBrush",
+            MediaKind.Text => "TextClipBrush",
+            MediaKind.Sequence => "CompoundClipBrush",
+            MediaKind.Adjustment => "AdjustmentClipBrush",
+            _ => "VideoClipBrush"
+        });
+        Pen Border = Clip.IsSelected ? Chosen ??= Frozen(new Pen(Find("AccentBrush"), 1.5)) : Edge;
+        Context.DrawRoundedRectangle(Fill, null, Area, 3, 3);
+        bool Narrow = Area.Width < 160;
+        if (Narrow)
+        {
+            Context.PushClip(new RectangleGeometry(Area));
+        }
+
+        Rect Body = new(Area.X, Area.Y + Header, Area.Width, Math.Max(0, Area.Height - Header));
+        if (Clip.Kind is MediaKind.Video or MediaKind.Image && Area.Width >= 24 && Clip.Asset is { Thumbnail: { } Picture } Asset)
+        {
+            if (!Filmstrips.TryGetValue(Asset, out ImageBrush? Strip) || Strip.ImageSource != Picture)
+            {
+                Strip = new ImageBrush(Picture) { TileMode = TileMode.Tile, Stretch = Stretch.UniformToFill, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 76, 43), AlignmentX = AlignmentX.Left, Opacity = 0.85 };
+                Strip.Freeze();
+                Filmstrips[Asset] = Strip;
+            }
+
+            Context.PushTransform(new TranslateTransform(Body.X, Body.Y));
+            Context.DrawRectangle(Strip, null, new Rect(1.5, 0, Math.Max(0, Body.Width - 3), Math.Max(0, Body.Height - 1.5)));
+            Context.Pop();
+        }
+        else if (Clip.Kind == MediaKind.Audio && Clip.Asset?.Peaks is { Length: > 0 } Peaks && Body.Height > 4)
+        {
+            Context.PushTransform(new TranslateTransform(Body.X, Body.Y + 1));
+            Context.PushTransform(new ScaleTransform(Body.Width, Body.Height - 4));
+            Context.DrawGeometry(Find("WaveformBrush"), null, Wave(Peaks, Clip.InPoint, Clip.OutPoint));
+            Context.Pop();
+            Context.Pop();
+        }
+
+        double X = Area.X + 5;
+        Brush Ink = Find("ClipLabelBrush");
+        if (Ink != LabelInk)
+        {
+            Labels.Clear();
+            LabelInk = Ink;
+        }
+
+        if (Area.Width < 18)
+        {
+            if (Narrow)
+            {
+                Context.Pop();
+            }
+
+            Context.DrawRoundedRectangle(null, Border, Area, 3, 3);
+            return;
+        }
+
+        if (Clip.IsLinked)
+        {
+            Put(Context, Label("", Ink, 10, Scale, true).Picture, X, Area.Y + 3);
+            X += 14;
+        }
+
+        (Drawing Name, double NameWidth) = Label(Clip.Name, Ink, 11, Scale, false);
+        Put(Context, Name, X, Area.Y + 1);
+        string Badge = Clip.Speed != 1 || Clip.Reverse || Clip.IsFrozen || Clip.Animation.Count > 0 ? Clip.Badge : "";
+        if (Badge.Length > 0 && NameWidth + 60 < Area.Right - X)
+        {
+            Put(Context, Label(Badge, Ink, 10, Scale, false).Picture, X + NameWidth + 6, Area.Y + 2);
+        }
+
+        foreach (FocalKeyframe Key in Clip.Keyframes)
+        {
+            Diamond(Context, Area.X + (Key.Time - Clip.InPoint) * PixelsPerSecond, Area.Bottom - 6, Find("AccentBrush"));
+        }
+
+        foreach (PropertyKeyframe Key in Clip.Animation)
+        {
+            Diamond(Context, Area.X + Key.Time * PixelsPerSecond, Area.Bottom - 6, Ink);
+        }
+
+        if (Narrow)
+        {
+            Context.Pop();
+        }
+
+        Context.DrawRoundedRectangle(null, Border, Area, 3, 3);
+    }
+
+    private static void Diamond(DrawingContext Context, double X, double Y, Brush Fill)
+    {
+        StreamGeometry Shape = new();
+        using (StreamGeometryContext Path = Shape.Open())
+        {
+            Path.BeginFigure(new Point(X, Y - 4), true, true);
+            Path.LineTo(new Point(X + 4, Y), true, false);
+            Path.LineTo(new Point(X, Y + 4), true, false);
+            Path.LineTo(new Point(X - 4, Y), true, false);
+        }
+
+        Shape.Freeze();
+        Context.DrawGeometry(Fill, Outline, Shape);
+    }
+
+    private static void Put(DrawingContext Context, Drawing Picture, double X, double Y)
+    {
+        Context.PushTransform(new TranslateTransform(X, Y));
+        Context.DrawDrawing(Picture);
+        Context.Pop();
+    }
+
+    private (Drawing Picture, double Width) Label(string Text, Brush Ink, double Size, double Scale, bool Icon)
+    {
+        (string, double, bool) Key = (Text, Size, Icon);
+        if (!Labels.TryGetValue(Key, out (Drawing Picture, double Width) Cached))
+        {
+            FormattedText Formatted;
+            Typeface Face = Icon ? new Typeface(new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal)
+                : new Typeface(TryFindResource("UiFont") as FontFamily ?? new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            Formatted = new FormattedText(Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, Size, Ink, Scale) { MaxLineCount = 1 };
+            DrawingGroup Picture = new();
+            using (DrawingContext Recorder = Picture.Open())
+            {
+                Recorder.DrawText(Formatted, new Point());
+            }
+
+            Picture.Freeze();
+            if (Labels.Count > 2000)
+            {
+                Labels.Clear();
+            }
+
+            Labels[Key] = Cached = (Picture, Formatted.WidthIncludingTrailingWhitespace);
+        }
+
+        return Cached;
+    }
+
+    private static Geometry Wave(float[] Peaks, double InPoint, double OutPoint)
+    {
+        if (Waves.TryGetValue((Peaks, InPoint, OutPoint), out Geometry? Cached))
+        {
+            return Cached;
+        }
+
+        int First = Math.Clamp((int)(InPoint * Config.PeaksPerSecond), 0, Peaks.Length - 1);
+        int Last = Math.Clamp((int)Math.Ceiling(OutPoint * Config.PeaksPerSecond), First + 1, Peaks.Length);
+        int Count = Last - First;
+        int Step = Math.Max(1, Count / 600);
+        StreamGeometry Shape = new();
+        using (StreamGeometryContext Path = Shape.Open())
+        {
+            Path.BeginFigure(new Point(0, 0.5), true, true);
+            for (int Index = 0; Index < Count; Index += Step)
+            {
+                Path.LineTo(new Point((double)Index / Count, 0.5 - Peaks[First + Index] / 2), true, false);
+            }
+
+            for (int Index = Count - 1; Index >= 0; Index -= Step)
+            {
+                Path.LineTo(new Point((double)Index / Count, 0.5 + Peaks[First + Index] / 2), true, false);
+            }
+        }
+
+        Shape.Freeze();
+        if (Waves.Count > 4000)
+        {
+            Waves.Clear();
+        }
+
+        Waves[(Peaks, InPoint, OutPoint)] = Shape;
+        return Shape;
+    }
+
+    private Brush Find(string Key)
+    {
+        if (!Palette.TryGetValue(Key, out Brush? Found))
+        {
+            Palette[Key] = Found = TryFindResource(Key) as Brush ?? Brushes.Gray;
+        }
+
+        return Found;
+    }
+
+    private static Pen Frozen(Pen Value)
+    {
+        Value.Freeze();
+        return Value;
+    }
+
+    private void Attach(Track? Old, Track? New)
+    {
+        if (Old is not null)
+        {
+            Old.Clips.CollectionChanged -= ClipsChanged;
+            foreach (TimelineClip Clip in Old.Clips)
+            {
+                Clip.PropertyChanged -= ClipChanged;
+            }
+        }
+
+        if (New is not null)
+        {
+            New.Clips.CollectionChanged += ClipsChanged;
+            foreach (TimelineClip Clip in New.Clips)
+            {
+                Clip.PropertyChanged += ClipChanged;
+            }
+        }
+    }
+
+    private void ClipsChanged(object? Sender, NotifyCollectionChangedEventArgs Event)
+    {
+        foreach (TimelineClip Clip in Event.OldItems?.OfType<TimelineClip>() ?? [])
+        {
+            Clip.PropertyChanged -= ClipChanged;
+        }
+
+        foreach (TimelineClip Clip in Event.NewItems?.OfType<TimelineClip>() ?? [])
+        {
+            Clip.PropertyChanged += ClipChanged;
+        }
+
+        Redraw();
+    }
+
+    private void ClipChanged(object? Sender, PropertyChangedEventArgs Event) => Redraw();
+
+    private void Redraw()
+    {
+        if (Pending)
+        {
+            return;
+        }
+
+        Pending = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
+        {
+            Pending = false;
+            InvalidateVisual();
+        });
+    }
+}

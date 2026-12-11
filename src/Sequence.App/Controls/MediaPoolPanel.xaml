@@ -73,7 +73,7 @@
                         <Border Height="61" CornerRadius="3" Background="{DynamicResource ControlBrush}" ClipToBounds="True">
                             <Grid>
                                 <TextBlock x:Name="KindGlyph" Text="&#xE714;" Style="{StaticResource Icon}" FontSize="20" Foreground="{DynamicResource TextDimBrush}" />
-                                <Image Source="{Binding ThumbnailPath}" Stretch="UniformToFill" />
+                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
                                 <Border Background="#B0000000" CornerRadius="2" Padding="4,1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="3">
                                     <TextBlock Text="{Binding DurationLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="White" />
                                 </Border>

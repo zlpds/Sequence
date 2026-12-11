@@ -348,7 +348,43 @@ public sealed class MediaAsset : ObservableObject
     public string? ThumbnailPath
     {
         get => ThumbnailPathValue;
-        set => SetField(ref ThumbnailPathValue, value);
+        set
+        {
+            if (SetField(ref ThumbnailPathValue, value))
+            {
+                ThumbnailImage = null;
+                OnPropertyChanged(nameof(Thumbnail));
+            }
+        }
+    }
+
+    private System.Windows.Media.ImageSource? ThumbnailImage;
+
+    [JsonIgnore]
+    public System.Windows.Media.ImageSource? Thumbnail
+    {
+        get
+        {
+            if (ThumbnailImage is null && ThumbnailPath is { } FilePath && File.Exists(FilePath))
+            {
+                try
+                {
+                    System.Windows.Media.Imaging.BitmapImage Image = new();
+                    Image.BeginInit();
+                    Image.UriSource = new Uri(FilePath, UriKind.Absolute);
+                    Image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    Image.DecodePixelWidth = 240;
+                    Image.EndInit();
+                    Image.Freeze();
+                    ThumbnailImage = Image;
+                }
+                catch (Exception Error) when (Error is IOException or NotSupportedException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            return ThumbnailImage;
+        }
     }
 
     [JsonIgnore]
@@ -390,8 +426,6 @@ public sealed class Track : ObservableObject
     public TrackKind Kind { get; set; }
     public ObservableCollection<TimelineClip> Clips { get; set; } = [];
 
-    [JsonIgnore]
-    public ObservableCollection<TimelineClip> VisibleClips { get; } = [];
 
     public string Name
     {

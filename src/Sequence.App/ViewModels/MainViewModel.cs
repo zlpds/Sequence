@@ -1260,6 +1260,10 @@ public sealed partial class MainViewModel : ObservableObject
     private double ViewWidth = 2000;
     private (double From, double To) VisibleBand = (1, 0);
 
+    public double VisibleFrom { get; private set; }
+
+    public double VisibleTo { get; private set; } = 60;
+
     public void UpdateVisible(bool Force)
     {
         double Start = ViewOffset / PixelsPerSecond;
@@ -1269,47 +1273,13 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        double Margin = End - Start;
+        double Margin = (End - Start) * 0.15;
         VisibleBand = (Math.Max(0, Start - Margin), End + Margin);
-        foreach (Track Track in Project.Tracks)
+        if (VisibleFrom != VisibleBand.From || VisibleTo != VisibleBand.To)
         {
-            TimelineClip[] Clips = TimelineIndex.TryGetValue(Track, out TimelineClip[]? Sorted) ? Sorted : [];
-            HashSet<TimelineClip> Wanted = [];
-            int Low = 0;
-            int High = Clips.Length;
-            while (Low < High)
-            {
-                int Middle = (Low + High) / 2;
-                if (Clips[Middle].Start < VisibleBand.From)
-                {
-                    Low = Middle + 1;
-                }
-                else
-                {
-                    High = Middle;
-                }
-            }
-
-            for (int Index = Math.Max(0, Low - 1); Index < Clips.Length && Clips[Index].Start <= VisibleBand.To; Index++)
-            {
-                if (Clips[Index].End >= VisibleBand.From)
-                {
-                    Wanted.Add(Clips[Index]);
-                }
-            }
-
-            for (int Index = Track.VisibleClips.Count - 1; Index >= 0; Index--)
-            {
-                if (!Wanted.Remove(Track.VisibleClips[Index]))
-                {
-                    Track.VisibleClips.RemoveAt(Index);
-                }
-            }
-
-            foreach (TimelineClip Clip in Wanted)
-            {
-                Track.VisibleClips.Add(Clip);
-            }
+            (VisibleFrom, VisibleTo) = VisibleBand;
+            OnPropertyChanged(nameof(VisibleFrom));
+            OnPropertyChanged(nameof(VisibleTo));
         }
     }
 
