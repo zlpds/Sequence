@@ -156,7 +156,7 @@ internal sealed class Compositor : IDisposable
         return Layers
             .Where(Layer => Layer.Clip.Kind == MediaKind.Video)
             .SelectMany(Layer => (double.IsNaN(Layer.BlendTime) ? [Layer.SourceTime] : new[] { Layer.SourceTime, Layer.BlendTime })
-                .Select(Time => new Demand(Layer.Clip.FilePath, Time, Layer.Clip.IsFrozen ? 0 : Math.Clamp(Ahead * Layer.Clip.Speed, 0, 4) * Layer.Direction)))
+                .Select(Time => new Demand(Layer.Clip.FilePath, Time, Layer.Clip.IsFrozen ? 0 : Math.Clamp(Math.Abs(Ahead) * Layer.Clip.Speed, 0, 4) * Math.Sign(Ahead) * Layer.Direction)))
             .ToList();
     }
 

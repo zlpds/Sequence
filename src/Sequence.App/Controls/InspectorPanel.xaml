@@ -69,7 +69,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Zoom" Style="{StaticResource FieldLabel}" />
@@ -101,7 +101,7 @@
 
                             <DockPanel Margin="0,12,0,0" LastChildFill="False">
                                 <TextBlock Style="{StaticResource FieldLabel}">
-                                    <Run Text="Keyframes" /><Run Text="  " /><Run Text="{Binding SelectedClip.Keyframes.Count, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
+                                    <Run Text="Framing keys" /><Run Text="  " /><Run Text="{Binding SelectedClip.Keyframes.Count, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
                                 </TextBlock>
                                 <Button DockPanel.Dock="Right" Content="&#xE76C;" Style="{StaticResource IconButton}" FontSize="11" ToolTip="Next keyframe" Click="NextKeyframeClick" />
                                 <Button DockPanel.Dock="Right" Content="&#xE76B;" Style="{StaticResource IconButton}" FontSize="11" ToolTip="Previous keyframe" Click="PreviousKeyframeClick" />
@@ -122,7 +122,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Opacity" Style="{StaticResource FieldLabel}" />
@@ -134,7 +134,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Rotate" Style="{StaticResource FieldLabel}" />
@@ -146,7 +146,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Across" Style="{StaticResource FieldLabel}" />
@@ -158,7 +158,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Down" Style="{StaticResource FieldLabel}" />
@@ -214,7 +214,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="46" />
+                                <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Size" Style="{StaticResource FieldLabel}" />
@@ -259,7 +259,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="46" />
+                                <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Opacity" Style="{StaticResource FieldLabel}" />
@@ -322,7 +322,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="46" />
+                                <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Across" Style="{StaticResource FieldLabel}" />
@@ -334,7 +334,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="46" />
+                                <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Down" Style="{StaticResource FieldLabel}" />
@@ -361,13 +361,20 @@
                                 <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Speed" Style="{StaticResource FieldLabel}" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <TextBox x:Name="SpeedBox" Width="64" Text="{Binding SelectedClip.Speed, StringFormat={}{0:P0}, Mode=OneWay}" PreviewKeyDown="SpeedKeyDown" LostKeyboardFocus="SpeedLostFocus"
-                                         ToolTip="Type a percentage, like 50 for half speed or 200 for double" />
-                                <Button Content="50%" Tag="0.5" Click="SpeedPresetClick" Padding="6,0" Margin="6,0,0,0" />
-                                <Button Content="100%" Tag="1" Click="SpeedPresetClick" Padding="6,0" Margin="4,0,0,0" />
-                                <Button Content="200%" Tag="2" Click="SpeedPresetClick" Padding="6,0" Margin="4,0,0,0" />
-                            </StackPanel>
+                            <TextBox x:Name="SpeedBox" Grid.Column="1" Width="70" HorizontalAlignment="Left" Text="{Binding SelectedClip.Speed, StringFormat={}{0:P0}, Mode=OneWay}" PreviewKeyDown="SpeedKeyDown" LostKeyboardFocus="SpeedLostFocus"
+                                     ToolTip="Type a percentage, like 50 for half speed or 200 for double" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="22" />
+                            </Grid.ColumnDefinitions>
+                            <UniformGrid Grid.Column="1" Rows="1">
+                                <Button Content="50%" Tag="0.5" Click="SpeedPresetClick" Margin="0,0,4,0" />
+                                <Button Content="100%" Tag="1" Click="SpeedPresetClick" Margin="0,0,4,0" />
+                                <Button Content="200%" Tag="2" Click="SpeedPresetClick" />
+                            </UniformGrid>
                             <Button Grid.Column="2" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="Speed" Click="KeyframeToggleClick"
                                     ToolTip="Add a speed keyframe to ramp the speed. The ramp keeps the clip's length." />
                         </Grid>
@@ -418,7 +425,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Volume" Style="{StaticResource FieldLabel}" />
@@ -458,7 +465,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Low" Style="{StaticResource FieldLabel}" />
@@ -470,7 +477,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Mid" Style="{StaticResource FieldLabel}" />
@@ -482,7 +489,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="High" Style="{StaticResource FieldLabel}" />
@@ -499,7 +506,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="High-pass" Style="{StaticResource FieldLabel}" />
@@ -511,7 +518,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Low-pass" Style="{StaticResource FieldLabel}" />

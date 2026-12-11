@@ -220,6 +220,78 @@ public sealed partial class MainViewModel
         }
     }
 
+    private readonly List<(TrackKind Kind, int Lane, TimelineClip Clip)> Clipboard = [];
+
+    public void CopySelection()
+    {
+        if (SelectionSet.Count == 0)
+        {
+            return;
+        }
+
+        double First = SelectionSet.Min(Clip => Clip.Start);
+        Clipboard.Clear();
+        foreach (TimelineClip Clip in SelectionSet)
+        {
+            Track Track = TrackOf(Clip);
+            int Lane = Track.Kind == TrackKind.Video ? VideoTracks.ToList().IndexOf(Track) : AudioTracks.ToList().IndexOf(Track);
+            TimelineClip Copy = Clip.Clone();
+            Copy.Start -= First;
+            Copy.LinkId = Clip.LinkId;
+            Clipboard.Add((Track.Kind, Lane, Copy));
+        }
+
+        Status = $"Copied {SelectionSet.Count} clip{(SelectionSet.Count == 1 ? "" : "s")}";
+    }
+
+    public void CutSelection()
+    {
+        CopySelection();
+        DeleteSelected(false);
+        Status = $"Cut {Clipboard.Count} clip{(Clipboard.Count == 1 ? "" : "s")}";
+    }
+
+    public void PasteClips(bool Insert)
+    {
+        if (Clipboard.Count == 0)
+        {
+            Status = "Copy some clips first";
+            return;
+        }
+
+        double At = PlayheadSeconds;
+        double Span = Clipboard.Max(Item => Item.Clip.End);
+        List<TimelineClip> Pasted = [];
+        Checkpoint(() =>
+        {
+            if (Insert)
+            {
+                InsertSpace(Editable, At, Span);
+            }
+
+            Dictionary<Guid, Guid> Links = [];
+            foreach ((TrackKind Kind, int Lane, TimelineClip Clip) in Clipboard)
+            {
+                Track Target = Kind == TrackKind.Video ? VideoTrack(Math.Max(0, Lane)) : AudioTrack(Math.Max(0, Lane));
+                if (Target.Locked)
+                {
+                    continue;
+                }
+
+                TimelineClip Copy = Clip.Clone();
+                Copy.Start = At + Clip.Start;
+                Copy.LinkId = Clip.IsLinked ? Links.TryGetValue(Clip.LinkId, out Guid Link) ? Link : Links[Clip.LinkId] = Guid.NewGuid() : Guid.Empty;
+                Copy.Asset = Project.Assets.FirstOrDefault(Asset => Asset.Id == Copy.AssetId);
+                Overwrite(Target, Copy);
+                Pasted.Add(Copy);
+            }
+
+            Select(Pasted, null);
+        });
+        PlayheadSeconds = At + Span;
+        Status = Pasted.Count == Clipboard.Count ? $"Pasted {Pasted.Count} clip{(Pasted.Count == 1 ? "" : "s")}" : "Pasted, but skipped clips aimed at locked tracks";
+    }
+
     public List<MediaAsset> MissingMedia => Project.Assets.Where(Asset => Asset.IsMissing).ToList();
 
     public int ApplyRelinks(IReadOnlyDictionary<MediaAsset, string> Found, int Missing)

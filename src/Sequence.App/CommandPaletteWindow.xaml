@@ -15,6 +15,7 @@
         <StackPanel>
             <TextBox x:Name="Query" Height="32" FontSize="14" VerticalContentAlignment="Center" TextChanged="QueryChanged" PreviewKeyDown="QueryKeyDown"
                      ToolTip="Type part of a command's name" />
+            <TextBlock Text="Type part of a command's name. Up and Down pick, Enter runs it, Esc closes." Style="{StaticResource Hint}" Margin="2,6,0,0" />
             <ListBox x:Name="Results" MaxHeight="380" Margin="0,8,0,0" BorderThickness="0" Background="Transparent"
                      MouseDoubleClick="ResultsDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>

@@ -137,6 +137,17 @@ internal static class EditChecks
         Check(Editor.Project.Tracks.All(Track => Track.Clips.Count == 1 && Near(Track.Clips[0].Start, 0)), "Ripple deleting two clips should close both gaps on every linked track");
         Editor.Undo();
         Check(Editor.Project.Tracks[0].Clips.Count == 3, "Undo should bring back a multi-clip delete in one step");
+
+        Editor = Timeline((0, 0, 2), (2, 10, 13));
+        Editor.SelectedClip = Video(Editor)[0];
+        Editor.CopySelection();
+        Editor.PlayheadSeconds = 6;
+        Editor.PasteClips(false);
+        Check(Video(Editor).Count == 3 && Near(Video(Editor)[2].Start, 6) && Editor.Project.Tracks[1].Clips.Count == 3 && Editor.Selection.All(Clip => Clip.IsLinked),
+            "Paste should drop the copied clip and its sound at the playhead, still linked to each other");
+        Editor.PlayheadSeconds = 1;
+        Editor.PasteClips(true);
+        Check(Video(Editor).Count == 5 && Near(Video(Editor)[1].Start, 1) && Near(Video(Editor)[2].Start, 3) && Near(Video(Editor)[^1].Start, 8), "Paste insert should push everything after the playhead along");
     }
 
     private static void SourceEdits()

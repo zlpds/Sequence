@@ -76,6 +76,10 @@
                             <MenuItem Tag="redo" Header="Redo" Click="RedoClick" IsEnabled="{Binding CanRedo}" />
                             <Separator />
                             <MenuItem Tag="split" Header="Split at playhead" Click="SplitClick" />
+                            <MenuItem Tag="cut" Header="Cut" Click="CommandClick" />
+                            <MenuItem Tag="copy" Header="Copy" Click="CommandClick" />
+                            <MenuItem Tag="paste" Header="Paste" Click="CommandClick" />
+                            <MenuItem Tag="paste-insert" Header="Paste insert" Click="CommandClick" />
                             <MenuItem Tag="duplicate" Header="Duplicate" Click="DuplicateClick" />
                             <MenuItem Tag="dissolve" Header="Apply dissolve" Click="ApplyTransitionClick" />
                             <MenuItem Tag="crossfade" Header="Apply audio crossfade" Click="ApplyAudioCrossfadeClick" />

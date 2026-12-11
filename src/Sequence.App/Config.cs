@@ -33,6 +33,7 @@ public static class Config
     public const double MinimumSpeed = 0.05;
     public const double MaximumSpeed = 20;
     public const double FreezeSeconds = 2;
+    public const double ShuttleMaximum = 8;
     public const int MaximumNesting = 8;
     public const double AdjustmentSeconds = 5;
     public const double RetimeSegmentSeconds = 0.25;

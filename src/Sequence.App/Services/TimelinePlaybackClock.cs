@@ -8,7 +8,18 @@ public sealed class TimelinePlaybackClock
     private double Origin;
 
     public bool IsRunning => Timer.IsRunning;
-    public double Position => Origin + Timer.Elapsed.TotalSeconds;
+    public double Rate { get; private set; } = 1;
+    public double Position => Math.Max(0, Origin + Timer.Elapsed.TotalSeconds * Rate);
+
+    public void SetRate(double Value)
+    {
+        Origin = Position;
+        Rate = Value;
+        if (Timer.IsRunning)
+        {
+            Timer.Restart();
+        }
+    }
 
     public void Start(double Seconds)
     {

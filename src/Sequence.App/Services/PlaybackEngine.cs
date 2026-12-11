@@ -133,9 +133,41 @@ public sealed class PlaybackEngine : IDisposable
         }
     }
 
+    public double ShuttleRate => Clock.Rate;
+
+    public void Shuttle(int Direction)
+    {
+        if (!ViewModel.IsPlaying)
+        {
+            Clock.SetRate(Direction);
+            if (Direction < 0)
+            {
+                ViewModel.IsPlaying = true;
+                Scheduler.Playing = true;
+                LastPlayhead = ViewModel.ViewerTime;
+                UseFrameClock(true);
+                WaitForVideo();
+                return;
+            }
+
+            Play();
+            return;
+        }
+
+        double Rate = Math.Sign(Clock.Rate) == Direction ? Math.Clamp(Clock.Rate * 2, -Config.ShuttleMaximum, Config.ShuttleMaximum) : Direction;
+        Clock.SetRate(Rate);
+        AudioSeekPending = true;
+        ViewModel.Status = $"Playing {(Rate < 0 ? "backwards " : "")}at {Math.Abs(Rate):0.#}×";
+    }
+
     public void Play()
     {
         bool Restarted = false;
+        if (Clock.Rate < 0)
+        {
+            Clock.SetRate(1);
+        }
+
         if (ViewModel.ViewerTime >= ViewModel.ViewerDuration - 0.01)
         {
             ViewModel.ViewerTime = 0;
@@ -160,6 +192,7 @@ public sealed class PlaybackEngine : IDisposable
         ViewModel.IsPlaying = false;
         Scheduler.Playing = false;
         UseFrameClock(false);
+        Clock.SetRate(1);
         WaitingForVideo = false;
         ViewModel.ViewerTime = Math.Min(ViewModel.ViewerDuration, Clock.Pause());
         StopVoices();
@@ -306,7 +339,12 @@ public sealed class PlaybackEngine : IDisposable
             }
 
             double Time = Clock.Position;
-            if (Time >= ViewModel.ViewerDuration)
+            if (Clock.Rate < 0 && Time <= 0)
+            {
+                ViewModel.ViewerTime = 0;
+                Pause();
+            }
+            else if (Time >= ViewModel.ViewerDuration)
             {
                 ViewModel.ViewerTime = ViewModel.ViewerDuration;
                 Pause();
@@ -365,7 +403,7 @@ public sealed class PlaybackEngine : IDisposable
         bool Playing = ViewModel.IsPlaying;
         UpdateProxies(Project);
         List<Layer> Layers = RenderPlan.At(Project, Time);
-        List<Demand> Demands = Compositor.Demands(Project, Layers, Playing ? Config.PlaybackLookaheadSeconds : 0);
+        List<Demand> Demands = Compositor.Demands(Project, Layers, Playing ? Config.PlaybackLookaheadSeconds * Clock.Rate : 0);
         if (Playing || WaitingForVideo)
         {
             Demands.AddRange(RenderPlan.Upcoming(Project, Time, Config.PlaybackWarmupLeadSeconds)
@@ -547,10 +585,11 @@ public sealed class PlaybackEngine : IDisposable
             {
                 double Local = Time - Clip.Start;
                 double SourceTime = Clip.SourceTimeAt(Local);
-                bool Silent = Clip.Reverse || Clip.IsFrozen || Clip.Animation.Any(Key => Key.Property == "Time");
+                bool Silent = Clip.Reverse || Clip.IsFrozen || Clip.Animation.Any(Key => Key.Property == "Time") || Clock.Rate < 0;
                 double Rate = Clip.Animation.Any(Key => Key.Property == "Speed")
                     ? (Clip.SourceTimeAt(Math.Min(Clip.Duration, Local + 0.05)) - SourceTime) / 0.05
                     : Clip.Speed;
+                Rate *= Math.Abs(Clock.Rate);
                 if (Math.Abs(Active.Player.SpeedRatio - Rate) > 0.01 && Rate > 0)
                 {
                     Active.Player.SpeedRatio = Rate;

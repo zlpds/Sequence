@@ -16,6 +16,7 @@ public partial class CommandPaletteWindow : Window
         Available = Commands.Commands.Where(Command => Command.Id != "palette" && (Editing || Command.Anywhere)).ToList();
         Filter();
         Loaded += (_, _) => Query.Focus();
+        Closing += (_, _) => Leaving = true;
     }
 
     public EditorCommand? Chosen { get; private set; }
