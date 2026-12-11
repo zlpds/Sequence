@@ -57,6 +57,7 @@ internal sealed class OffscreenRenderer : IDisposable
 
     public int Width { get; }
     public int Height { get; }
+    public string? DecodeError => Frames.LastError;
     public bool Nv12 { get; }
     public int FrameBytes => Nv12 ? Width * Height * 3 / 2 : Width * Height * 4;
 

@@ -55,7 +55,7 @@ internal static class EngineChecks
                 Project.Tracks[0].Clips.Add(new TimelineClip { Asset = Asset, FilePath = FilePath, Kind = MediaKind.Video, OutPoint = Asset.Duration, Fit = FitMode.Fit });
                 using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>(), Hardware);
                 double Error = Difference(Expected, Renderer.RenderOne(Fixture.Time));
-                Check(Error < 4, $"{Fixture.Name} with hardware decoding {(Hardware ? "on" : "off")} is {Error:0.0} levels away from FFmpeg's own decode");
+                Check(Error < 4, $"{Fixture.Name} with hardware decoding {(Hardware ? "on" : "off")} is {Error:0.0} levels away from FFmpeg's own decode. {Renderer.DecodeError}");
             }
         }
 

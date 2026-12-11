@@ -6,6 +6,7 @@ public static class Config
 {
     public const string AppName = "Sequence";
     public const string AppUserModelId = "Sequence.Editor";
+    public const int FrameWaitSeconds = 30;
     public const string DiscordApplicationId = "1580776294411665602";
     public const string ProjectExtension = ".sequence";
     public const int ProjectFormatVersion = 2;

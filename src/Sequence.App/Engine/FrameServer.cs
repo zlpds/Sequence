@@ -14,6 +14,7 @@ internal sealed class FrameServer : IDisposable
         public long Generation;
         public long LastClaimed;
         public bool Failed;
+        public bool Software;
         public readonly AutoResetEvent Wake = new(false);
     }
 
@@ -39,6 +40,7 @@ internal sealed class FrameServer : IDisposable
     public long Decoded { get; private set; }
     public long Seeks { get; private set; }
     public long CachedBytes { get { lock (Sync) { return Bytes; } } }
+    public string? LastError { get; private set; }
 
     public Func<string, string>? MapPath { get; set; }
 
@@ -118,6 +120,7 @@ internal sealed class FrameServer : IDisposable
 
     public GpuFrame? Wait(string FilePath, double Time, CancellationToken Cancellation)
     {
+        long Deadline = Environment.TickCount64 + Config.FrameWaitSeconds * 1000;
         lock (Sync)
         {
             while (true)
@@ -131,6 +134,12 @@ internal sealed class FrameServer : IDisposable
 
                 if (Disposed || Cancellation.IsCancellationRequested || Lanes.Any(Lane => Lane.Failed && Lane.FilePath.Equals(FilePath, StringComparison.OrdinalIgnoreCase)))
                 {
+                    return null;
+                }
+
+                if (Environment.TickCount64 > Deadline)
+                {
+                    LastError = $"No frame from {Path.GetFileName(FilePath)} at {Time:0.###}s after {Config.FrameWaitSeconds} seconds";
                     return null;
                 }
 
@@ -299,7 +308,27 @@ internal sealed class FrameServer : IDisposable
                     continue;
                 }
 
-                if (!Decode(Lane, Missing, Horizon, Generation))
+                bool Progressed;
+                try
+                {
+                    Progressed = Decode(Lane, Missing, Horizon, Generation);
+                }
+                catch (Exception Error)
+                {
+                    Lane.Decoder?.Dispose();
+                    Lane.Decoder = null;
+                    lock (Sync)
+                    {
+                        LastError = $"{Path.GetFileName(Lane.FilePath)}: {Error.Message}";
+                        Lane.Failed = Lane.Software || !AllowHardware;
+                        Lane.Software = true;
+                        Monitor.PulseAll(Sync);
+                    }
+
+                    Progressed = false;
+                }
+
+                if (!Progressed)
                 {
                     Lane.Wake.WaitOne(250);
                 }
@@ -315,12 +344,13 @@ internal sealed class FrameServer : IDisposable
     {
         try
         {
-            Lane.Decoder ??= SourceDecoder.Open(MapPath?.Invoke(Lane.FilePath) ?? Lane.FilePath, AllowHardware);
+            Lane.Decoder ??= SourceDecoder.Open(MapPath?.Invoke(Lane.FilePath) ?? Lane.FilePath, AllowHardware && !Lane.Software);
         }
-        catch (Exception)
+        catch (Exception Error)
         {
             lock (Sync)
             {
+                LastError = $"{Path.GetFileName(Lane.FilePath)}: {Error.Message}";
                 Lane.Failed = true;
                 Monitor.PulseAll(Sync);
             }
