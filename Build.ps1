@@ -42,15 +42,45 @@ if (-not $FfmpegPath) {
     $FfmpegPath = Join-Path $FfmpegCachePath "ffmpeg.exe"
 }
 
+function Invoke-Download([string]$Url, [string]$OutFile) {
+    for ($Attempt = 1; ; $Attempt++) {
+        try {
+            Invoke-WebRequest $Url -OutFile $OutFile -UseBasicParsing
+            return
+        }
+        catch {
+            if ($Attempt -ge 3) {
+                throw
+            }
+
+            Start-Sleep -Seconds (10 * $Attempt)
+        }
+    }
+}
+
 if (-not (Test-Path $FfmpegPath)) {
     $DownloadPath = Join-Path $env:TEMP "SequenceFfmpeg-$([Guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Force -Path $DownloadPath | Out-Null
     try {
         $ArchivePath = Join-Path $DownloadPath "ffmpeg.zip"
         $HashPath = Join-Path $DownloadPath "ffmpeg.zip.sha256"
-        Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $ArchivePath
-        Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256" -OutFile $HashPath
-        $ExpectedHash = ((Get-Content $HashPath -Raw).Trim() -split "\s+")[0]
+        try {
+            Invoke-Download "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" $ArchivePath
+            Invoke-Download "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256" $HashPath
+            $ExpectedHash = ((Get-Content $HashPath -Raw).Trim() -split "\s+")[0]
+        }
+        catch {
+            Write-Host "gyan.dev didn't answer ($($_.Exception.Message)), using its GitHub mirror"
+            $Release = Invoke-RestMethod "https://api.github.com/repos/GyanD/codexffmpeg/releases/latest"
+            $Asset = $Release.assets | Where-Object { $_.name -like "*-essentials_build.zip" } | Select-Object -First 1
+            if (-not $Asset -or -not $Asset.digest) {
+                throw "The GitHub mirror has no essentials build with a published hash."
+            }
+
+            Invoke-Download $Asset.browser_download_url $ArchivePath
+            $ExpectedHash = $Asset.digest -replace "^sha256:", ""
+        }
+
         $ActualHash = (Get-FileHash $ArchivePath -Algorithm SHA256).Hash
         if ($ActualHash -ne $ExpectedHash) {
             throw "The downloaded FFmpeg archive did not match its published SHA-256 hash."
@@ -74,7 +104,7 @@ if (-not (Test-Path (Join-Path $VideoLibraryPath "avcodec-63.dll"))) {
     New-Item -ItemType Directory -Force -Path $DownloadPath | Out-Null
     try {
         $ArchivePath = Join-Path $DownloadPath "ffmpeg.zip"
-        Invoke-WebRequest "https://github.com/SuRGeoNix/FFmpeg/releases/download/flyleaf-20261122/ffmpeg-flyleaf-53b08558ea-win64-lgpl-shared.zip" -OutFile $ArchivePath
+        Invoke-Download "https://github.com/SuRGeoNix/FFmpeg/releases/download/flyleaf-20261122/ffmpeg-flyleaf-53b08558ea-win64-lgpl-shared.zip" $ArchivePath
         if ((Get-FileHash $ArchivePath -Algorithm SHA256).Hash -ne "1AE79CBE67C969CB0BC8547DE2DF22DE023BC7727A67A176BA1D65B851CDE826") {
             throw "The downloaded video libraries did not match their pinned SHA-256 hash."
         }

@@ -16,6 +16,11 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - uses: actions/cache@v4
+        with:
+          path: builds/cache
+          key: media-tools-${{ hashFiles('Build.ps1') }}
+
       - name: Fetch FFmpeg
         shell: pwsh
         run: .\Build.ps1 -PrepareOnly
