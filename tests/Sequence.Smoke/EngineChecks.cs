@@ -45,15 +45,19 @@ internal static class EngineChecks
                 await Run(Ffmpeg, ["-y", "-display_rotation", "90", "-i", Upright, "-c", "copy", FilePath]);
             }
 
+            Step("  probe");
             MediaAsset Asset = new() { FilePath = FilePath, Name = Fixture.Name, Kind = MediaKind.Video };
             await MediaImportService.ProbeAsync(Asset);
+            Step("  reference");
             Check(!Fixture.Rotate || Asset.Height > Asset.Width, "Rotated video should probe as portrait");
             byte[] Expected = await Reference(Ffmpeg, FilePath, Fixture.Time, Asset.Width, Asset.Height);
             foreach (bool Hardware in new[] { true, false })
             {
                 ProjectState Project = new() { CanvasWidth = Asset.Width, CanvasHeight = Asset.Height, FramesPerSecond = 30 };
                 Project.Tracks[0].Clips.Add(new TimelineClip { Asset = Asset, FilePath = FilePath, Kind = MediaKind.Video, OutPoint = Asset.Duration, Fit = FitMode.Fit });
+                Step($"  render, hardware decoding {Hardware}");
                 using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>(), Hardware);
+                Step("  renderer ready");
                 double Error = Difference(Expected, Renderer.RenderOne(Fixture.Time));
                 Check(Error < 4, $"{Fixture.Name} with hardware decoding {(Hardware ? "on" : "off")} is {Error:0.0} levels away from FFmpeg's own decode. {Renderer.DecodeError}");
             }
