@@ -49,9 +49,10 @@ public sealed class PlaybackEngine : IDisposable
     private readonly DispatcherTimer IdleTimer;
     private readonly Dispatcher Ui = Dispatcher.CurrentDispatcher;
     private readonly Image? Screen;
-    private readonly ViewerSurface? Surface;
-    private readonly FrameServer? Frames;
-    private readonly Compositor? Compositor;
+    private ViewerSurface? Surface;
+    private FrameServer? Frames;
+    private Compositor? Compositor;
+    private bool VideoTried;
     private double LastPlayhead = -1;
     private int LastSignature;
     private bool FrameWaiting;
@@ -70,9 +71,33 @@ public sealed class PlaybackEngine : IDisposable
         this.ViewModel = ViewModel;
         this.Screen = Screen;
         IdleTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(Config.IdleTickMilliseconds), DispatcherPriority.Render, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
-        if (Screen is null || !Gpu.Start())
+    }
+
+    public event Action? FramePresented;
+
+    public bool HasVideo => EnsureVideo();
+    internal FrameServer? FrameServer => Frames;
+    public long PresentedFrames => Surface?.Presented ?? 0;
+    public double ShownSeconds { get; private set; } = double.NaN;
+    public double PreviewScale { get; private set; } = 1;
+
+    private bool EnsureVideo()
+    {
+        if (Surface is not null)
         {
-            return;
+            return true;
+        }
+
+        if (VideoTried || Screen is null)
+        {
+            return false;
+        }
+
+        VideoTried = true;
+        if (!Gpu.Start())
+        {
+            ViewModel.Status = $"The viewer couldn't start the video engine. {Gpu.Failure}";
+            return false;
         }
 
         Frames = new FrameServer(EngineSettings.Current.FrameMemoryBytes, ThreadPriority.AboveNormal)
@@ -93,15 +118,8 @@ public sealed class PlaybackEngine : IDisposable
         Compositor = new Compositor(Frames) { TextImage = TextImage };
         Surface = new ViewerSurface();
         Screen.Source = Surface.Image;
+        return true;
     }
-
-    public event Action? FramePresented;
-
-    public bool HasVideo => Surface is not null;
-    internal FrameServer? FrameServer => Frames;
-    public long PresentedFrames => Surface?.Presented ?? 0;
-    public double ShownSeconds { get; private set; } = double.NaN;
-    public double PreviewScale { get; private set; } = 1;
 
     public void Toggle()
     {
@@ -292,12 +310,12 @@ public sealed class PlaybackEngine : IDisposable
 
     private void RenderVideo()
     {
-        if (Frames is null || Compositor is null || Surface is null || Screen is null)
+        ProjectState Project = ViewModel.Project;
+        if (Surface is null && (ViewModel.IsTimelineEmpty || !EnsureVideo()) || Frames is null || Compositor is null || Surface is null)
         {
             return;
         }
 
-        ProjectState Project = ViewModel.Project;
         double Time = ViewModel.PlayheadSeconds;
         bool Playing = ViewModel.IsPlaying;
         UpdateProxies(Project);

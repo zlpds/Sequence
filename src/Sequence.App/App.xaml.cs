@@ -16,6 +16,7 @@ public partial class App : Application
             return;
         }
 
+        _ = Task.Run(Engine.Gpu.Start);
         ThemeService.LoadSaved();
         _ = Task.Run(() => Engine.ProxyService.Trim(Engine.EngineSettings.Current.CacheDiskBytes));
         MainWindow = new MainWindow();
