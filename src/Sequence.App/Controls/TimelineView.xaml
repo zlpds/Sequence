@@ -113,6 +113,7 @@
                 </Canvas.RenderTransform>
                 <Border Canvas.Left="{Binding RangeStartX}" Width="{Binding RangeWidth}" Height="26" Background="{DynamicResource SelectionBrush}" Opacity="0.65"
                         Visibility="{Binding HasRange, Converter={StaticResource BooleanToVisibility}}" />
+                <local:RulerTicks Marks="{Binding RulerMarks}" IsHitTestVisible="False" />
                 <ItemsControl ItemsSource="{Binding Project.Markers}" IsHitTestVisible="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -135,12 +136,11 @@
                         <DataTemplate>
                             <Grid>
                                 <Path Data="M 0,0 L 10,0 L 10,8 L 5,13 L 0,8 Z" Fill="{Binding Color}" Margin="-5,0,0,0" />
-                                <TextBlock Text="{Binding Name}" Margin="8,2,0,0" FontSize="10" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="{Binding Name}" Margin="7,1,0,0" Padding="2,1" FontSize="10" MaxWidth="160" TextTrimming="CharacterEllipsis" VerticalAlignment="Top" HorizontalAlignment="Left" Background="{DynamicResource RulerBrush}" Foreground="{DynamicResource TextBrush}" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <local:RulerTicks Marks="{Binding RulerMarks}" IsHitTestVisible="False" />
                 <Path Canvas.Left="{Binding PlayheadX}" Canvas.Top="12" Data="M -6,0 L 6,0 L 6,6 L 0,13 L -6,6 Z" Fill="{DynamicResource PlayheadBrush}" IsHitTestVisible="False" />
             </Canvas>
         </Border>

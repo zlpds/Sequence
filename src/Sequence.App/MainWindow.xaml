@@ -166,6 +166,7 @@
                     <TextBox Text="{Binding Project.ProjectName, UpdateSourceTrigger=PropertyChanged}"
                              Style="{StaticResource BareTextBox}"
                              MinWidth="80"
+                             MaxWidth="360"
                              TextAlignment="Center"
                              FontWeight="SemiBold"
                              ToolTip="Project name"

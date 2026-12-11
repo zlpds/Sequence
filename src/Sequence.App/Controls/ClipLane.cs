@@ -142,7 +142,18 @@ public sealed class ClipLane : FrameworkElement
         }
 
         (Drawing Name, double NameWidth) = Label(Clip.Name, Ink, 11, Scale, false);
+        bool Overflows = !Narrow && X + NameWidth > Area.Right - 4;
+        if (Overflows)
+        {
+            Context.PushClip(new RectangleGeometry(new Rect(Area.X, Area.Y, Math.Max(0, Area.Width - 4), Area.Height)));
+        }
+
         Put(Context, Name, X, Area.Y + 1);
+        if (Overflows)
+        {
+            Context.Pop();
+        }
+
         string Badge = Clip.Speed != 1 || Clip.Reverse || Clip.IsFrozen || Clip.Animation.Count > 0 ? Clip.Badge : "";
         if (Badge.Length > 0 && NameWidth + 60 < Area.Right - X)
         {

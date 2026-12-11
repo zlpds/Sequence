@@ -77,6 +77,11 @@ public static class Program
             Editor.PlayheadSeconds = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Image).Start + 1;
             Editor.AddText();
             Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Text);
+            Editor.SelectedClip.OutPoint = 5;
+            Editor.SelectedClip.Text = "Also basic ai, we have a TON in the works and this title keeps going well past its clip";
+            Editor.AddMarker();
+            Editor.Project.Markers[^1].Name = "A marker with a name far too long to fit between its neighbours";
+            Editor.Project.ProjectName = "A project whose name is long enough to run into the menus and the export button";
             Editor.Project.ShowSafeAreas = true;
         }
 
