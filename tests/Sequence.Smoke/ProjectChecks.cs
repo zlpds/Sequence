@@ -18,6 +18,11 @@ internal static class ProjectChecks
                 {
                     await History(Folder, Video);
                     await Archive(Folder, Video, Music);
+                    while (MediaImportService.Probing)
+                    {
+                        await Task.Delay(50);
+                    }
+
                     Done.SetResult();
                 }
                 catch (Exception Error)

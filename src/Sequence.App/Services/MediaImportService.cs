@@ -33,6 +33,8 @@ public sealed class MediaImportService
     private static readonly SemaphoreSlim ProbeWorkers = new(Config.ImportWorkers);
     private static long PeakCacheBytes;
 
+    internal static bool Probing => ProbeWorkers.CurrentCount < Config.ImportWorkers;
+
     private static readonly string ThumbnailFolder = Path.Combine(Config.DataFolder, "Thumbnails");
 
     internal static readonly string AudioFolder = Path.Combine(Config.DataFolder, "Audio");
