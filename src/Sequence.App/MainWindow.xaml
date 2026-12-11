@@ -84,6 +84,13 @@
                         </MenuItem>
                         <MenuItem Header="_Timeline">
                             <MenuItem Tag="add-text" Header="Add text" Click="AddTextClick" />
+                            <MenuItem Tag="adjustment" Header="Add adjustment layer" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="new-timeline" Header="New timeline" Click="CommandClick" />
+                            <MenuItem Tag="nest" Header="Nest selection into a compound clip" Click="CommandClick" />
+                            <MenuItem Tag="open-compound" Header="Open compound clip" Click="CommandClick" />
+                            <MenuItem Tag="break-apart" Header="Break compound clip apart" Click="CommandClick" />
+                            <Separator />
                             <MenuItem Tag="add-video-track" Header="Add video track" Click="AddVideoTrackClick" />
                             <MenuItem Tag="add-audio-track" Header="Add audio track" Click="AddAudioTrackClick" />
                             <Separator />

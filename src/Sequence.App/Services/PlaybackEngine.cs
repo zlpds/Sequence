@@ -216,6 +216,29 @@ public sealed class PlaybackEngine : IDisposable
     private ProjectState? SourceCache;
     private MediaAsset? SourceCacheAsset;
 
+    private ProjectState? FlatCache;
+    private int FlatVersion = -1;
+
+    private ProjectState AudioProject
+    {
+        get
+        {
+            ProjectState Viewer = ViewerProject;
+            if (Viewer != ViewModel.Project || !Viewer.AllClips.Any(Clip => Clip.Kind == MediaKind.Sequence))
+            {
+                return Viewer;
+            }
+
+            if (FlatCache is null || FlatVersion != ViewModel.TimelineVersion)
+            {
+                FlatCache = ProjectService.Flatten(Viewer);
+                FlatVersion = ViewModel.TimelineVersion;
+            }
+
+            return FlatCache;
+        }
+    }
+
     private ProjectState ViewerProject
     {
         get
@@ -461,7 +484,7 @@ public sealed class PlaybackEngine : IDisposable
 
     private void SyncAudio()
     {
-        ProjectState Project = ViewerProject;
+        ProjectState Project = AudioProject;
         List<Track> Tracks = Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ToList();
         foreach (Track Stale in Voices.Keys.Except(Tracks).ToList())
         {
@@ -491,7 +514,7 @@ public sealed class PlaybackEngine : IDisposable
                 Voices[Track] = Voice;
             }
 
-            TimelineClip? Clip = Project == ViewModel.Project ? ViewModel.ClipAt(Track, Time) : Track.Clips.FirstOrDefault(Candidate => Time >= Candidate.Start && Time < Candidate.End);
+            TimelineClip? Clip = Project == ViewModel.Project && ViewModel.Project.Tracks.Contains(Track) ? ViewModel.ClipAt(Track, Time) : Track.Clips.FirstOrDefault(Candidate => Time >= Candidate.Start && Time < Candidate.End);
             TimelineClip? Previous = Voice.Clip;
             bool ClipChanged = Previous != Clip;
             bool Seamless = ClipChanged && Previous is not null && Clip is not null && Continues(Previous, Clip);
@@ -569,7 +592,7 @@ public sealed class PlaybackEngine : IDisposable
 
     private void PrefetchAudio(Voice Voice, Track Track, double Time)
     {
-        TimelineClip? Next = ViewerProject == ViewModel.Project ? ViewModel.NextClipAfter(Track, Time) : Track.Clips.FirstOrDefault(Candidate => Candidate.Start > Time);
+        TimelineClip? Next = AudioProject == ViewModel.Project ? ViewModel.NextClipAfter(Track, Time) : Track.Clips.FirstOrDefault(Candidate => Candidate.Start > Time);
         string? Source = AudioSource(Next);
         if (Next is null || Voice.Clip is not null && Continues(Voice.Clip, Next) || SamePath(Source, Voice.Active.FilePath))
         {

@@ -30,7 +30,22 @@ public sealed class ProjectState : ObservableObject
     private string? CoverImageValue;
 
     [JsonPropertyOrder(-1)]
-    public int FormatVersion { get; set; } = Config.ProjectFormatVersion;
+    public int FormatVersion
+    {
+        get => Sequences.Count > 0 || OpenSequenceId != Guid.Empty ? 2 : 1;
+        set => FormatVersionRead = value;
+    }
+
+    [JsonIgnore]
+    public int FormatVersionRead { get; private set; } = 1;
+
+    private ObservableCollection<Track> TracksValue =
+    [
+        new() { Name = "V1", Kind = TrackKind.Video },
+        new() { Name = "A1", Kind = TrackKind.Audio }
+    ];
+
+    private string OpenSequenceNameValue = "Main timeline";
 
     public string ProjectName
     {
@@ -209,11 +224,30 @@ public sealed class ProjectState : ObservableObject
 
     public ObservableCollection<TimelineMarker> Markers { get; set; } = [];
 
-    public ObservableCollection<Track> Tracks { get; set; } =
-    [
-        new() { Name = "V1", Kind = TrackKind.Video },
-        new() { Name = "A1", Kind = TrackKind.Audio }
-    ];
+    public ObservableCollection<Track> Tracks
+    {
+        get => TracksValue;
+        set => SetField(ref TracksValue, value);
+    }
+
+    public ObservableCollection<SequenceState> Sequences { get; set; } = [];
+
+    public Guid OpenSequenceId { get; set; }
+
+    public string OpenSequenceName
+    {
+        get => OpenSequenceNameValue;
+        set => SetField(ref OpenSequenceNameValue, value);
+    }
+
+    [JsonIgnore]
+    public IEnumerable<TimelineClip> EveryClip => AllClips.Concat(Sequences.SelectMany(Sequence => Sequence.Tracks).SelectMany(Track => Track.Clips));
+
+    public ObservableCollection<Track>? TracksOf(Guid Id) => Id == OpenSequenceId ? Tracks : Sequences.FirstOrDefault(Sequence => Sequence.Id == Id)?.Tracks;
+
+    public double LengthOf(Guid Id) => TracksOf(Id)?.SelectMany(Track => Track.Clips).Select(Clip => Clip.End).DefaultIfEmpty(0).Max() ?? 0;
+
+    public string NameOf(Guid Id) => Id == OpenSequenceId ? OpenSequenceName : Sequences.FirstOrDefault(Sequence => Sequence.Id == Id)?.Name ?? "";
 
     public double? RangeIn
     {
@@ -324,8 +358,27 @@ public sealed class MediaAsset : ObservableObject
     public bool IsMissing => !string.IsNullOrWhiteSpace(FilePath) && !File.Exists(FilePath);
 }
 
+public sealed class SequenceState
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "Timeline";
+    public ObservableCollection<Track> Tracks { get; set; } =
+    [
+        new() { Name = "V1", Kind = TrackKind.Video },
+        new() { Name = "A1", Kind = TrackKind.Audio }
+    ];
+}
+
 public sealed class Track : ObservableObject
 {
+    private string GroupValue = "";
+
+    public string Group
+    {
+        get => GroupValue;
+        set => SetField(ref GroupValue, value);
+    }
+
     private string NameValue = "";
     private double VolumeDbValue;
     private double PanValue;
@@ -1045,7 +1098,9 @@ public sealed class TimelineClip : ObservableObject
     public bool IsLinked => LinkId != Guid.Empty;
 
     [JsonIgnore]
-    public bool IsVisual => Kind is MediaKind.Video or MediaKind.Image;
+    public bool IsVisual => Kind is MediaKind.Video or MediaKind.Image or MediaKind.Sequence or MediaKind.Adjustment;
+
+    public Guid SequenceId { get; set; }
 
     [JsonIgnore]
     public double SourceLimit => Kind is MediaKind.Image or MediaKind.Text ? double.MaxValue : Asset?.Duration ?? OutPoint;
@@ -1376,7 +1431,9 @@ public enum MediaKind
     Video,
     Audio,
     Image,
-    Text
+    Text,
+    Sequence,
+    Adjustment
 }
 
 public enum TrackKind

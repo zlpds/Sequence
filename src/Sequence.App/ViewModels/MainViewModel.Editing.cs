@@ -219,6 +219,208 @@ public sealed partial class MainViewModel
         }
     }
 
+    public IReadOnlyList<TimelineEntry> Timelines =>
+        [new(Project.OpenSequenceId, Project.OpenSequenceName, true), .. Project.Sequences.Select(Sequence => new TimelineEntry(Sequence.Id, Sequence.Name, false))];
+
+    public bool IsNested => Project.OpenSequenceId != Guid.Empty;
+
+    public void OpenSequence(Guid Id)
+    {
+        if (Id == Project.OpenSequenceId || Project.Sequences.FirstOrDefault(Sequence => Sequence.Id == Id) is not { } Target)
+        {
+            return;
+        }
+
+        EndGesture();
+        Project.Sequences.Remove(Target);
+        Project.Sequences.Insert(Project.OpenSequenceId == Guid.Empty ? 0 : Project.Sequences.Count, new SequenceState { Id = Project.OpenSequenceId, Name = Project.OpenSequenceName, Tracks = Project.Tracks });
+        Project.OpenSequenceId = Target.Id;
+        Project.OpenSequenceName = Target.Name;
+        Project.Tracks = Target.Tracks;
+        Select([], null);
+        NotifyTracksChanged();
+        NotifyTimelineChanged();
+        PlayheadSeconds = Math.Min(PlayheadSeconds, DurationSeconds);
+        OnPropertyChanged(nameof(Timelines));
+        OnPropertyChanged(nameof(IsNested));
+        Status = $"Editing {Target.Name}";
+    }
+
+    public void NewTimeline()
+    {
+        SequenceState Created = new() { Name = $"Timeline {Project.Sequences.Count + 2}" };
+        Checkpoint(() => Project.Sequences.Add(Created));
+        OpenSequence(Created.Id);
+    }
+
+    public void RenameTimeline(string Name)
+    {
+        if (Name.Trim().Length == 0)
+        {
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            Project.OpenSequenceName = Name.Trim();
+            foreach (TimelineClip Clip in Project.EveryClip.Where(Clip => Clip.Kind == MediaKind.Sequence && Clip.SequenceId == Project.OpenSequenceId))
+            {
+                Clip.Name = Name.Trim();
+            }
+        });
+        OnPropertyChanged(nameof(Timelines));
+    }
+
+    public void NestSelection()
+    {
+        List<TimelineClip> Clips = SelectionSet.Where(CanEdit).ToList();
+        if (Clips.Count == 0)
+        {
+            Status = "Select the clips to put in a compound clip";
+            return;
+        }
+
+        double From = Clips.Min(Clip => Clip.Start);
+        double To = Clips.Max(Clip => Clip.End);
+        SequenceState Nested = new() { Name = $"Compound {Project.EveryClip.Count(Clip => Clip.Kind == MediaKind.Sequence) + 1}", Tracks = [] };
+        TimelineClip Compound = new() { Kind = MediaKind.Sequence, Name = Nested.Name, SequenceId = Nested.Id, Start = From, InPoint = 0, OutPoint = To - From };
+        Checkpoint(() =>
+        {
+            foreach (Track Track in Project.Tracks.Where(Track => Clips.Any(Clip => TrackOf(Clip) == Track)).ToList())
+            {
+                Track Copy = new() { Name = Track.Name, Kind = Track.Kind, VolumeDb = Track.VolumeDb, Pan = Track.Pan };
+                foreach (TimelineClip Clip in Track.Clips.Where(Clips.Contains).ToList())
+                {
+                    Track.Clips.Remove(Clip);
+                    Clip.Start -= From;
+                    Copy.Clips.Add(Clip);
+                }
+
+                Nested.Tracks.Add(Copy);
+            }
+
+            if (!Nested.Tracks.Any(Track => Track.Kind == TrackKind.Video))
+            {
+                Nested.Tracks.Insert(0, new Track { Name = "V1", Kind = TrackKind.Video });
+            }
+
+            Project.Sequences.Add(Nested);
+            Track Target = Project.Tracks.Where(Track => Track.Kind == TrackKind.Video && !Track.Locked).LastOrDefault() ?? AddTrack(TrackKind.Video);
+            Overwrite(Target, Compound);
+            Select([Compound], Compound);
+        });
+        OnPropertyChanged(nameof(Timelines));
+        Status = $"Made {Nested.Name}. Double-click it to open it";
+    }
+
+    public void BreakApart()
+    {
+        if (SelectedClip is not { Kind: MediaKind.Sequence } Compound || !CanEdit(Compound) || Project.TracksOf(Compound.SequenceId) is not { } Inner)
+        {
+            Status = "Select a compound clip to break apart";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            TrackOf(Compound).Clips.Remove(Compound);
+            List<TimelineClip> Placed = [];
+            foreach (Track Source in Inner)
+            {
+                Track Target = Source.Kind == TrackKind.Video
+                    ? Project.Tracks.Where(Track => Track.Kind == TrackKind.Video).Reverse().ElementAtOrDefault(Inner.Where(Track => Track.Kind == TrackKind.Video).Reverse().ToList().IndexOf(Source)) ?? AddTrack(TrackKind.Video)
+                    : Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ElementAtOrDefault(Inner.Where(Track => Track.Kind == TrackKind.Audio).ToList().IndexOf(Source)) ?? AddTrack(TrackKind.Audio);
+                foreach (TimelineClip Clip in Source.Clips.Where(Clip => Clip.End > Compound.InPoint && Clip.Start < Compound.OutPoint))
+                {
+                    TimelineClip Piece = Clip.Clone();
+                    Piece.LinkId = Clip.LinkId;
+                    if (Piece.Start < Compound.InPoint)
+                    {
+                        Piece.TrimHead(Compound.InPoint - Piece.Start);
+                        Piece.Start = Compound.InPoint;
+                    }
+
+                    if (Piece.End > Compound.OutPoint)
+                    {
+                        Piece.TrimTail(Piece.End - Compound.OutPoint);
+                    }
+
+                    Piece.Start = Compound.Start + Piece.Start - Compound.InPoint;
+                    Overwrite(Target, Piece);
+                    Placed.Add(Piece);
+                }
+            }
+
+            if (!Project.EveryClip.Any(Clip => Clip.Kind == MediaKind.Sequence && Clip.SequenceId == Compound.SequenceId))
+            {
+                foreach (SequenceState Unused in Project.Sequences.Where(Sequence => Sequence.Id == Compound.SequenceId).ToList())
+                {
+                    Project.Sequences.Remove(Unused);
+                }
+            }
+
+            Select(Placed, null);
+        });
+        OnPropertyChanged(nameof(Timelines));
+        Status = "Broke the compound clip apart";
+    }
+
+    public void OpenSelectedCompound()
+    {
+        if (SelectedClip is { Kind: MediaKind.Sequence } Compound)
+        {
+            OpenSequence(Compound.SequenceId);
+        }
+    }
+
+    public void AddAdjustmentLayer()
+    {
+        Checkpoint(() =>
+        {
+            Track Top = Project.Tracks.FirstOrDefault(Track => Track.Kind == TrackKind.Video && !Track.Locked && ClipAt(Track, PlayheadSeconds) is null
+                && !Track.Clips.Any(Clip => Clip.Start < PlayheadSeconds + Config.AdjustmentSeconds && Clip.End > PlayheadSeconds)) ?? AddTrack(TrackKind.Video);
+            TimelineClip Layer = new() { Kind = MediaKind.Adjustment, Name = "Adjustment", Start = PlayheadSeconds, OutPoint = Config.AdjustmentSeconds };
+            Overwrite(Top, Layer);
+            Select([Layer], Layer);
+        });
+        Status = "Added an adjustment layer. Its scale, position, rotation and opacity apply to everything below it";
+    }
+
+    public void GroupWithNext(Track Track)
+    {
+        int Index = Project.Tracks.IndexOf(Track);
+        Track? Next = Project.Tracks.Skip(Index + 1).FirstOrDefault();
+        if (Next is null)
+        {
+            Status = "There's no track below to group with";
+            return;
+        }
+
+        string Name = Track.Group.Length > 0 ? Track.Group : Next.Group.Length > 0 ? Next.Group : $"Group {Project.Tracks.Select(Item => Item.Group).Where(Group => Group.Length > 0).Distinct().Count() + 1}";
+        Checkpoint(() => (Track.Group, Next.Group) = (Name, Name));
+        Status = $"{Track.Name} and {Next.Name} are in {Name}. Muting or locking one does all of them";
+    }
+
+    public void Ungroup(Track Track) => Checkpoint(() => Track.Group = "");
+
+    public void SyncGroup(Track Source)
+    {
+        if (Source.Group.Length == 0)
+        {
+            return;
+        }
+
+        foreach (Track Member in Project.Tracks.Where(Track => Track != Source && Track.Group == Source.Group))
+        {
+            Member.Mute = Source.Mute;
+            Member.Locked = Source.Locked;
+            if (Member.Kind == Source.Kind)
+            {
+                Member.Solo = Source.Solo;
+            }
+        }
+    }
+
     public void RippleMove(IReadOnlyList<(TimelineClip Clip, double OriginalStart)> Moved)
     {
         HashSet<TimelineClip> Set = [.. Moved.Select(Item => Item.Clip)];
@@ -1039,6 +1241,11 @@ public sealed partial class MainViewModel
             Syncing = false;
         }
     }
+}
+
+public sealed record TimelineEntry(Guid Id, string Name, bool IsOpen)
+{
+    public override string ToString() => Name;
 }
 
 public sealed class AnimatedValues(MainViewModel Owner) : INotifyPropertyChanged

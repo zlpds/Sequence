@@ -53,7 +53,7 @@ public sealed partial class MainViewModel : ObservableObject
             ProjectValue = value;
             SelectionSet.Clear();
             Dictionary<Guid, MediaAsset> Assets = value.Assets.ToDictionary(Asset => Asset.Id);
-            foreach (TimelineClip Clip in value.AllClips)
+            foreach (TimelineClip Clip in value.EveryClip)
             {
                 Clip.Asset = Assets.GetValueOrDefault(Clip.AssetId);
             }
@@ -62,6 +62,8 @@ public sealed partial class MainViewModel : ObservableObject
             AssetViewValue = CreateAssetView();
             OnPropertyChanged(nameof(Project));
             OnPropertyChanged(nameof(AssetView));
+            OnPropertyChanged(nameof(Timelines));
+            OnPropertyChanged(nameof(IsNested));
             NotifyTracksChanged();
             NotifyRangeChanged();
             OnPropertyChanged(nameof(MissingMediaCount));
@@ -1085,7 +1087,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Asset.FilePath = FilePath;
             Asset.Name = Path.GetFileName(FilePath);
-            foreach (TimelineClip Clip in Project.AllClips.Where(Clip => Clip.AssetId == Asset.Id))
+            foreach (TimelineClip Clip in Project.EveryClip.Where(Clip => Clip.AssetId == Asset.Id))
             {
                 Clip.FilePath = FilePath;
                 Clip.Name = Asset.Name;
@@ -1098,7 +1100,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void RemoveUnusedMedia()
     {
-        HashSet<Guid> Used = Project.AllClips.Select(Clip => Clip.AssetId).ToHashSet();
+        HashSet<Guid> Used = Project.EveryClip.Select(Clip => Clip.AssetId).ToHashSet();
         List<MediaAsset> Unused = Project.Assets.Where(Asset => !Used.Contains(Asset.Id)).ToList();
         if (Unused.Count == 0)
         {
@@ -1241,8 +1243,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void Redo() => Travel(RedoStack, UndoStack, "Redid edit");
 
+    public int TimelineVersion { get; private set; }
+
     public void NotifyTimelineChanged()
     {
+        TimelineVersion++;
         RebuildTimelineIndex();
         OnPropertyChanged(nameof(TimelineWidth));
         OnPropertyChanged(nameof(DurationLabel));

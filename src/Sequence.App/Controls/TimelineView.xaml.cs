@@ -62,6 +62,20 @@ public partial class TimelineView : UserControl
     public TimelineView()
     {
         InitializeComponent();
+        DataContextChanged += (_, Event) =>
+        {
+            if (Event.NewValue is MainViewModel Model)
+            {
+                Model.PropertyChanged += (_, Change) =>
+                {
+                    if (Change.PropertyName is nameof(MainViewModel.Timelines) or nameof(MainViewModel.Project))
+                    {
+                        Dispatcher.BeginInvoke(ShowOpenTimeline);
+                    }
+                };
+                Dispatcher.BeginInvoke(ShowOpenTimeline);
+            }
+        };
     }
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;
@@ -160,6 +174,14 @@ public partial class TimelineView : UserControl
         }
 
         Pressed = Clip;
+        if (Event.ClickCount == 2 && Clip.Kind == MediaKind.Sequence)
+        {
+            Mode = DragMode.None;
+            Surface.ReleaseMouseCapture();
+            ViewModel.OpenSequence(Clip.SequenceId);
+            return;
+        }
+
         if (!ViewModel.CanEdit(Clip))
         {
             ViewModel.SelectedClip = Clip;
@@ -642,7 +664,58 @@ public partial class TimelineView : UserControl
         }
     }
 
-    private void TrackLockClick(object Sender, RoutedEventArgs Event) => ViewModel.NotifyTrackLockChanged();
+    private void TrackLockClick(object Sender, RoutedEventArgs Event)
+    {
+        if (((FrameworkElement)Sender).DataContext is Track Track)
+        {
+            ViewModel.SyncGroup(Track);
+        }
+
+        ViewModel.NotifyTrackLockChanged();
+    }
+
+    private void TrackToggleClick(object Sender, RoutedEventArgs Event)
+    {
+        if (((FrameworkElement)Sender).DataContext is Track Track)
+        {
+            ViewModel.SyncGroup(Track);
+        }
+    }
+
+    private void GroupTrackClick(object Sender, RoutedEventArgs Event)
+    {
+        if (((FrameworkElement)Sender).DataContext is Track Track)
+        {
+            ViewModel.GroupWithNext(Track);
+        }
+    }
+
+    private void UngroupTrackClick(object Sender, RoutedEventArgs Event)
+    {
+        if (((FrameworkElement)Sender).DataContext is Track Track)
+        {
+            ViewModel.Ungroup(Track);
+        }
+    }
+
+    private bool Picking;
+
+    private void TimelineChanged(object Sender, SelectionChangedEventArgs Event)
+    {
+        if (!Picking && TimelineBox.SelectedItem is TimelineEntry { IsOpen: false } Entry)
+        {
+            ViewModel.OpenSequence(Entry.Id);
+        }
+    }
+
+    public void ShowOpenTimeline()
+    {
+        Picking = true;
+        TimelineBox.SelectedIndex = 0;
+        Picking = false;
+    }
+
+    private void NewTimelineClick(object Sender, RoutedEventArgs Event) => ViewModel.NewTimeline();
 
     private void FitClick(object Sender, RoutedEventArgs Event) => ViewModel.SetFit(Enum.Parse<FitMode>((string)((FrameworkElement)Sender).Tag));
 

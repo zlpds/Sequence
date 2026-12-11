@@ -10,12 +10,14 @@ internal readonly record struct Layer(TimelineClip Clip, double SourceTime, Rect
 
 internal static class RenderPlan
 {
-    public static List<Layer> At(ProjectState Project, double Time)
+    public static List<Layer> At(ProjectState Project, double Time) => At(Project, Project.Tracks, Time, 0);
+
+    private static List<Layer> At(ProjectState Project, IEnumerable<Track> Tracks, double Time, int Depth)
     {
         double Width = Project.CanvasWidth;
         double Height = Project.CanvasHeight;
         List<Layer> Layers = [];
-        foreach (Track Track in Project.Tracks.Where(Track => Track.Kind == TrackKind.Video && !Track.Mute).Reverse())
+        foreach (Track Track in Tracks.Where(Track => Track.Kind == TrackKind.Video && !Track.Mute).Reverse())
         {
             List<TimelineClip> Clips = Track.Clips.OrderBy(Clip => Clip.Start).ToList();
             for (int Index = 0; Index < Clips.Count; Index++)
@@ -43,6 +45,24 @@ internal static class RenderPlan
                 }
 
                 double SourceTime = Clip.SourceTimeAt(Local);
+                if (Clip.Kind is MediaKind.Sequence or MediaKind.Adjustment)
+                {
+                    double Strength = Math.Min(FadeIn > 0 ? Local / FadeIn : 1, Tail == 0 && Clip.FadeOutSeconds > 0 ? (Length - Local) / Clip.FadeOutSeconds : 1)
+                        * Clip.ValueAt("Opacity", Local, Clip.Opacity);
+                    int From = Layers.Count;
+                    if (Clip.Kind == MediaKind.Sequence && Depth < Config.MaximumNesting && Project.TracksOf(Clip.SequenceId) is { } Inner)
+                    {
+                        Layers.AddRange(At(Project, Inner, SourceTime, Depth + 1));
+                    }
+                    else
+                    {
+                        From = 0;
+                    }
+
+                    Group(Layers, From, Clip, Local, Math.Clamp(Strength, 0, 1), Width, Height);
+                    continue;
+                }
+
                 double AlphaFadeIn = Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight ? Clip.FadeInSeconds : FadeIn;
                 double FadeOut = Tail > 0 ? 0 : Clip.FadeOutSeconds;
                 double Fade = Math.Min(AlphaFadeIn > 0 ? Local / AlphaFadeIn : 1, FadeOut > 0 ? (Length - Local) / FadeOut : 1);
@@ -91,6 +111,44 @@ internal static class RenderPlan
             _ => 0
         };
         return (Tail, Math.Max(FadeIn, Clip.FadeInSeconds));
+    }
+
+    private static void Group(List<Layer> Layers, int From, TimelineClip Clip, double Local, double Alpha, double Width, double Height)
+    {
+        double Zoom = Clip.ValueAt("Zoom", Local, Clip.Zoom);
+        double Turn = Clip.ValueAt("Rotation", Local, Clip.Rotation);
+        double ShiftX = Clip.ValueAt("OffsetX", Local, Clip.OffsetX) * Width;
+        double ShiftY = Clip.ValueAt("OffsetY", Local, Clip.OffsetY) * Height;
+        if (Zoom == 1 && Turn == 0 && ShiftX == 0 && ShiftY == 0 && Alpha >= 1)
+        {
+            return;
+        }
+
+        double Cos = Math.Cos(Turn * Math.PI / 180);
+        double Sin = Math.Sin(Turn * Math.PI / 180);
+        Point Middle = new(Width / 2, Height / 2);
+        Rect Move(Rect Area, bool Anchor)
+        {
+            Point Centre = Anchor ? new(Area.X, Area.Y) : new(Area.X + Area.Width / 2, Area.Y + Area.Height / 2);
+            double X = (Centre.X - Middle.X) * Zoom;
+            double Y = (Centre.Y - Middle.Y) * Zoom;
+            Point Placed = new(Middle.X + X * Cos - Y * Sin + ShiftX, Middle.Y + X * Sin + Y * Cos + ShiftY);
+            return Anchor ? new Rect(Placed.X, Placed.Y, 0, 0) : new Rect(Placed.X - Area.Width * Zoom / 2, Placed.Y - Area.Height * Zoom / 2, Area.Width * Zoom, Area.Height * Zoom);
+        }
+
+        for (int Index = From; Index < Layers.Count; Index++)
+        {
+            Layer Item = Layers[Index];
+            bool Text = Item.Clip.Kind == MediaKind.Text;
+            Layers[Index] = Item with
+            {
+                Destination = Move(Item.Destination, Text),
+                Backdrop = Item.Backdrop is { } Backdrop ? Move(Backdrop, false) : null,
+                Rotation = Item.Rotation + Turn,
+                Scale = Text ? Item.Scale * Zoom : Item.Scale,
+                Alpha = Item.Alpha * Alpha
+            };
+        }
     }
 
     private static Layer Blend(Layer Layer)

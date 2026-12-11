@@ -198,9 +198,34 @@ internal static class EngineChecks
 
         Check(Exported.Distinct().Count() > Times.Count / 2, "Exported frames should change over time");
         using OffscreenRenderer Preview = new(Project, Texts);
-        foreach (int Index in new[] { 40, 3, 25, 31, 12, 47, 0 })
+        foreach (int Index in new[] { 40, 3, 25, 31, 33, 12, 47, 0 })
         {
             Check(Hash(Preview.RenderOne(Times[Index])) == Exported[Index], $"Preview frame {Index} should match the exported frame exactly");
+        }
+
+        Project.Assets.Add(Wide);
+        Project.Assets.Add(Phone);
+        foreach (TimelineClip Clip in Project.AllClips.Where(Clip => Clip.Asset is not null))
+        {
+            Clip.AssetId = Clip.Asset!.Id;
+        }
+
+        ProjectState Nested = ProjectService.Relink(ProjectService.Deserialize(ProjectService.Serialize(Project)));
+        SequenceState Inner = new() { Name = "Compound", Tracks = [new Track { Name = "V1", Kind = TrackKind.Video }] };
+        foreach (TimelineClip Clip in Nested.Tracks[1].Clips.ToList())
+        {
+            Nested.Tracks[1].Clips.Remove(Clip);
+            Inner.Tracks[0].Clips.Add(Clip);
+        }
+
+        Nested.Sequences.Add(Inner);
+        Nested.Tracks[1].Clips.Add(new TimelineClip { Kind = MediaKind.Sequence, SequenceId = Inner.Id, OutPoint = Nested.LengthOf(Inner.Id) });
+        Dictionary<TimelineClip, GpuFrame?> NestedTexts = await FfmpegExportService.TextImagesAsync(Nested);
+        using OffscreenRenderer Flat = new(Nested, NestedTexts);
+        foreach (int Index in new[] { 5, 28, 33, 45 })
+        {
+            string Plans = string.Join(" || ", new[] { Project, Nested }.Select(Item => string.Join(";", RenderPlan.At(Item, Times[Index]).Select(Layer => $"{Layer.Clip.Kind}@{Layer.SourceTime:0.####} {Layer.Destination} a{Layer.Alpha:0.####} r{Layer.Rotation} s{Layer.Scale} b{Layer.Backdrop}"))));
+            Check(Hash(Flat.RenderOne(Times[Index])) == Exported[Index], $"A compound clip should render frame {Index} exactly like its contents laid out flat: {Plans}");
         }
     }
 

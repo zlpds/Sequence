@@ -16,7 +16,69 @@ internal static class EditChecks
         Keyframes();
         SharedEdits();
         ExportGraph();
+        Nesting();
     }
+
+    private static void Nesting()
+    {
+        MainViewModel Editor = Timeline((0, 0, 2), (2, 10, 13), (5, 20, 21));
+        List<TimelineClip> Clips = Video(Editor);
+        Clips[1].Zoom = 1.5;
+        Clips[2].Animation = [new("Opacity", 0, 0.2), new("Opacity", 1, 1)];
+        double[] Times = [0.5, 2.25, 4.9, 5.5];
+        List<string> Before = Times.Select(Time => Describe(RenderPlan.At(Editor.Project, Time))).ToList();
+        List<string> SoundBefore = Sounds(Editor.Project);
+        Editor.Select([Clips[1], Clips[2]], Clips[1]);
+        Editor.NestSelection();
+        TimelineClip Compound = Video(Editor).Single(Clip => Clip.Kind == MediaKind.Sequence);
+        Check(Editor.Project.Sequences.Count == 1 && Near(Compound.Start, 2) && Near(Compound.Duration, 4) && Editor.Project.Tracks[1].Clips.Count == 1,
+            "Nesting should move the clips and their sound into a compound clip of the same length");
+        Check(Times.Select(Time => Describe(RenderPlan.At(Editor.Project, Time))).SequenceEqual(Before), "A compound clip should render exactly like its contents laid out flat");
+        Check(Sounds(ProjectService.Flatten(Editor.Project)).SequenceEqual(SoundBefore), "A compound clip's sound should flatten to the same clips");
+        ProjectState Saved = ProjectService.Deserialize(ProjectService.Serialize(Editor.Project));
+        Check(Saved.FormatVersion == 2 && Saved.Sequences.Count == 1 && new ProjectState().FormatVersion == 1, "Projects with extra timelines should save as format 2, others stay at 1");
+        bool Refused = false;
+        try
+        {
+            ProjectService.Deserialize(ProjectService.Serialize(Editor.Project).Replace("\"formatVersion\": 2", "\"formatVersion\": 3"));
+        }
+        catch (InvalidDataException)
+        {
+            Refused = true;
+        }
+
+        Check(Refused, "A project from a newer format should be refused");
+
+        Editor.OpenSequence(Compound.SequenceId);
+        Check(Editor.IsNested && Video(Editor).Count == 2 && Editor.Timelines.Count == 2, "Opening a compound clip should show its contents");
+        Video(Editor)[0].Zoom = 1.2;
+        Editor.OpenSequence(Guid.Empty);
+        Check(!Editor.IsNested && RenderPlan.At(Editor.Project, 2.25)[0].Destination.Width > 1920 * 1.15, "Edits inside a compound clip should show on the main timeline");
+        Editor.SelectedClip = Video(Editor).Single(Clip => Clip.Kind == MediaKind.Sequence);
+        Editor.BreakApart();
+        Check(Video(Editor).Count == 3 && Editor.Project.Sequences.Count == 0 && Editor.Project.Tracks[1].Clips.Count == 3, "Breaking a compound clip apart should put its clips back");
+
+        Editor = Timeline((0, 0, 4));
+        Editor.PlayheadSeconds = 0;
+        Editor.AddAdjustmentLayer();
+        TimelineClip Adjustment = Editor.SelectedClip!;
+        Adjustment.Zoom = 2;
+        Adjustment.Opacity = 0.5;
+        Layer Under = RenderPlan.At(Editor.Project, 1).Single();
+        Check(Near(Under.Destination.Width, 3840) && Near(Under.Destination.X, -960) && Near(Under.Alpha, 0.5), "An adjustment layer should scale and fade everything under it");
+
+        Editor = Timeline((0, 0, 4));
+        Track First = Editor.Project.Tracks[0];
+        Editor.GroupWithNext(First);
+        First.Mute = true;
+        Editor.SyncGroup(First);
+        Check(Editor.Project.Tracks[1].Mute && First.Group == Editor.Project.Tracks[1].Group && First.Group.Length > 0, "Muting a grouped track should mute the whole group");
+    }
+
+    private static string Describe(IEnumerable<Layer> Layers) => string.Join(";", Layers.Select(Layer => $"{Layer.Clip.Id}@{Layer.SourceTime:0.####} {Layer.Destination} {Layer.Alpha:0.####} {Layer.Rotation:0.##}"));
+
+    private static List<string> Sounds(ProjectState Project) => Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).SelectMany(Track => Track.Clips)
+        .Select(Clip => $"{Clip.Start:0.###}/{Clip.InPoint:0.###}/{Clip.OutPoint:0.###}").Order().ToList();
 
     private static MainViewModel Timeline(params (double Start, double In, double Out)[] Clips)
     {

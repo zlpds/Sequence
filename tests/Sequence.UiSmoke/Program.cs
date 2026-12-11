@@ -124,6 +124,14 @@ public static class Program
             Check(Table.Owner(Chord.Parse("Ctrl+K")!.Value) == Split && Table.Owner(CtrlB) is null, "The Premiere preset should move split to Ctrl+K");
             Check(Chord.Parse("Ctrl+Shift+=") == new Chord(Key.OemPlus, ModifierKeys.Control | ModifierKeys.Shift) && Chord.Parse("Shift+Del")!.Value.ToString() == "Shift+Del", "Shortcut names should round-trip");
             Check(CommandPaletteWindow.Match(Table.Commands, "rip del").First().Id == "ripple-delete", "The palette should find ripple delete from part of its name");
+            foreach (string Preset in CommandTable.PresetNames)
+            {
+                Table.UsePreset(Preset);
+                string[] Clashes = Table.Commands.SelectMany(Command => Command.Bindings.Select(Binding => (Binding, Command.Id))).GroupBy(Pair => Pair.Binding)
+                    .Where(Group => Group.Count() > 1).Select(Group => $"{Group.Key}: {string.Join(" and ", Group.Select(Pair => Pair.Id))}").ToArray();
+                Check(Clashes.Length == 0, $"The {Preset} layout gives one key to two commands: {string.Join("; ", Clashes)}");
+            }
+
             Table.UsePreset("Sequence");
         }
         finally
@@ -462,7 +470,7 @@ public static class Program
 
         ProjectState Old = ProjectService.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "project-before-versions.sequence")));
         TimelineClip Video = Old.AllClips.Single(Clip => Clip.Kind == MediaKind.Video);
-        Check(Old.FormatVersion == Config.ProjectFormatVersion && Old.CanvasHeight == 1920 && Old.Tracks.Count == 3 && Video.Keyframes.Count == 2 && Video.LinkId != Guid.Empty
+        Check(Old.FormatVersion == 1 && Old.CanvasHeight == 1920 && Old.Tracks.Count == 3 && Video.Keyframes.Count == 2 && Video.LinkId != Guid.Empty
             && Old.AllClips.Single(Clip => Clip.Kind == MediaKind.Text).Text == "Hello" && Old.RangeOut == 9 && Old.Markers.Single().Name == "Laugh",
             "A project from before format versions should open with everything in it");
         string Resaved = ProjectService.Serialize(Old);

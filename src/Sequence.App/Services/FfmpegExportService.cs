@@ -273,7 +273,7 @@ public sealed partial class FfmpegExportService
     private static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset, VideoEncoder Encoder, string? AudioCopyPath = null)
     {
         bool AudioOnly = AudioExtensions.Contains(Path.GetExtension(OutputPath));
-        GraphBuilder Builder = new(Project, AudioOnly ? 0 : 1);
+        GraphBuilder Builder = new(ProjectService.Flatten(Project), AudioOnly ? 0 : 1);
         bool AudioCopy = AudioCopyPath is not null && !AudioOnly;
         string Matrix = Project.ColorSpace == "Rec. 709" ? "bt709" : "smpte170m";
         string Graph = AudioOnly ? Builder.BuildAudio() : $"[0:v]setparams=range=tv:colorspace={Matrix}:color_primaries={Matrix}:color_trc={Matrix},format=yuv420p[VideoOut];{Builder.BuildAudio()}";

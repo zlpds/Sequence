@@ -8,7 +8,7 @@ public static class Config
     public const string AppUserModelId = "Sequence.Editor";
     public const string DiscordApplicationId = "";
     public const string ProjectExtension = ".sequence";
-    public const int ProjectFormatVersion = 1;
+    public const int ProjectFormatVersion = 2;
     public const string PluginFolderName = "plugins";
     public const string DefaultTheme = "Dark";
     public const string RepositoryUrl = "https://github.com/zlpds/Sequence";
@@ -33,6 +33,8 @@ public static class Config
     public const double MinimumSpeed = 0.05;
     public const double MaximumSpeed = 20;
     public const double FreezeSeconds = 2;
+    public const int MaximumNesting = 8;
+    public const double AdjustmentSeconds = 5;
     public const double RetimeSegmentSeconds = 0.25;
     public const double AutomationStepSeconds = 0.05;
     public const double DissolveSeconds = 0.5;

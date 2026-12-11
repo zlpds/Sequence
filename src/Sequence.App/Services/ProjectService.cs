@@ -139,10 +139,75 @@ public sealed class ProjectService
 
     public static string Serialize(ProjectState Project) => JsonSerializer.Serialize(Project, JsonOptions);
 
+    public static ProjectState Flatten(ProjectState Project)
+    {
+        if (!Project.AllClips.Any(Clip => Clip.Kind == MediaKind.Sequence))
+        {
+            return Project;
+        }
+
+        ProjectState Copy = Relink(Deserialize(Serialize(Project)));
+        foreach (TimelineClip Outer in Copy.Tracks.Where(Track => !Track.Mute).SelectMany(Track => Track.Clips).Where(Clip => Clip.Kind == MediaKind.Sequence).ToList())
+        {
+            Expand(Copy, Outer, Outer.Start, Outer.Volume, 0);
+        }
+
+        return Copy;
+    }
+
+    private static void Expand(ProjectState Copy, TimelineClip Outer, double At, double Volume, int Depth)
+    {
+        if (Depth >= Config.MaximumNesting || Copy.TracksOf(Outer.SequenceId) is not { } Inner)
+        {
+            return;
+        }
+
+        foreach (Track Source in Inner.ToList())
+        {
+            List<TimelineClip> Window = [];
+            foreach (TimelineClip Clip in Source.Clips.Where(Clip => Clip.End > Outer.InPoint && Clip.Start < Outer.OutPoint))
+            {
+                TimelineClip Piece = Clip.Clone();
+                if (Piece.Start < Outer.InPoint)
+                {
+                    Piece.TrimHead(Outer.InPoint - Piece.Start);
+                    Piece.Start = Outer.InPoint;
+                }
+
+                if (Piece.End > Outer.OutPoint)
+                {
+                    Piece.TrimTail(Piece.End - Outer.OutPoint);
+                }
+
+                Piece.Start = At + Piece.Start - Outer.InPoint;
+                Window.Add(Piece);
+            }
+
+            if (Source.Kind == TrackKind.Audio)
+            {
+                Track Added = new() { Name = Source.Name, Kind = TrackKind.Audio, VolumeDb = Source.VolumeDb, Pan = Source.Pan, Mute = Source.Mute };
+                foreach (TimelineClip Piece in Window)
+                {
+                    Piece.Volume *= Volume;
+                    Added.Clips.Add(Piece);
+                }
+
+                Copy.Tracks.Add(Added);
+            }
+            else if (!Source.Mute)
+            {
+                foreach (TimelineClip Deeper in Window.Where(Piece => Piece.Kind == MediaKind.Sequence))
+                {
+                    Expand(Copy, Deeper, Deeper.Start, Volume * Deeper.Volume, Depth + 1);
+                }
+            }
+        }
+    }
+
     public static ProjectState Relink(ProjectState Project)
     {
         Dictionary<Guid, MediaAsset> Assets = Project.Assets.GroupBy(Asset => Asset.Id).ToDictionary(Group => Group.Key, Group => Group.First());
-        foreach (TimelineClip Clip in Project.AllClips)
+        foreach (TimelineClip Clip in Project.EveryClip)
         {
             Clip.Asset = Assets.GetValueOrDefault(Clip.AssetId);
         }
@@ -209,12 +274,11 @@ public sealed class ProjectService
     public static ProjectState Deserialize(string Json)
     {
         ProjectState Project = JsonSerializer.Deserialize<ProjectState>(Json, JsonOptions) ?? throw new InvalidDataException("This project file is empty.");
-        if (Project.FormatVersion > Config.ProjectFormatVersion)
+        if (Project.FormatVersionRead > Config.ProjectFormatVersion)
         {
             throw new InvalidDataException("This project was saved by a newer version of Sequence. Update Sequence to open it.");
         }
 
-        Project.FormatVersion = Config.ProjectFormatVersion;
         return Project;
     }
 

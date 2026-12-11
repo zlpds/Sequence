@@ -129,6 +129,14 @@
                 <DataTrigger Binding="{Binding Kind}" Value="Text">
                     <Setter TargetName="Body" Property="Background" Value="{DynamicResource TextClipBrush}" />
                 </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Sequence">
+                    <Setter TargetName="Body" Property="Background" Value="{DynamicResource CompoundClipBrush}" />
+                    <Setter TargetName="Body" Property="ToolTip" Value="Compound clip. Double-click to open it." />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Adjustment">
+                    <Setter TargetName="Body" Property="Background" Value="{DynamicResource AdjustmentClipBrush}" />
+                    <Setter TargetName="Body" Property="ToolTip" Value="Adjustment layer. Its scale, position, rotation and opacity apply to everything below it." />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                     <Setter TargetName="Body" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                 </DataTrigger>
@@ -166,6 +174,8 @@
                 </Button>
                 <TextBlock Text="{Binding RangeLabel}" Style="{StaticResource FieldLabel}" Margin="4,0,8,0" />
                 <Border Width="1" Height="16" Background="{DynamicResource LineStrongBrush}" Margin="6,0" />
+                <ComboBox x:Name="TimelineBox" ItemsSource="{Binding Timelines}" Width="150" Height="24" Margin="0,0,4,0" SelectionChanged="TimelineChanged" ToolTip="Timelines in this project" />
+                <Button Content="&#xE710;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Margin="0,0,8,0" Click="NewTimelineClick" ToolTip="New timeline" />
                 <ToggleButton IsChecked="{Binding SnapEnabled}" Width="Auto" Padding="8,0" ToolTip="Snap to clip edges and the playhead (N)">
                     <TextBlock Text="Snap" FontFamily="{StaticResource UiFont}" FontSize="11" Margin="8,0" />
                 </ToggleButton>
@@ -278,6 +288,9 @@
                                     <MenuItem Header="Add video track" Click="AddVideoTrackClick" />
                                     <MenuItem Header="Add audio track" Click="AddAudioTrackClick" />
                                     <Separator />
+                                    <MenuItem Header="Group with the track below" Click="GroupTrackClick" />
+                                    <MenuItem Header="Leave its group" Click="UngroupTrackClick" />
+                                    <Separator />
                                     <MenuItem Header="Delete track" Click="DeleteTrackClick" />
                                 </ContextMenu>
                             </Border.ContextMenu>
@@ -291,13 +304,15 @@
                                         ToolTip="Delete this track and everything on it" Click="DeleteTrackClick" />
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding LongName}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}">
+                                        <Run Text="{Binding LongName, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Group, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}" />
+                                    </TextBlock>
                                     <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                        <ToggleButton x:Name="Hide" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" IsChecked="{Binding Mute}" ToolTip="Hide this track" Visibility="Collapsed">
+                                        <ToggleButton x:Name="Hide" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" IsChecked="{Binding Mute}" Click="TrackToggleClick" ToolTip="Hide this track" Visibility="Collapsed">
                                             <TextBlock Text="&#xE890;" FontFamily="{StaticResource IconFont}" FontSize="10" />
                                         </ToggleButton>
-                                        <ToggleButton x:Name="Mute" Content="M" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" IsChecked="{Binding Mute}" ToolTip="Mute" />
-                                        <ToggleButton x:Name="Solo" Content="S" Style="{StaticResource TrackToggle}" Tag="{DynamicResource SoloBrush}" IsChecked="{Binding Solo}" ToolTip="Solo" />
+                                        <ToggleButton x:Name="Mute" Content="M" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" IsChecked="{Binding Mute}" Click="TrackToggleClick" ToolTip="Mute" />
+                                        <ToggleButton x:Name="Solo" Content="S" Style="{StaticResource TrackToggle}" Tag="{DynamicResource SoloBrush}" IsChecked="{Binding Solo}" Click="TrackToggleClick" ToolTip="Solo" />
                                         <ToggleButton Content="&#xE72E;" FontFamily="{StaticResource IconFont}" Style="{StaticResource TrackToggle}" IsChecked="{Binding Locked}" ToolTip="Lock edits on this track" Click="TrackLockClick" />
                                     </StackPanel>
                                 </StackPanel>

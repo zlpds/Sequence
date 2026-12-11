@@ -22,6 +22,8 @@
     <SolidColorBrush x:Key="VideoClipBrush" Color="#7AA3D4" />
     <SolidColorBrush x:Key="AudioClipBrush" Color="#64B48B" />
     <SolidColorBrush x:Key="TextClipBrush" Color="#BC88B6" />
+    <SolidColorBrush x:Key="CompoundClipBrush" Color="#D6B072" />
+    <SolidColorBrush x:Key="AdjustmentClipBrush" Color="#A3ADBB" />
     <SolidColorBrush x:Key="ClipLabelBrush" Color="#F2121216" />
     <SolidColorBrush x:Key="WaveformBrush" Color="#B30A2A1A" />
     <SolidColorBrush x:Key="ViewerBackdropBrush" Color="#1E1E21" />
