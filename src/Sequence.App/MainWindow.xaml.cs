@@ -854,6 +854,8 @@ public partial class MainWindow : Window
         if (Source && ViewModel.SourceAsset is null)
         {
             ViewModel.Status = "Pick a clip in the media pool to open it in the source viewer";
+            SourceViewerButton.IsChecked = ViewModel.SourceMode;
+            TimelineViewerButton.IsChecked = !ViewModel.SourceMode;
             return;
         }
 

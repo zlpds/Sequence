@@ -654,6 +654,24 @@ public partial class TimelineView : UserControl
 
     private void UnlinkClick(object Sender, RoutedEventArgs Event) => ViewModel.Unlink();
 
+    private void CutClick(object Sender, RoutedEventArgs Event) => ViewModel.CutSelection();
+
+    private void CopyClick(object Sender, RoutedEventArgs Event) => ViewModel.CopySelection();
+
+    private void PasteClick(object Sender, RoutedEventArgs Event) => ViewModel.PasteClips(false);
+
+    private void SpeedClick(object Sender, RoutedEventArgs Event) => ViewModel.SetSpeed(double.Parse((string)((FrameworkElement)Sender).Tag, System.Globalization.CultureInfo.InvariantCulture));
+
+    private void ReverseClick(object Sender, RoutedEventArgs Event) => ViewModel.ToggleReverse();
+
+    private void FreezeClick(object Sender, RoutedEventArgs Event) => ViewModel.AddFreezeFrame();
+
+    private void NestClick(object Sender, RoutedEventArgs Event) => ViewModel.NestSelection();
+
+    private void OpenCompoundClick(object Sender, RoutedEventArgs Event) => ViewModel.OpenSelectedCompound();
+
+    private void BreakApartClick(object Sender, RoutedEventArgs Event) => ViewModel.BreakApart();
+
     private void AddTextClick(object Sender, RoutedEventArgs Event) => ViewModel.AddText();
 
     private void AddMarkerClick(object Sender, RoutedEventArgs Event) => ViewModel.AddMarker();

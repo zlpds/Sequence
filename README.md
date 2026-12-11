@@ -18,6 +18,10 @@ Turning a wide video into a short takes two steps. Pick Vertical short from the 
 
 Sequence is split into replaceable layers instead of one large editor executable. The WPF shell, project format, C# plugin SDK, Rust media core, and codec backend have narrow boundaries. Plugins can register exporters, effects, importers, commands, and workspace descriptors, and since API 1.3 they can read and edit the timeline as a single undo step. Plugins > Manage plugins shows each plugin's state, turns plugins on or off, and a plugin that crashes is turned off without taking the editor down. [docs/PLUGIN_API.md](docs/PLUGIN_API.md) has the details, and `samples/RoughCutPlugin` builds a rough cut from your markers.
 
+Editing goes as deep as a full editor: insert and overwrite from a source viewer with its own in and out, lift and extract, roll, slip and slide, ripple trims, a magnetic timeline, multi-select, copy and paste, speed changes, reverse, freeze frames and speed ramps, and keyframes on opacity, scale, rotation, position, volume and EQ. With several clips selected the inspector changes all of them, and its number fields take `+10` or `*2`. A project can hold several timelines, selections nest into compound clips, adjustment layers move or fade everything under them, and tracks can be grouped.
+
+Every save keeps the previous file as a backup and the undo history is saved with autosave, so reopening after a crash brings back both. File > Collect project and media packs a project and everything it uses into a folder or zip that opens on another computer.
+
 The timeline toolbar has a search box (Ctrl+F) that steps through clips, text and markers that match. File > Export marked range exports just the in/out range, Export selected clip exports one clip with its linked sound, and the export settings can save the mix as a WAV next to the video from the same render. Every setting the export will use is listed before you pick where to save.
 
 Sequence can also export without opening a window:
@@ -53,21 +57,37 @@ The release workflow builds the installer and portable ZIP, then publishes them 
 
 ## Shortcuts
 
+These are the Sequence layout. Edit > Keyboard shortcuts (Ctrl+Alt+K) rebinds any of them or switches to a Premiere Pro or DaVinci Resolve layout, and Ctrl+Shift+P finds any command by name.
+
 | Keys | Action |
 |---|---|
-| Space, K, L | Play or pause, pause, play |
+| Space, J, K, L | Play or pause, play backwards, stop, play (J and L speed up each press) |
 | Left / Right | One frame back or forward (Shift for one second) |
 | Up / Down | Previous or next edit point |
 | Ctrl+B or Ctrl+K | Split at the playhead |
-| Ctrl+D | Duplicate the selected clip and linked audio |
-| Shift+D, Ctrl+Shift+D | Apply a dissolve, apply an audio crossfade |
+| Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Shift+V | Copy, cut, paste, paste and push the rest along |
+| Ctrl+D | Duplicate the selection |
+| Ctrl+A, click, Ctrl+click, Shift+click, drag on empty space | Select clips |
 | Del, Shift+Del | Delete, ripple delete |
+| Q, W, E | Trim the start or end to the playhead and close the gap, roll the nearest cut to the playhead |
+| Alt+Left / Right | Move the selection a frame |
+| Ctrl+Alt+Left / Right, Alt+Shift+Left / Right | Slip, slide a frame |
+| Ctrl+Left / Right, Ctrl+Shift+Left / Right | Trim the end, trim the start a frame |
+| Ctrl-drag an edge, Shift-drag an edge | Roll the cut, ripple trim |
+| Ctrl-drag a clip, Ctrl+Shift-drag a clip | Slip, slide |
+| Shift+2, Shift+3 | Source viewer, timeline in the viewer |
+| I, O | Set the range (or the source's in and out in the source viewer) |
+| comma, full stop | Insert or overwrite the source at the playhead |
+| ; and ' | Lift or extract the marked range |
+| Alt+M, N | Magnetic timeline on or off, snapping on or off |
+| Ctrl+R, Shift+F | Play the clip backwards, add a freeze frame |
+| Alt+G, Ctrl+Enter, Ctrl+Alt+G | Nest the selection into a compound clip, open it, break it apart |
 | M, Shift+M | Add a marker, jump to the next marker |
-| I, O, Alt+X | Set range in, set range out, clear the range |
+| Shift+D, Ctrl+Shift+D | Apply a dissolve, apply an audio crossfade |
 | Alt+drag | Move one half of a linked clip on its own |
-| N | Snapping on or off |
-| Ctrl+wheel, +, -, Shift+Z | Zoom the timeline, zoom to fit |
+| Ctrl+wheel, =, -, Shift+Z | Zoom the timeline, zoom to fit |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
+| Ctrl+S, Ctrl+Alt+S | Save, save a numbered version |
 | Ctrl+T, Ctrl+I, Ctrl+M | Add text, import, export |
 
 ## Develop

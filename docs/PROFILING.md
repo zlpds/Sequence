@@ -24,6 +24,7 @@ What the numbers mean:
 | `play4k*` | Longest freeze and CPU readbacks while playing 4K30 H.264 at full preview quality. A 30 fps source on a 60 Hz screen holds each frame for two vsyncs, so about 33 ms is normal |
 | `scrub*` | Frames missed and settle time while dragging the playhead 26 steps forward or back |
 | `scrollStepMs`, `dragStepMs` | One scroll or clip-drag step on a 600-clip timeline, layout included |
+| `scroll10kStepMs`, `zoom10kStepMs` | One scroll or zoom step on 10,000 clips across 20 tracks |
 | `idleCpuPercent` | CPU use of one core while the editor sits paused |
 | `export*Seconds` | 24 seconds of cuts, the same with a dissolve and a title, and 48 seconds smart rendered from one camera |
 
@@ -73,3 +74,9 @@ Measured on the main dev machine (16 logical cores, NVIDIA GPU with NVENC) with 
 - Export: 24 seconds of 1080p cuts takes 4.4 s (was 7.4 s; a plain FFmpeg encode of the same footage takes 5.0 s). The multi-track case takes 4.9 s (was 7.8 s). Frames are converted to NV12 on the GPU, so FFmpeg only encodes.
 - Smart render: 48 seconds of 1080p60 from one camera with four cuts that all fall mid-GOP takes 4.7 s, against about 10 s for a full hardware encode. The copied GOPs move at disk speed; the time goes on the re-encoded frames around each cut, about a quarter of this timeline because its source has 2-second GOPs.
 - Idle CPU stays under 1% of a core. The paused viewer only redraws when something it shows changes.
+
+### Stage 3, December 2026
+
+- The timeline now draws each track's visible clips itself instead of creating an element per clip. On 10,000 clips across 20 tracks a scroll step takes 1.9 to 2.7 ms and a zoom step 3.9 ms, inside the 4 ms target. Opening that project went from about 3 seconds to 0.3. The 600-clip scroll step dropped from 2.6 ms to 0.1 to 0.2 ms. Text labels are recorded once and replayed; formatting text on every draw was the biggest cost.
+- Playback, scrubbing and import numbers are unchanged from Stage 2.
+- Export timings came out 15 to 40% slower than the Stage 2 baseline in this run. Building the Stage 2 commit and timing it back to back with this one on the same afternoon gave the same spread (7.6 to 9.8 s for the multi-track export from both), so the machine was slower that day rather than the code. The export rows in the baseline are left at their Stage 2 values.

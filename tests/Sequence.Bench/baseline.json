@@ -17,11 +17,13 @@
     "scrubForwardSettleMs": 0,
     "scrubBackwardMissedFrames": 0,
     "scrubBackwardSettleMs": 0,
-    "scrollStepMs": 2.481058000000001,
+    "scrollStepMs": 0.17,
     "dragStepMs": 0.40916000000000013,
     "idleCpuPercent": 0,
     "exportCutsSeconds": 4.4054828,
     "exportLayersSeconds": 4.8499757,
-    "exportSmartSeconds": 4.668875
+    "exportSmartSeconds": 4.668875,
+    "scroll10kStepMs": 2.65,
+    "zoom10kStepMs": 3.94
   }
 }

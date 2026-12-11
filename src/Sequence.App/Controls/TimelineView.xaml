@@ -13,6 +13,21 @@
             <MenuItem Header="Ripple delete" InputGestureText="Shift+Del" Click="RippleDeleteClick" />
             <MenuItem Header="Unlink audio and video" Click="UnlinkClick" />
             <Separator />
+            <MenuItem Header="Cut" InputGestureText="Ctrl+X" Click="CutClick" />
+            <MenuItem Header="Copy" InputGestureText="Ctrl+C" Click="CopyClick" />
+            <MenuItem Header="Paste at the playhead" InputGestureText="Ctrl+V" Click="PasteClick" />
+            <Separator />
+            <MenuItem Header="Speed">
+                <MenuItem Header="Half speed" Tag="0.5" Click="SpeedClick" />
+                <MenuItem Header="Normal speed" Tag="1" Click="SpeedClick" />
+                <MenuItem Header="Double speed" Tag="2" Click="SpeedClick" />
+                <MenuItem Header="Play backwards" InputGestureText="Ctrl+R" Click="ReverseClick" />
+                <MenuItem Header="Add a freeze frame at the playhead" InputGestureText="Shift+F" Click="FreezeClick" />
+            </MenuItem>
+            <MenuItem Header="Nest into a compound clip" InputGestureText="Alt+G" Click="NestClick" />
+            <MenuItem Header="Open compound clip" Click="OpenCompoundClick" />
+            <MenuItem Header="Break compound clip apart" Click="BreakApartClick" />
+            <Separator />
             <MenuItem Header="Frame">
                 <MenuItem Header="Fit inside the frame" Tag="Fit" Click="FitClick" />
                 <MenuItem Header="Crop to fill" Tag="Fill" Click="FitClick" />

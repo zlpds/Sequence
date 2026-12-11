@@ -41,7 +41,7 @@ Stage 5  Sound              P6 (can start alongside Stage 2, see below)
 Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 ```
 
-**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. Done: project format versioning, P12.1 (the benchmark now covers playback, cuts, scrubbing, 4K, playing during an import, scroll, drag, idle CPU and three exports), P12.2's fixture set and CI, and P12.3's profiling routine. Still open: P12.2's unit tests for individual timeline edits, P2.1 and P3.2, which Stage 2 didn't depend on. P3.1 waits on a Discord application ID.
+**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. It's done: project format versioning, the benchmark (P12.1), the fixture set, CI and unit-style checks for timeline edits and the export graph (P12.2), the profiling routine (P12.3), the drawn timeline (P2.1: 10,000 clips across 20 tracks scroll in 1.9 ms and zoom in 3.9 ms per step), the command table, palette and rebindable shortcuts (P3.2), and Discord Rich Presence (P3.1). Presence stays hidden until `Config.DiscordApplicationId` holds an application ID from the Discord Developer Portal.
 
 **Stage 2** is the critical path. Masks, color grading, motion graphics, real-time effects and true preview-to-export matching (P5, P7, P4, P10.5) all need a compositor that preview and export share. Building effects on the current split engines means building them twice.
 
@@ -57,6 +57,20 @@ Stage 2 status:
 | P10.1 Smart rendering | Done for single-track H.264 cuts with the Fastest preset. Whole GOPs are copied at disk speed and only the frames around each cut are re-encoded, three spans at a time. 48 s of 1080p60 with four cuts mid-GOP takes 4.7 s, against about 10 s for a full hardware encode |
 | P10.2 Render queue | Done. Exports queue in the background with pause, resume and cancel, survive closing the project, and restart after a crash |
 | P10.5 Consistency | Done. Export renders through the same compositor. Preview frames hash the same as exported frames, and both normal and smart exports are checked against the timeline after encoding |
+
+**Stage 3** is done:
+
+| Item | State |
+|---|---|
+| P2.2 Professional edits | Insert and overwrite from a source viewer with its own in and out (three-point editing), lift and extract of the marked range, roll, slip and slide by mouse and keyboard, ripple trims to the playhead (Q, W), rolling the nearest cut to the playhead (E), clip copy, cut and paste. Each has a command, works on linked clips and is covered by the smoke test |
+| P2.3 Nesting and structure | Several timelines per project, compound clips that open, nest and break apart, adjustment layers, track groups. A compound clip renders pixel-identical to its contents and its sound flattens to the same clips |
+| P2.4 Selection and trimming | Marquee, Ctrl-click and Shift-click multi-select, snapping to the playhead and markers while trimming, frame-accurate nudges and trims, a magnetic timeline toggle |
+| P2.5 Speed and time | Constant speed, reverse, freeze frames, speed ramps (a speed curve shaped across the clip), time remapping keyframes, frame blending and pitch-corrected sound, in preview and export |
+| P4.1 Universal keyframes | Opacity, scale, rotation, position, volume, text position, size and opacity, EQ and filter settings animate. Audio settings other than volume animate in the export only, like the effects themselves |
+| P4.5 Keyframe editing | Select, copy, paste onto other settings, stretch, offset, reverse and delete keyframes in the inspector. The graph editor is P4.2 in Stage 4 |
+| P3.3 Inspector | Shared settings across a multi-selection as one undo step, `+10`, `-5`, `*2` and `/2` in number fields, right-click to reset |
+| P9.2 Versions and history | Undo history saved with autosave and save and restored after a crash, rolling backups of the last 20 saves, numbered versions |
+| P9.3 Archives | Collect a project and its media into a folder or zip with relative paths; relink every missing file from a folder at once |
 
 **Stage 5** depends only on a real-time audio graph, not on the video compositor, so a second person could take it on in parallel with Stage 2.
 
@@ -95,7 +109,7 @@ Decided: Direct3D 11 directly. A macOS or Linux shell would need a second compos
 
 ## P2: Timeline
 
-Today: a Canvas with one element per clip and single selection. At 600 clips, dragging and scrolling are both fast after this pass. Thousands of clips will still cost memory and layout time.
+Today: each track draws its own clips and only the ones in view. Multi-select, the professional edits, compound clips, several timelines per project, adjustment layers, track groups and speed changes are in (see Stage 3).
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -107,7 +121,7 @@ Today: a Canvas with one element per clip and single selection. At 600 clips, dr
 
 ## P3: Interface and workflow
 
-Today: fixed keyboard shortcuts handled in one key handler, a single-clip inspector, drag to reframe and drag to move text in the viewer, and Dark, Midnight and Light themes.
+Today: every action is a command with rebindable shortcuts (Sequence, Premiere Pro and DaVinci Resolve layouts) and a palette (Ctrl+Shift+P), an inspector that edits many clips at once and takes simple expressions, drag to reframe and drag to move text in the viewer, Discord Rich Presence, and Dark, Midnight and Light themes.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -121,7 +135,7 @@ For item 1 we need a Discord application ID from the Discord Developer Portal be
 
 ## P4: Animation and motion graphics
 
-Today: only the reframing focus point animates, with fixed smoothstep easing.
+Today: one keyframe model on the clip's numeric settings, with smooth, linear and hold easing, edited from the inspector. The reframing focus point keeps its own keyframes.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -185,7 +199,7 @@ Today: text clips with font, size, bold, italic, alignment, color, opacity, outl
 
 ## P9: Project and media management
 
-Today: a project library with thumbnails and covers, autosave recovery every 30 seconds, missing-media relinking, unused-media cleanup, in-memory undo capped at 200 steps, and timeline search (Ctrl+F) across clips, text and markers.
+Today: a project library with thumbnails and covers, autosave recovery every 30 seconds with its undo history, backups and numbered versions, missing-media relinking one file or a whole folder at a time, collecting a project and its media into a folder or zip, unused-media cleanup, undo capped at 200 steps, and timeline search (Ctrl+F) across clips, text and markers.
 
 The pasted plan has no P9.1. It's left open here until we decide what goes there.
 
@@ -196,7 +210,7 @@ The pasted plan has no P9.1. It's left open here until we decide what goes there
 | 4 | Multicam and source monitor | Source monitor with its own in/out, then multicam clips synced by waveform | Four camera angles sync to within one frame |
 | 5 | Templates and search | Project presets, importing assets from other projects, search across clips, markers and text | Search finds a word inside a text clip in any open project |
 
-Projects carry a format version since 0.4.0 (`formatVersion` 1), and newer files are refused instead of being saved back with fields missing.
+Projects carry a format version since 0.4.0, and newer files are refused instead of being saved back with fields missing. Projects that use several timelines are format 2; everything else is still written as format 1 so older versions keep opening it.
 
 ## P10: Export
 
@@ -224,7 +238,7 @@ Today: API 1.3 adds project snapshots and edit sessions to plugin identity, logg
 
 ## P12: Quality and optimization
 
-Today: smoke and UI smoke tests with a media fixture set, Rust unit tests, a Tests workflow on every pull request, the profiling routine in [PROFILING.md](PROFILING.md), and `tests/Sequence.Bench`, which covers playback cuts, scrubbing, 4K playback, playing during an import, timeline scrolling and dragging with 600 clips, idle CPU and three exports, with a JSON baseline and a 10% regression check. Its scroll figure averages every step, ruler rebuilds included, so it reads higher than the 0.13 ms in the table above.
+Today: smoke and UI smoke tests with a media fixture set, Rust unit tests, a Tests workflow on every pull request, the profiling routine in [PROFILING.md](PROFILING.md), and `tests/Sequence.Bench`, which covers playback cuts, scrubbing, 4K playback, playing during an import, timeline scrolling and dragging with 600 clips, scrolling and zooming 10,000 clips, idle CPU and three exports, with a JSON baseline and a 10% regression check.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|

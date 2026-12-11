@@ -103,7 +103,9 @@ The staged plan for the engine, timeline, effects, audio, color, export and ever
 ## Known limits of the current build
 
 - EQ, cleanup, dynamics, and room effects are rendered in exports; preview currently plays the source audio with level, pan, fades, and crossfades.
-- Zoom is fixed per clip. Only the focus point can be keyframed.
+- Keyframes are edited from the inspector; there's no graph editor yet (P4.2). Animated EQ and filter settings are heard in exports only, like the effects themselves.
+- Reversed clips, time remapping and freeze frames are silent in preview. Exports play reversed and remapped sound.
+- A compound clip's speed setting changes its picture but not its sound.
 - Projects saved by the first sequential build don't open, because clip times are now stored as seconds on tracks.
 - Smart rendering covers single-track H.264 timelines whose clips already match the project's size and frame rate. Anything else is fully encoded.
 - A render interrupted by closing Sequence starts again from the beginning rather than where it stopped.

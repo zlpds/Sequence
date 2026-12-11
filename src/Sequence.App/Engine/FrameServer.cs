@@ -215,7 +215,7 @@ internal sealed class FrameServer : IDisposable
         return Index + 1 < Frames.Count && Frames.Values[Index + 1].Time > Time + GpuFrame.Tolerance && Frames.Values[Index + 1].Time - Frame.Time < Frame.Duration * 3 ? Frame : null;
     }
 
-    private double FirstMissing(string FilePath, double From, double To)
+    private double FirstMissing(string FilePath, double From, double To, bool Backward = false)
     {
         double Time = From;
         while (Time <= To + GpuFrame.Tolerance)
@@ -234,7 +234,7 @@ internal sealed class FrameServer : IDisposable
             Time = Math.Max(Time, Frame.Time + Frame.Duration) + GpuFrame.Tolerance * 2;
         }
 
-        return Lookup(FilePath, To) is null ? To : double.NaN;
+        return Backward && Lookup(FilePath, To) is null ? To : double.NaN;
     }
 
     private double Distance(Lane Lane, double Time)
@@ -289,7 +289,7 @@ internal sealed class FrameServer : IDisposable
                 {
                     lock (Sync)
                     {
-                        Missing = FirstMissing(Lane.FilePath, Math.Min(Target, Horizon), Math.Max(Target, Horizon));
+                        Missing = FirstMissing(Lane.FilePath, Math.Min(Target, Horizon), Math.Max(Target, Horizon), Horizon < Target);
                     }
                 }
 
