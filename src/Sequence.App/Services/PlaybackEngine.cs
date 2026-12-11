@@ -333,8 +333,7 @@ public sealed class PlaybackEngine : IDisposable
         if (Complete)
         {
             LastSignature = Current;
-            Layer? Top = Layers.LastOrDefault(Layer => Layer.Clip.Kind == MediaKind.Video);
-            ShownSeconds = Top?.SourceTime ?? double.NaN;
+            ShownSeconds = Compositor.ShownTime;
             FramePresented?.Invoke();
         }
     }

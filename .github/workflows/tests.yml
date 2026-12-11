@@ -1,0 +1,55 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Fetch FFmpeg
+        shell: pwsh
+        run: .\Build.ps1 -PrepareOnly
+
+      - name: Rust tests
+        shell: pwsh
+        run: cargo test --manifest-path Cargo.toml
+
+      - name: Build tests
+        shell: pwsh
+        run: |
+          dotnet build tests\Sequence.Smoke -c Debug
+          dotnet build tests\Sequence.UiSmoke -c Debug
+
+      - name: Smoke test and media fixtures
+        shell: pwsh
+        run: |
+          & tests\Sequence.Smoke\bin\Debug\net8.0-windows\Sequence.Smoke.exe $env:SEQUENCE_FFMPEG
+          if ($LASTEXITCODE -ne 0) { throw "Smoke test failed" }
+
+      - name: UI smoke test
+        shell: pwsh
+        run: |
+          $Env:PATH = "$(Split-Path $env:SEQUENCE_FFMPEG);$Env:PATH"
+          $Media = Join-Path $env:RUNNER_TEMP "ui"
+          New-Item -ItemType Directory -Force -Path $Media | Out-Null
+          & $env:SEQUENCE_FFMPEG -v error -y -f lavfi -i testsrc2=s=1280x720:r=30:d=8 -f lavfi -i sine=frequency=440:duration=8 -shortest -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$Media\clip.mp4"
+          & $env:SEQUENCE_FFMPEG -v error -y -f lavfi -i testsrc=s=800x600 -frames:v 1 "$Media\still.png"
+          & $env:SEQUENCE_FFMPEG -v error -y -f lavfi -i sine=frequency=220:duration=6 "$Media\music.wav"
+          $Run = Start-Process tests\Sequence.UiSmoke\bin\Debug\net8.0-windows\Sequence.UiSmoke.exe -ArgumentList "`"$Media\shot.png`" Dark -1 `"$Media\clip.mp4`" `"$Media\still.png`" `"$Media\music.wav`"" -Wait -PassThru
+          if ($Run.ExitCode -ne 0) { throw "UI smoke test failed with exit code $($Run.ExitCode)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/ui/*.png

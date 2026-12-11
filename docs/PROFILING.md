@@ -1,0 +1,74 @@
+# Profiling Sequence
+
+This is the routine we run at the end of each stage, and whenever a benchmark number moves the wrong way. It takes about half an hour. Write the results up as a short note at the bottom of this file.
+
+## 1. Benchmark first
+
+Build the benchmark and run it against the baseline:
+
+```
+dotnet build tests\Sequence.Bench -c Release
+tests\Sequence.Bench\bin\Release\net8.0-windows\Sequence.Bench.exe --baseline tests\Sequence.Bench\baseline.json
+```
+
+It writes `bench-results.json` and fails if any number is more than 10% worse, plus one frame of slack for timings. Only profile once you know which number you're chasing.
+
+What the numbers mean:
+
+| Result | What it measures |
+|---|---|
+| `cut*StartMs` | Time from pressing play to the first new frame, two seconds before a cut |
+| `cut*PictureErrorMs` | Worst gap between the frame on screen and the frame the playhead asks for, just after a cut |
+| `cut*LongestFreezeMs` | Longest time one frame stays on screen while playing across a cut. One vsync (about 16 ms at 60 Hz) is a single repeated frame |
+| `importPlaybackLongestFreezeMs` | The same, while 50 files import in the background |
+| `play4k*` | Longest freeze and CPU readbacks while playing 4K30 H.264 at full preview quality. A 30 fps source on a 60 Hz screen holds each frame for two vsyncs, so about 33 ms is normal |
+| `scrub*` | Frames missed and settle time while dragging the playhead 26 steps forward or back |
+| `scrollStepMs`, `dragStepMs` | One scroll or clip-drag step on a 600-clip timeline, layout included |
+| `idleCpuPercent` | CPU use of one core while the editor sits paused |
+| `export*Seconds` | 24 seconds of cuts, the same with a dissolve and a title, and 48 seconds smart rendered from one camera |
+
+## 2. CPU
+
+Use PerfView or `dotnet-trace` while reproducing the slow case by hand or with the benchmark:
+
+```
+dotnet-trace collect --process-id <pid> --profile cpu-sampling --duration 00:00:20
+```
+
+Open the `.nettrace` in PerfView or Visual Studio and look at the UI thread first. Anything over a couple of milliseconds per tick on the UI thread shows up as a freeze. Decoder threads are named `Decoder <file>` and run above normal priority. Export decoders run below normal.
+
+## 3. GPU
+
+The viewer must never copy frames back to the CPU. The engine counts every readback in `Gpu.Readbacks`, and both the UI smoke test and the 4K benchmark fail if preview adds any. For a deeper look:
+
+1. Record with Windows Performance Recorder: `wpr -start GPU -start CPU`, reproduce for ten seconds, `wpr -stop trace.etl`.
+2. Open `trace.etl` in GPUView or Windows Performance Analyzer. During playback you should see decode work on the video engine queue, a few small draws on the 3D queue per frame, and no copy-to-staging work. Export does copy to staging, three frames behind the draw.
+3. PIX for Windows can take a timing capture of the `Sequence.exe` process if a single frame looks slow.
+
+## 4. Memory
+
+- GPU frame cache: Project settings > This computer > Frame memory. The preview cache evicts the least recently used frames past that budget and never drops frames the playhead is about to need. Task Manager's dedicated GPU memory column should settle under the budget plus roughly 200 MB for decoders and surfaces.
+- Managed heap: `dotnet-counters monitor --process-id <pid> System.Runtime` while scrubbing. The GC heap should stay flat. Frames live on the GPU, so a growing heap points at the UI or the timeline.
+- Disk: proxies and audio copies live in `%LOCALAPPDATA%\Sequence\Proxies` and `\Audio`. The oldest are removed first once they pass the disk budget, checked at startup and after every new proxy.
+
+## 5. Allocations
+
+```
+dotnet-trace collect --process-id <pid> --profile gc-verbose --duration 00:00:15
+```
+
+Playback should allocate almost nothing per frame. Large allocations during export are the 8 MB frame buffer, which is allocated once per render and reused.
+
+## Stage notes
+
+### Stage 2, December 2026
+
+Measured on the main dev machine (16 logical cores, NVIDIA GPU with NVENC) with the benchmark above.
+
+- Preview and export now go through the same compositor. Preview frames hash the same as exported frames, and the smoke test checks nine media fixtures against FFmpeg's own decode with hardware decoding on and off.
+- Playback across cuts: picture error is now under one frame (16 ms, down from about 50 ms with the old two-player engine), and the longest freeze is one repeated vsync (14 ms, down from 27 ms). Pressing play shows the first new frame on the next vsync, about 16 ms.
+- Scrubbing backwards no longer misses frames or takes 270 ms to settle; both are zero. Stepping back through a GOP decodes it once and serves the rest from the cache.
+- 4K30 H.264 at full preview quality plays without dropped frames and with no CPU readbacks.
+- Importing 50 files while playing costs at most one repeated frame. Background jobs run at idle priority and one at a time during playback.
+- Export: 24 seconds of 1080p cuts takes 5.4 s (was 7.4 s; a plain FFmpeg encode of the same footage takes 5.0 s). The multi-track case takes 5.6 s (was 7.8 s).
+- Idle CPU stays under 1% of a core. The paused viewer only redraws when something it shows changes.

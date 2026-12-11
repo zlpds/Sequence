@@ -63,7 +63,7 @@ internal static class EngineChecks
         await Run(Ffmpeg, ["-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=12", "-f", "lavfi", "-i", "sine=frequency=500:duration=12", "-c:v", "libx264", "-preset", "ultrafast",
             "-g", "30", "-pix_fmt", "yuv420p", .. Bt709, "-c:a", "aac", "-shortest", Camera]);
         MediaAsset Asset = await Probe(Camera);
-        ProjectState Project = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 30, EncoderPreference = "CPU (libx264)" };
+        ProjectState Project = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 30 };
         Project.Assets.Add(Asset);
         foreach ((double Start, double In, double Out) in new[] { (0.0, 0.4, 3.6), (3.2, 5.2, 9.0) })
         {
@@ -81,11 +81,16 @@ internal static class EngineChecks
         MediaAsset Rendered = await Probe(Output);
         Check(Rendered.HasAudio && Math.Abs(Rendered.Duration - 7) < 0.1, $"The smart render should last 7 seconds with sound, got {Rendered.Duration:0.00}");
 
+        string Encoded = Path.Combine(Folder, "encoded.mp4");
+        await new FfmpegExportService().ExportAsync(Project, Encoded, FfmpegExportService.Presets[3], new Progress<double>(), CancellationToken.None);
         using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>());
         foreach (double Time in new[] { 0.0, 0.6, 2.0, 3.1, 3.2, 5.0, 6.9 })
         {
-            double Error = Difference(Renderer.RenderOne(Time), await Reference(Ffmpeg, Output, Time, 1920, 1080));
-            Check(Error < 4, $"Smart rendered frame at {Time}s is {Error:0.0} levels away from the timeline");
+            byte[] Timeline = Renderer.RenderOne(Time);
+            double Error = Difference(Timeline, await Reference(Ffmpeg, Output, Time, 1920, 1080));
+            Check(Error < 3, $"Smart rendered frame at {Time}s is {Error:0.0} levels away from the timeline");
+            Error = Difference(Timeline, await Reference(Ffmpeg, Encoded, Time, 1920, 1080));
+            Check(Error < 3, $"Exported frame at {Time}s is {Error:0.0} levels away from the timeline");
         }
     }
 

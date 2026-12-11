@@ -12,10 +12,14 @@ internal sealed class OffscreenRenderer : IDisposable
     private readonly Compositor Compositor;
     private readonly ID3D11Texture2D Canvas;
     private readonly ID3D11RenderTargetView Target;
-    private readonly ID3D11Texture2D[] Staging = new ID3D11Texture2D[Ring];
-    private readonly IReadOnlyDictionary<TimelineClip, GpuFrame?> Texts;
+    private readonly ID3D11ShaderResourceView CanvasView;
+    private readonly ID3D11Texture2D? Luma;
+    private readonly ID3D11Texture2D? Chroma;
+    private readonly ID3D11RenderTargetView? LumaTarget;
+    private readonly ID3D11RenderTargetView? ChromaTarget;
+    private readonly ID3D11Texture2D[][] Staging = new ID3D11Texture2D[Ring][];
 
-    public OffscreenRenderer(ProjectState Project, IReadOnlyDictionary<TimelineClip, GpuFrame?> Texts, bool AllowHardware = true)
+    public OffscreenRenderer(ProjectState Project, IReadOnlyDictionary<TimelineClip, GpuFrame?> Texts, bool AllowHardware = true, bool Nv12 = false)
     {
         if (!Gpu.Start())
         {
@@ -23,22 +27,38 @@ internal sealed class OffscreenRenderer : IDisposable
         }
 
         this.Project = Project;
-        this.Texts = Texts;
+        this.Nv12 = Nv12;
         Width = Project.CanvasWidth + (Project.CanvasWidth & 1);
         Height = Project.CanvasHeight + (Project.CanvasHeight & 1);
         Frames = new FrameServer(Config.ExportCacheMegabytes * 1024L * 1024, ThreadPriority.BelowNormal) { AllowHardware = AllowHardware };
         Compositor = new Compositor(Frames) { TextImage = Clip => Texts.GetValueOrDefault(Clip) };
-        Canvas = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
-        Target = Gpu.Device.CreateRenderTargetView(Canvas);
+        ID3D11Device Device = Gpu.Device;
+        Canvas = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+        Target = Device.CreateRenderTargetView(Canvas);
+        CanvasView = Device.CreateShaderResourceView(Canvas);
+        if (Nv12)
+        {
+            Luma = Device.CreateTexture2D(new Texture2DDescription(Format.R8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget));
+            Chroma = Device.CreateTexture2D(new Texture2DDescription(Format.R8G8_UNorm, (uint)Width / 2, (uint)Height / 2, 1, 1, BindFlags.RenderTarget));
+            LumaTarget = Device.CreateRenderTargetView(Luma);
+            ChromaTarget = Device.CreateRenderTargetView(Chroma);
+        }
+
+        ID3D11Texture2D[] Sources = Nv12 ? [Luma!, Chroma!] : [Canvas];
         for (int Index = 0; Index < Ring; Index++)
         {
-            Staging[Index] = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
+            Staging[Index] = Sources.Select(Source =>
+            {
+                Texture2DDescription Description = Source.Description;
+                return Device.CreateTexture2D(new Texture2DDescription(Description.Format, Description.Width, Description.Height, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
+            }).ToArray();
         }
     }
 
     public int Width { get; }
     public int Height { get; }
-    public int FrameBytes => Width * Height * 4;
+    public bool Nv12 { get; }
+    public int FrameBytes => Nv12 ? Width * Height * 3 / 2 : Width * Height * 4;
 
     public static Dictionary<TimelineClip, GpuFrame?> RasterizeTexts(ProjectState Project)
     {
@@ -63,11 +83,8 @@ internal sealed class OffscreenRenderer : IDisposable
             Cancellation.ThrowIfCancellationRequested();
             if (Index < Times.Count)
             {
-                Draw(Times[Index], Index + 1 < Times.Count ? Times[Index + 1] : Times[Index], Cancellation);
-                lock (Gpu.Gate)
-                {
-                    Gpu.Context.CopyResource(Staging[Index % Ring], Canvas);
-                }
+                Draw(Times[Index], Cancellation);
+                Stage(Staging[Index % Ring]);
             }
 
             int Ready = Index - (Ring - 1);
@@ -82,12 +99,8 @@ internal sealed class OffscreenRenderer : IDisposable
     public byte[] RenderOne(double Time, CancellationToken Cancellation = default)
     {
         byte[] Buffer = new byte[FrameBytes];
-        Draw(Time, Time, Cancellation);
-        lock (Gpu.Gate)
-        {
-            Gpu.Context.CopyResource(Staging[0], Canvas);
-        }
-
+        Draw(Time, Cancellation);
+        Stage(Staging[0]);
         Read(Staging[0], Buffer);
         return Buffer;
     }
@@ -98,17 +111,22 @@ internal sealed class OffscreenRenderer : IDisposable
         Compositor.Dispose();
         lock (Gpu.Gate)
         {
-            foreach (ID3D11Texture2D Texture in Staging)
+            foreach (ID3D11Texture2D Texture in Staging.SelectMany(Set => Set))
             {
                 Texture.Dispose();
             }
 
+            LumaTarget?.Dispose();
+            ChromaTarget?.Dispose();
+            Luma?.Dispose();
+            Chroma?.Dispose();
+            CanvasView.Dispose();
             Target.Dispose();
             Canvas.Dispose();
         }
     }
 
-    private void Draw(double Time, double Next, CancellationToken Cancellation)
+    private void Draw(double Time, CancellationToken Cancellation)
     {
         List<Layer> Layers = RenderPlan.At(Project, Time);
         List<Demand> Demands = Compositor.Demands(Project, Layers, Config.ExportLookaheadSeconds);
@@ -120,42 +138,64 @@ internal sealed class OffscreenRenderer : IDisposable
         }
 
         Compositor.Render(Project, Layers, Target, Width, Height, (Clip, SourceTime) => Fetched.GetValueOrDefault((Clip, SourceTime)));
+        if (Nv12)
+        {
+            Compositor.Split(CanvasView, LumaTarget!, ChromaTarget!, Width, Height, Project.ColorSpace == "Rec. 709");
+        }
     }
 
-    private static unsafe void Read(ID3D11Texture2D Texture, byte[] Buffer)
+    private void Stage(ID3D11Texture2D[] Targets)
     {
-        MappedSubresource Mapped;
-        while (true)
+        lock (Gpu.Gate)
         {
-            lock (Gpu.Gate)
+            ID3D11Texture2D[] Sources = Nv12 ? [Luma!, Chroma!] : [Canvas];
+            for (int Plane = 0; Plane < Sources.Length; Plane++)
             {
-                if (Gpu.Context.Map(Texture, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.DoNotWait, out Mapped).Success)
-                {
-                    break;
-                }
-            }
-
-            Thread.Yield();
-        }
-
-        try
-        {
-            Gpu.CountReadback();
-            Texture2DDescription Description = Texture.Description;
-            int Row = (int)Description.Width * 4;
-            fixed (byte* Destination = Buffer)
-            {
-                for (int Line = 0; Line < Description.Height; Line++)
-                {
-                    System.Buffer.MemoryCopy((byte*)Mapped.DataPointer + Line * Mapped.RowPitch, Destination + Line * Row, Row, Row);
-                }
+                Gpu.Context.CopyResource(Targets[Plane], Sources[Plane]);
             }
         }
-        finally
+    }
+
+    private static unsafe void Read(ID3D11Texture2D[] Planes, byte[] Buffer)
+    {
+        Gpu.CountReadback();
+        int Offset = 0;
+        foreach (ID3D11Texture2D Plane in Planes)
         {
-            lock (Gpu.Gate)
+            MappedSubresource Mapped;
+            while (true)
             {
-                Gpu.Context.Unmap(Texture, 0);
+                lock (Gpu.Gate)
+                {
+                    if (Gpu.Context.Map(Plane, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.DoNotWait, out Mapped).Success)
+                    {
+                        break;
+                    }
+                }
+
+                Thread.Yield();
+            }
+
+            try
+            {
+                Texture2DDescription Description = Plane.Description;
+                int Row = (int)Description.Width * (Description.Format == Format.B8G8R8A8_UNorm ? 4 : Description.Format == Format.R8G8_UNorm ? 2 : 1);
+                fixed (byte* Destination = Buffer)
+                {
+                    for (int Line = 0; Line < Description.Height; Line++)
+                    {
+                        System.Buffer.MemoryCopy((byte*)Mapped.DataPointer + Line * Mapped.RowPitch, Destination + Offset + Line * Row, Row, Row);
+                    }
+                }
+
+                Offset += Row * (int)Description.Height;
+            }
+            finally
+            {
+                lock (Gpu.Gate)
+                {
+                    Gpu.Context.Unmap(Plane, 0);
+                }
             }
         }
     }

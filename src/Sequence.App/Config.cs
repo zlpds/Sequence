@@ -63,6 +63,7 @@ public static class Config
     public const int ExportCacheMegabytes = 512;
     public const int CacheDiskGigabytes = 20;
     public const int ProxyHeight = 540;
+    public const int SmartRenderParallelSpans = 3;
     public const double PreviewRenderBudgetMilliseconds = 12;
     public const double ExportLookaheadSeconds = 0.5;
     public const string VideoLibraryFolder = "FFmpeg";

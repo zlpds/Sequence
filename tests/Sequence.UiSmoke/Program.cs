@@ -99,10 +99,12 @@ public static class Program
         Pump(1500);
         Check(Engine.PresentedFrames > 0 && Math.Abs(Engine.ShownSeconds - (Video.InPoint + 1)) < 0.05, $"The viewer should show the frame under the playhead, it shows {Engine.ShownSeconds:0.000}s");
         long Before = Engine.PresentedFrames;
+        long Readbacks = Gpu.Readbacks;
         Engine.Play();
         Pump(1000);
         Engine.Pause();
         Check(Engine.PresentedFrames - Before >= 20, $"Playback should keep presenting frames, it presented {Engine.PresentedFrames - Before} in a second");
+        Check(Gpu.Readbacks == Readbacks, "Preview should never copy frames back to the CPU");
     }
 
     private static void CheckRenderQueue(MainViewModel Editor)

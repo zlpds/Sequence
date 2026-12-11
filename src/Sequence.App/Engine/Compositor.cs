@@ -79,6 +79,17 @@ internal sealed class Compositor : IDisposable
             return Color * Extra.x;
         }
 
+        float Luma(Vertex In) : SV_Target
+        {
+            return dot(Plane0.Sample(Linear, In.Uv).rgb, Red.xyz) + Red.w;
+        }
+
+        float2 Chroma(Vertex In) : SV_Target
+        {
+            float3 Color = 0.5 * (Plane0.Sample(Linear, In.Uv - float2(Extra.z, 0)).rgb + Plane0.Sample(Linear, In.Uv).rgb);
+            return float2(dot(Color, Green.xyz) + Green.w, dot(Color, Blue.xyz) + Blue.w);
+        }
+
         float4 Blur(Vertex In) : SV_Target
         {
             float4 Sum = 0;
@@ -95,6 +106,8 @@ internal sealed class Compositor : IDisposable
     private readonly ID3D11PixelShader YuvShader;
     private readonly ID3D11PixelShader RgbShader;
     private readonly ID3D11PixelShader BlurShader;
+    private readonly ID3D11PixelShader LumaShader;
+    private readonly ID3D11PixelShader ChromaShader;
     private readonly ID3D11Buffer Constants;
     private readonly ID3D11SamplerState Sampler;
     private readonly ID3D11BlendState Blend;
@@ -115,6 +128,8 @@ internal sealed class Compositor : IDisposable
         YuvShader = Device.CreatePixelShader(Compile("Yuv", "ps_4_0"));
         RgbShader = Device.CreatePixelShader(Compile("Rgb", "ps_4_0"));
         BlurShader = Device.CreatePixelShader(Compile("Blur", "ps_4_0"));
+        LumaShader = Device.CreatePixelShader(Compile("Luma", "ps_4_0"));
+        ChromaShader = Device.CreatePixelShader(Compile("Chroma", "ps_4_0"));
         Constants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<Parameters>(), BindFlags.ConstantBuffer, ResourceUsage.Default));
         Sampler = Device.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Clamp, TextureAddressMode.Clamp, TextureAddressMode.Clamp));
         BlendDescription Premultiplied = new(Vortice.Direct3D11.Blend.One, Vortice.Direct3D11.Blend.InverseSourceAlpha);
@@ -124,6 +139,8 @@ internal sealed class Compositor : IDisposable
     }
 
     public Func<TimelineClip, GpuFrame?>? TextImage { get; set; }
+
+    public double ShownTime { get; private set; } = double.NaN;
 
     public static List<Demand> Demands(ProjectState Project, IEnumerable<Layer> Layers, double Ahead)
     {
@@ -136,6 +153,7 @@ internal sealed class Compositor : IDisposable
     public bool Render(ProjectState Project, IReadOnlyList<Layer> Layers, ID3D11RenderTargetView Target, int TargetWidth, int TargetHeight, Func<TimelineClip, double, GpuFrame?> Fetch)
     {
         bool Complete = true;
+        ShownTime = double.NaN;
         double ScaleX = TargetWidth / (double)Project.CanvasWidth;
         double ScaleY = TargetHeight / (double)Project.CanvasHeight;
         lock (Gpu.Gate)
@@ -169,6 +187,11 @@ internal sealed class Compositor : IDisposable
                     continue;
                 }
 
+                if (Layer.Clip.Kind == MediaKind.Video)
+                {
+                    ShownTime = Frame.Time;
+                }
+
                 Rect Destination = Layer.Clip.Kind == MediaKind.Text
                     ? new Rect(Layer.Clip.PositionX * Project.CanvasWidth - Frame.Width / 2.0, Layer.Clip.PositionY * Project.CanvasHeight - Frame.Height / 2.0, Frame.Width, Frame.Height)
                     : Layer.Destination;
@@ -188,6 +211,47 @@ internal sealed class Compositor : IDisposable
         return Complete;
     }
 
+    public void Split(ID3D11ShaderResourceView Canvas, ID3D11RenderTargetView Luma, ID3D11RenderTargetView Chroma, int Width, int Height, bool Bt709)
+    {
+        (double Kr, double Kb) = Bt709 ? (0.2126, 0.0722) : (0.299, 0.114);
+        double Kg = 1 - Kr - Kb;
+        const double LumaScale = 219 / 255.0;
+        const double ChromaScale = 224 / 255.0;
+        Parameters Values = new()
+        {
+            Destination = new Vector4(-1, 1, 1, -1),
+            UvTop = new Vector4(0, 0, 1, 0),
+            UvBottom = new Vector4(0, 1, 1, 1),
+            Red = new Vector4((float)(Kr * LumaScale), (float)(Kg * LumaScale), (float)(Kb * LumaScale), 16 / 255f),
+            Green = new Vector4((float)(-Kr / (2 * (1 - Kb)) * ChromaScale), (float)(-Kg / (2 * (1 - Kb)) * ChromaScale), (float)(0.5 * ChromaScale), 128 / 255f),
+            Blue = new Vector4((float)(0.5 * ChromaScale), (float)(-Kg / (2 * (1 - Kr)) * ChromaScale), (float)(-Kb / (2 * (1 - Kr)) * ChromaScale), 128 / 255f),
+            Extra = new Vector4(0, 0, 1f / Width, 0)
+        };
+        lock (Gpu.Gate)
+        {
+            ID3D11DeviceContext Context = Gpu.Context;
+            Context.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
+            Context.VSSetShader(Vertex);
+            Context.VSSetConstantBuffer(0, Constants);
+            Context.PSSetConstantBuffer(0, Constants);
+            Context.PSSetSampler(0, Sampler);
+            Context.RSSetState(Rasterizer);
+            Context.OMSetBlendState(Opaque);
+            Context.UpdateSubresource(in Values, Constants);
+            Context.PSSetShaderResources(0, [Canvas]);
+            Context.OMSetRenderTargets(Luma);
+            Context.RSSetViewport(new Viewport(0, 0, Width, Height));
+            Context.PSSetShader(LumaShader);
+            Context.Draw(4, 0);
+            Context.OMSetRenderTargets(Chroma);
+            Context.RSSetViewport(new Viewport(0, 0, Width / 2, Height / 2));
+            Context.PSSetShader(ChromaShader);
+            Context.Draw(4, 0);
+            Context.OMSetRenderTargets((ID3D11RenderTargetView)null!);
+            Context.PSSetShaderResources(0, [null!]);
+        }
+    }
+
     public void Dispose()
     {
         lock (Gpu.Gate)
@@ -203,6 +267,8 @@ internal sealed class Compositor : IDisposable
             YuvShader.Dispose();
             RgbShader.Dispose();
             BlurShader.Dispose();
+            LumaShader.Dispose();
+            ChromaShader.Dispose();
             Constants.Dispose();
             Sampler.Dispose();
             Blend.Dispose();

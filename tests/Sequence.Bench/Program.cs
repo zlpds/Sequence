@@ -68,6 +68,7 @@ public static class Program
         }
 
         Results["importPlaybackLongestFreezeMs"] = ImportWhilePlaying(Window, Engine, Shown, Value(Arguments, "--ffmpeg") ?? "ffmpeg");
+        (Results["play4kLongestFreezeMs"], Results["play4kReadbacks"]) = Play4k(Window, Engine, Shown, Value(Arguments, "--ffmpeg") ?? "ffmpeg");
 
         if (Engine.HasVideo)
         {
@@ -150,6 +151,28 @@ public static class Program
             }
         }
         return LongestFreeze(Samples.Where(Sample => Sample.Wall > 300).ToList());
+    }
+
+    private static (double Freeze, double Readbacks) Play4k(MainWindow Window, PlaybackEngine Engine, Func<double> Shown, string Ffmpeg)
+    {
+        string FilePath = Path.Combine(Path.GetTempPath(), "SequenceBench", "fixture-2160p30.mp4");
+        if (!File.Exists(FilePath))
+        {
+            Encode(Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=30:duration=10", "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-pix_fmt", "yuv420p", FilePath]);
+        }
+
+        ProjectState Saved = Window.Editor.Project;
+        ProjectState Uhd = new() { CanvasWidth = 3840, CanvasHeight = 2160, FramesPerSecond = 30, PreviewQuality = "Full" };
+        MediaAsset Asset = MediaImportService.CreateAssets([FilePath])[0];
+        Wait(MediaImportService.ProbeAsync(Asset));
+        Uhd.Assets.Add(Asset);
+        Uhd.Tracks[0].Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = FilePath, Kind = MediaKind.Video, OutPoint = Asset.Duration });
+        Window.Editor.LoadProject(Uhd);
+        long Readbacks = Sequence.App.Engine.Gpu.Readbacks;
+        List<(double Wall, double Playhead, double Shown)> Samples = Play(Window, Engine, Shown, 1, 4000);
+        double Copies = Sequence.App.Engine.Gpu.Readbacks - Readbacks;
+        Window.Editor.LoadProject(Saved);
+        return (LongestFreeze(Samples.Where(Sample => Sample.Wall > 300).ToList()), Copies);
     }
 
     private static void Encode(string Ffmpeg, IEnumerable<string> Arguments)
@@ -292,9 +315,9 @@ public static class Program
         Smart.Assets.Add(Source);
         for (int Index = 0; Index < 4; Index++)
         {
-            double In = Index * 10 + 0.5;
-            Smart.Tracks[0].Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Video, Start = Index * 6, InPoint = In, OutPoint = In + 6 });
-            Smart.Tracks[1].Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Audio, Start = Index * 6, InPoint = In, OutPoint = In + 6 });
+            double In = Index * 14 + 0.5;
+            Smart.Tracks[0].Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Video, Start = Index * 12, InPoint = In, OutPoint = In + 12 });
+            Smart.Tracks[1].Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Audio, Start = Index * 12, InPoint = In, OutPoint = In + 12 });
         }
 
         return Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Smart, FfmpegExportService.Presets[4])));

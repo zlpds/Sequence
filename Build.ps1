@@ -1,4 +1,4 @@
-param([string]$Version)
+param([string]$Version, [switch]$PrepareOnly)
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = $PSScriptRoot
@@ -85,6 +85,15 @@ if (-not (Test-Path (Join-Path $VideoLibraryPath "avcodec-63.dll"))) {
     finally {
         Remove-Item -LiteralPath $DownloadPath -Recurse -Force
     }
+}
+
+if ($PrepareOnly) {
+    if ($env:GITHUB_ENV) {
+        "SEQUENCE_FFMPEG=$FfmpegPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+    }
+
+    Write-Host "FFmpeg: $FfmpegPath"
+    return
 }
 
 if (Test-Path -LiteralPath $OutputPath) {

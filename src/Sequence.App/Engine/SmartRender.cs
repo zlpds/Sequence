@@ -89,7 +89,7 @@ internal static class SmartRender
         return Spans.Any(Span => Span.Copy) ? Spans : null;
     }
 
-    public static async Task ExportAsync(ProjectState Project, List<Span> Spans, string OutputPath, string Ffmpeg, ExportControl? Control, Func<string, Task> RenderSound, IProgress<double> Progress, CancellationToken Cancellation)
+    public static async Task ExportAsync(ProjectState Project, List<Span> Spans, string OutputPath, string Ffmpeg, VideoEncoder Encoder, ExportControl? Control, Func<string, Task> RenderSound, IProgress<double> Progress, CancellationToken Cancellation)
     {
         string Work = Path.Combine(Path.GetTempPath(), $"SequenceSmart-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Work);
@@ -98,36 +98,34 @@ internal static class SmartRender
             string Profile = (await ProbeAsync(Path.Combine(Path.GetDirectoryName(Ffmpeg) ?? "", "ffprobe.exe"), Spans.First(Span => Span.Copy).FilePath!, 0, 0.01, Cancellation))!.Profile;
             int Total = Spans.Sum(Span => Span.Frames);
             int Done = 0;
-            List<string> Segments = [];
-            using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>());
-            foreach ((Span Span, int Index) in Spans.Select((Span, Index) => (Span, Index)))
+            string Rate = Project.FramesPerSecond.ToString("0.####", CultureInfo.InvariantCulture);
+            List<string> Segments = Spans.Select((_, Index) => Path.Combine(Work, $"{Index:0000}.ts")).ToList();
+            Task Sound = RenderSound(Path.Combine(Work, "sound.wav"));
+            await Parallel.ForEachAsync(Enumerable.Range(0, Spans.Count), new ParallelOptions { MaxDegreeOfParallelism = Config.SmartRenderParallelSpans, CancellationToken = Cancellation }, async (Index, Token) =>
             {
-                string Segment = Path.Combine(Work, $"{Index:0000}.ts");
-                string Rate = Project.FramesPerSecond.ToString("0.####", CultureInfo.InvariantCulture);
+                Span Span = Spans[Index];
                 if (Span.Copy)
                 {
                     await RunAsync(Ffmpeg, ["-ss", Seconds(Span.SourceStart), "-i", Span.FilePath!, "-frames:v", Span.Frames.ToString(CultureInfo.InvariantCulture),
-                        "-map", "0:v:0", "-c", "copy", "-f", "mpegts", Segment], null, Control, Cancellation);
+                        "-map", "0:v:0", "-c", "copy", "-f", "mpegts", Segments[Index]], null, Control, Token);
                 }
                 else
                 {
+                    using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>(), Nv12: true);
                     IReadOnlyList<double> Times = Enumerable.Range(0, Span.Frames).Select(Frame => Span.Start + Frame / Project.FramesPerSecond).ToList();
-                    await RunAsync(Ffmpeg, ["-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{Renderer.Width}x{Renderer.Height}", "-framerate", Rate, "-i", "pipe:0",
-                        "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-profile:v", Profile,
-                        "-x264-params", "repeat-headers=1", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-f", "mpegts", Segment],
-                        Input => Renderer.Render(Times, (_, Pixels) => Input.Write(Pixels), Cancellation), Control, Cancellation);
+                    await RunAsync(Ffmpeg, ["-f", "rawvideo", "-pix_fmt", "nv12", "-s", $"{Renderer.Width}x{Renderer.Height}", "-framerate", Rate, "-i", "pipe:0",
+                        "-vf", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709", "-pix_fmt", "yuv420p", .. Stitching(Encoder, Profile),
+                        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-f", "mpegts", Segments[Index]],
+                        Input => Renderer.Render(Times, (_, Pixels) => Input.Write(Pixels), Token), Control, Token);
                 }
 
-                Segments.Add(Segment);
-                Done += Span.Frames;
-                Progress.Report(0.9 * Done / Math.Max(1, Total));
-            }
+                Progress.Report(0.9 * Interlocked.Add(ref Done, Span.Frames) / Math.Max(1, Total));
+            });
 
-            string Sound = Path.Combine(Work, "sound.wav");
-            await RenderSound(Sound);
+            await Sound;
             string List = Path.Combine(Work, "segments.txt");
             await File.WriteAllLinesAsync(List, Segments.Select(Segment => $"file '{Segment.Replace("'", "'\\''")}'"), new UTF8Encoding(false), Cancellation);
-            await RunAsync(Ffmpeg, ["-f", "concat", "-safe", "0", "-i", List, "-i", Sound, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+            await RunAsync(Ffmpeg, ["-f", "concat", "-safe", "0", "-i", List, "-i", Path.Combine(Work, "sound.wav"), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
                 "-c:a", "aac", "-b:a", $"{Project.AudioBitrateKbps}k", "-movflags", "+faststart", "-t", Seconds(Project.Duration), OutputPath], null, Control, Cancellation);
             Progress.Report(1);
         }
@@ -142,6 +140,14 @@ internal static class SmartRender
             }
         }
     }
+
+    private static string[] Stitching(VideoEncoder Encoder, string Profile) => Encoder.Codec switch
+    {
+        "h264_nvenc" => ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "18", "-b:v", "0", "-profile:v", Profile == "baseline" ? "main" : Profile],
+        "h264_qsv" => ["-c:v", "h264_qsv", "-global_quality", "18", "-profile:v", Profile == "baseline" ? "main" : Profile],
+        "h264_amf" => ["-c:v", "h264_amf", "-rc", "cqp", "-qp_i", "18", "-qp_p", "18", "-profile:v", Profile == "baseline" ? "main" : Profile],
+        _ => ["-c:v", "libx264", "-preset", "superfast", "-crf", "16", "-profile:v", Profile, "-x264-params", "repeat-headers=1"]
+    };
 
     private static void Add(List<Span> Spans, double Start, int Frames, string? FilePath, double SourceStart)
     {

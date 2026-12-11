@@ -41,7 +41,7 @@ internal static unsafe class Gpu
                 FeatureLevel[] Levels = [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0];
                 ID3D11Device? Created;
                 IsHardware = D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport | DeviceCreationFlags.VideoSupport, Levels, out Created).Success;
-                if (!IsHardware)
+                if (!IsHardware && D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, Levels, out Created).Failure)
                 {
                     D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, Levels, out Created).CheckError();
                 }

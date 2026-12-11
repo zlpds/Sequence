@@ -69,7 +69,8 @@ public sealed partial class FfmpegExportService
             && SmartRender.Candidates(Project, OutputPath) is { } Candidates
             && await SmartRender.PlanAsync(Project, Candidates, Path.Combine(Path.GetDirectoryName(FfmpegPath) ?? "", "ffprobe.exe"), CancellationToken) is { } Spans)
         {
-            await SmartRender.ExportAsync(Project, Spans, OutputPath, FfmpegPath, Control, async SoundPath =>
+            VideoEncoder Stitcher = await ResolveVideoEncoderAsync(Project, Extension, FfmpegPath, CancellationToken);
+            await SmartRender.ExportAsync(Project, Spans, OutputPath, FfmpegPath, Stitcher, Control, async SoundPath =>
             {
                 await new FfmpegExportService().ExportAsync(Project, SoundPath, Preset, new Progress<double>(), CancellationToken, null, Control);
                 if (AudioCopyPath is not null)
@@ -275,7 +276,7 @@ public sealed partial class FfmpegExportService
         GraphBuilder Builder = new(Project, AudioOnly ? 0 : 1);
         bool AudioCopy = AudioCopyPath is not null && !AudioOnly;
         string Matrix = Project.ColorSpace == "Rec. 709" ? "bt709" : "smpte170m";
-        string Graph = AudioOnly ? Builder.BuildAudio() : $"[0:v]scale=out_color_matrix={Matrix}:out_range=tv,format=yuv420p[VideoOut];{Builder.BuildAudio()}";
+        string Graph = AudioOnly ? Builder.BuildAudio() : $"[0:v]setparams=range=tv:colorspace={Matrix}:color_primaries={Matrix}:color_trc={Matrix},format=yuv420p[VideoOut];{Builder.BuildAudio()}";
         if (AudioCopy)
         {
             Graph += ";[AudioOut]asplit=2[AudioMain][AudioCopy]";
@@ -285,7 +286,7 @@ public sealed partial class FfmpegExportService
         if (!AudioOnly)
         {
             (int Width, int Height) = FrameSize(Project);
-            Arguments.AddRange(["-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{Width}x{Height}", "-framerate", Rate(Project.FramesPerSecond), "-i", "pipe:0"]);
+            Arguments.AddRange(["-f", "rawvideo", "-pix_fmt", "nv12", "-s", $"{Width}x{Height}", "-framerate", Rate(Project.FramesPerSecond), "-i", "pipe:0"]);
         }
         else
         {
@@ -396,7 +397,7 @@ public sealed partial class FfmpegExportService
         {
             await Task.Run(() =>
             {
-                using OffscreenRenderer Renderer = new(Project, Texts);
+                using OffscreenRenderer Renderer = new(Project, Texts, Nv12: true);
                 IReadOnlyList<double> Times = FrameTimes(Project);
                 Stream Input = Encoder.StandardInput.BaseStream;
                 try
