@@ -234,7 +234,7 @@ internal sealed class FrameServer : IDisposable
             Time = Math.Max(Time, Frame.Time + Frame.Duration) + GpuFrame.Tolerance * 2;
         }
 
-        return double.NaN;
+        return Lookup(FilePath, To) is null ? To : double.NaN;
     }
 
     private double Distance(Lane Lane, double Time)
@@ -289,7 +289,7 @@ internal sealed class FrameServer : IDisposable
                 {
                     lock (Sync)
                     {
-                        Missing = FirstMissing(Lane.FilePath, Target, Math.Max(Target, Horizon));
+                        Missing = FirstMissing(Lane.FilePath, Math.Min(Target, Horizon), Math.Max(Target, Horizon));
                     }
                 }
 
@@ -405,7 +405,7 @@ internal sealed class FrameServer : IDisposable
     {
         List<(double From, double To)> Protected = Lanes
             .Where(Lane => !double.IsNaN(Lane.Target))
-            .Select(Lane => (Lane.Target - 0.25, Math.Max(Lane.Target, Lane.Horizon) + 0.1))
+            .Select(Lane => (Math.Min(Lane.Target, Lane.Horizon) - 0.25, Math.Max(Lane.Target, Lane.Horizon) + 0.1))
             .ToList();
         List<(string FilePath, long Key, GpuFrame Frame)> Candidates = Cache
             .SelectMany(Entry => Entry.Value.Select(Item => (Entry.Key, Item.Key, Item.Value)))

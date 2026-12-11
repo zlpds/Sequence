@@ -55,6 +55,46 @@ internal static class EngineChecks
         await CheckScrubbing(Ffmpeg, Folder);
         await CheckProxies(Folder);
         await CheckSmartRender(Ffmpeg, Folder);
+        await CheckRetiming(Ffmpeg, Folder);
+    }
+
+    private static async Task CheckRetiming(string Ffmpeg, string Folder)
+    {
+        string Camera = Path.Combine(Folder, "camera.mp4");
+        MediaAsset Asset = await Probe(Camera);
+        ProjectState Project = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 30, EncoderPreference = "CPU (libx264)" };
+        Project.Assets.Add(Asset);
+        TimelineClip Fast = new() { Asset = Asset, AssetId = Asset.Id, FilePath = Camera, Kind = MediaKind.Video, InPoint = 1, OutPoint = 5, Speed = 2 };
+        TimelineClip Backwards = new() { Asset = Asset, AssetId = Asset.Id, FilePath = Camera, Kind = MediaKind.Video, Start = 2, InPoint = 6, OutPoint = 8, Reverse = true };
+        TimelineClip Ramp = new() { Asset = Asset, AssetId = Asset.Id, FilePath = Camera, Kind = MediaKind.Video, Start = 4, InPoint = 8, OutPoint = 10, FrameBlend = true, Rotation = 10,
+            Animation = [new("Speed", 0, 0.5, KeyEasing.Linear), new("Speed", 2, 2, KeyEasing.Linear), new("Opacity", 0, 0.2), new("Opacity", 1, 1)] };
+        Project.Tracks[0].Clips.Add(Fast);
+        Project.Tracks[0].Clips.Add(Backwards);
+        Project.Tracks[0].Clips.Add(Ramp);
+        foreach (TimelineClip Picture in Project.Tracks[0].Clips.ToList())
+        {
+            TimelineClip Sound = Picture.Clone();
+            Sound.Kind = MediaKind.Audio;
+            Sound.PreservePitch = Picture != Backwards;
+            if (Picture == Fast)
+            {
+                Sound.Animation = [new("Volume", 0, 1), new("Volume", 2, 0.2), new("LowEq", 0, -6), new("HighPassHz", 1, 200)];
+            }
+
+            Project.Tracks[1].Clips.Add(Sound);
+        }
+
+        using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>());
+        foreach ((double Time, double Source) in new[] { (0.5, 2.0), (2.0, 8.0), (3.5, 6.5) })
+        {
+            double Error = Difference(Renderer.RenderOne(Time), await Reference(Ffmpeg, Camera, Source, 1920, 1080));
+            Check(Error < 4, $"The retimed frame at {Time}s should show source {Source}s, it's {Error:0.0} levels away");
+        }
+
+        string Output = Path.Combine(Folder, "retimed.mp4");
+        await new FfmpegExportService().ExportAsync(Project, Output, FfmpegExportService.Presets[3], new Progress<double>(), CancellationToken.None);
+        MediaAsset Rendered = await Probe(Output);
+        Check(Rendered.HasAudio && Math.Abs(Rendered.Duration - Project.Duration) < 0.15, $"A retimed export should last {Project.Duration:0.00}s with sound, got {Rendered.Duration:0.00}s");
     }
 
     private static async Task CheckSmartRender(string Ffmpeg, string Folder)

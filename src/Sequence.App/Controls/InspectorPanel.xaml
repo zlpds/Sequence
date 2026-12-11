@@ -6,6 +6,10 @@
         <local:EqualsConverter x:Key="Equals" />
         <local:InvertConverter x:Key="Invert" />
         <local:EnumLabelConverter x:Key="EnumLabel" />
+        <ContextMenu x:Key="FieldMenu">
+            <MenuItem Header="Reset to default" Click="FieldResetClick" />
+            <MenuItem Header="Remove its keyframes" Click="FieldClearClick" />
+        </ContextMenu>
         <Style x:Key="Row" TargetType="Grid">
             <Setter Property="Margin" Value="0,3" />
         </Style>
@@ -39,6 +43,8 @@
             <StackPanel>
                 <StackPanel Margin="14,12" Visibility="{Binding HasSelection, Converter={StaticResource BooleanToVisibility}}">
                     <TextBox Text="{Binding SelectedClip.Name, UpdateSourceTrigger=PropertyChanged}" FontSize="13" FontWeight="SemiBold" Style="{StaticResource BareTextBox}" Padding="0" />
+                    <TextBlock Text="{Binding SelectionHint}" Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap"
+                               Visibility="{Binding HasManySelected, Converter={StaticResource BooleanToVisibility}}" />
                     <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0">
                         <Run Text="{Binding SelectedClip.Duration, StringFormat={}{0:0.00} s, Mode=OneWay}" /><Run Text="  ·  starts at " /><Run Text="{Binding SelectedClip.Start, StringFormat={}{0:0.00} s, Mode=OneWay}" />
                     </TextBlock>
@@ -59,15 +65,17 @@
                                 </UniformGrid>
                             </Border>
 
-                            <Grid Style="{StaticResource Row}" Margin="0,10,0,3">
+                            <Grid Style="{StaticResource Row}" Margin="0,10,0,3" Tag="Zoom" ContextMenu="{StaticResource FieldMenu}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Zoom" Style="{StaticResource FieldLabel}" />
-                                <Slider Grid.Column="1" Minimum="0.5" Maximum="4" Value="{Binding SelectedClip.Zoom}" />
-                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Zoom, StringFormat={}{0:0.00}×}" Style="{StaticResource Value}" />
+                                <Slider Grid.Column="1" Minimum="0.5" Maximum="4" Value="{Binding Animated[Zoom]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[Zoom], StringFormat={}{0:0.00}×, Mode=OneWay}" Tag="Zoom" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="Zoom" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                             </Grid>
                             <Grid Style="{StaticResource Row}">
                                 <Grid.ColumnDefinitions>
@@ -104,6 +112,60 @@
                                 <Button Content="Clear" Margin="4,0,0,0" ToolTip="Remove every keyframe on this clip" Click="ClearKeyframesClick" />
                             </UniformGrid>
                             <Button Content="Reset framing" Margin="0,8,0,0" HorizontalAlignment="Left" Click="ResetFramingClick" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Text="Transform" Style="{StaticResource SectionTitle}" />
+                            <Grid Style="{StaticResource Row}" Tag="Opacity" ContextMenu="{StaticResource FieldMenu}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Opacity" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Animated[Opacity]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[Opacity], StringFormat={}{0:P0}, Mode=OneWay}" Tag="Opacity" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="Opacity" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}" Tag="Rotation" ContextMenu="{StaticResource FieldMenu}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Rotate" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-180" Maximum="180" Value="{Binding Animated[Rotation]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[Rotation], StringFormat={}{0:0}°, Mode=OneWay}" Tag="Rotation" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="Rotation" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}" Tag="OffsetX" ContextMenu="{StaticResource FieldMenu}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Across" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-1" Maximum="1" Value="{Binding Animated[OffsetX]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[OffsetX], StringFormat={}{0:0.00}, Mode=OneWay}" Tag="OffsetX" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="OffsetX" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}" Tag="OffsetY" ContextMenu="{StaticResource FieldMenu}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Down" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-1" Maximum="1" Value="{Binding Animated[OffsetY]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[OffsetY], StringFormat={}{0:0.00}, Mode=OneWay}" Tag="OffsetY" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="OffsetY" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
+                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -148,15 +210,17 @@
                             <CheckBox Content="Bold" IsChecked="{Binding SelectedClip.TextBold}" />
                             <CheckBox Content="Italic" IsChecked="{Binding SelectedClip.TextItalic}" />
                         </UniformGrid>
-                        <Grid Style="{StaticResource Row}">
+                        <Grid Style="{StaticResource Row}" Tag="FontSize" ContextMenu="{StaticResource FieldMenu}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Size" Style="{StaticResource FieldLabel}" />
-                            <Slider Grid.Column="1" Minimum="{Binding MinimumTextSize}" Maximum="{Binding MaximumTextSize}" Value="{Binding SelectedClip.FontSize}" />
-                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.FontSize, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
+                            <Slider Grid.Column="1" Minimum="{Binding MinimumTextSize}" Maximum="{Binding MaximumTextSize}" Value="{Binding Animated[FontSize]}" />
+                            <TextBox Grid.Column="2" Text="{Binding Animated[FontSize], StringFormat={}{0:0}, Mode=OneWay}" Tag="FontSize" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                            <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="FontSize" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                         </Grid>
                         <Grid Style="{StaticResource Row}">
                             <Grid.ColumnDefinitions>
@@ -191,15 +255,17 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </Grid>
-                        <Grid Style="{StaticResource Row}">
+                        <Grid Style="{StaticResource Row}" Tag="TextOpacity" ContextMenu="{StaticResource FieldMenu}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Opacity" Style="{StaticResource FieldLabel}" />
-                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.TextOpacity}" />
-                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextOpacity, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Animated[TextOpacity]}" />
+                            <TextBox Grid.Column="2" Text="{Binding Animated[TextOpacity], StringFormat={}{0:P0}, Mode=OneWay}" Tag="TextOpacity" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                            <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="TextOpacity" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                         </Grid>
                         <CheckBox Content="Black outline" IsChecked="{Binding SelectedClip.Outline}" Margin="64,6,0,4" />
                         <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.Outline}">
@@ -252,25 +318,29 @@
                             <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaximumTextPadding}" Value="{Binding SelectedClip.TextPadding}" />
                             <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextPadding, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
                         </Grid>
-                        <Grid Style="{StaticResource Row}">
+                        <Grid Style="{StaticResource Row}" Tag="PositionX" ContextMenu="{StaticResource FieldMenu}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Across" Style="{StaticResource FieldLabel}" />
-                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.PositionX}" />
-                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.PositionX, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Animated[PositionX]}" />
+                            <TextBox Grid.Column="2" Text="{Binding Animated[PositionX], StringFormat={}{0:P0}, Mode=OneWay}" Tag="PositionX" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                            <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="PositionX" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                         </Grid>
-                        <Grid Style="{StaticResource Row}">
+                        <Grid Style="{StaticResource Row}" Tag="PositionY" ContextMenu="{StaticResource FieldMenu}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Down" Style="{StaticResource FieldLabel}" />
-                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.PositionY}" />
-                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.PositionY, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Animated[PositionY]}" />
+                            <TextBox Grid.Column="2" Text="{Binding Animated[PositionY], StringFormat={}{0:P0}, Mode=OneWay}" Tag="PositionY" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                            <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="PositionY" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                         </Grid>
                         <UniformGrid Rows="1" Margin="64,6,0,0">
                             <Button Content="Top" Tag="0.15" Margin="0,0,4,0" Click="TextPlacementClick" />
@@ -281,19 +351,80 @@
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource Section}" Visibility="{Binding IsTimedSelected, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Speed" Style="{StaticResource SectionTitle}" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="22" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Speed" Style="{StaticResource FieldLabel}" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <TextBox x:Name="SpeedBox" Width="64" Text="{Binding SelectedClip.Speed, StringFormat={}{0:P0}, Mode=OneWay}" PreviewKeyDown="SpeedKeyDown" LostKeyboardFocus="SpeedLostFocus"
+                                         ToolTip="Type a percentage, like 50 for half speed or 200 for double" />
+                                <Button Content="50%" Tag="0.5" Click="SpeedPresetClick" Padding="6,0" Margin="6,0,0,0" />
+                                <Button Content="100%" Tag="1" Click="SpeedPresetClick" Padding="6,0" Margin="4,0,0,0" />
+                                <Button Content="200%" Tag="2" Click="SpeedPresetClick" Padding="6,0" Margin="4,0,0,0" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="Speed" Click="KeyframeToggleClick"
+                                    ToolTip="Add a speed keyframe to ramp the speed. The ramp keeps the clip's length." />
+                        </Grid>
+                        <CheckBox Content="Play backwards" IsChecked="{Binding SelectedClip.Reverse}" Margin="0,8,0,0" />
+                        <CheckBox Content="Blend frames when slowed down or ramped" IsChecked="{Binding SelectedClip.FrameBlend}" Margin="0,6,0,0" Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}" />
+                        <CheckBox Content="Keep the pitch when the speed changes" IsChecked="{Binding SelectedClip.PreservePitch}" Margin="0,6,0,0" Visibility="{Binding IsAudioSelected, Converter={StaticResource BooleanToVisibility}}" />
+                        <Button Content="Add a freeze frame at the playhead" HorizontalAlignment="Left" Padding="10,0" Height="26" Margin="0,8,0,0" Click="FreezeClick"
+                                Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Section}" Visibility="{Binding HasSelection, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Keyframes" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="Press ◆ next to a setting to animate it. Moving the playhead and changing the setting adds or updates keyframes." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                        <ListBox x:Name="KeyframeList" ItemsSource="{Binding SelectedAnimation}" SelectionMode="Extended" MaxHeight="160" Margin="0,6,0,0" SelectionChanged="KeyframeSelectionChanged"
+                                 Background="Transparent" BorderThickness="0">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock FontSize="11">
+                                        <Run Text="{Binding Property, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Time, StringFormat={}{0:0.00} s, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" /><Run Text="  " /><Run Text="{Binding Value, StringFormat={}{0:0.###}, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="Copy" Click="KeyframeCopyClick" Padding="8,0" Height="24" Margin="0,0,4,4" ToolTip="Copy the selected keyframes, or all of them" />
+                            <Button Content="Paste" Click="KeyframePasteClick" Padding="8,0" Height="24" Margin="0,0,4,4" ToolTip="Paste at the playhead. Right-click to paste onto another setting">
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="PasteOnto" />
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button Content="Reverse" Click="KeyframeReverseClick" Padding="8,0" Height="24" Margin="0,0,4,4" />
+                            <Button Content="Slower" Tag="2" Click="KeyframeScaleClick" Padding="8,0" Height="24" Margin="0,0,4,4" ToolTip="Spread the selected keyframes out to twice as long" />
+                            <Button Content="Faster" Tag="0.5" Click="KeyframeScaleClick" Padding="8,0" Height="24" Margin="0,0,4,4" ToolTip="Squeeze the selected keyframes into half the time" />
+                            <Button Content="◀ 1 frame" Tag="-1" Click="KeyframeOffsetClick" Padding="8,0" Height="24" Margin="0,0,4,4" />
+                            <Button Content="1 frame ▶" Tag="1" Click="KeyframeOffsetClick" Padding="8,0" Height="24" Margin="0,0,4,4" />
+                            <Button Content="Delete" Click="KeyframeDeleteClick" Padding="8,0" Height="24" Margin="0,0,4,4" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
                 <StackPanel Visibility="{Binding IsAudioSelected, Converter={StaticResource BooleanToVisibility}}">
                     <Border Style="{StaticResource Section}">
                         <StackPanel>
                             <TextBlock Text="Level" Style="{StaticResource SectionTitle}" />
-                            <Grid Style="{StaticResource Row}">
+                            <Grid Style="{StaticResource Row}" Tag="Volume" ContextMenu="{StaticResource FieldMenu}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Volume" Style="{StaticResource FieldLabel}" />
-                                <Slider Grid.Column="1" Minimum="0" Maximum="2" Value="{Binding SelectedClip.Volume}" />
-                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Volume, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="2" Value="{Binding Animated[Volume]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[Volume], StringFormat={}{0:P0}, Mode=OneWay}" Tag="Volume" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="Volume" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -323,60 +454,70 @@
                     <Border Style="{StaticResource Section}">
                         <StackPanel>
                             <TextBlock Text="Equalizer" Style="{StaticResource SectionTitle}" />
-                            <Grid Style="{StaticResource Row}">
+                            <Grid Style="{StaticResource Row}" Tag="LowEq" ContextMenu="{StaticResource FieldMenu}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Low" Style="{StaticResource FieldLabel}" />
-                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding SelectedClip.LowEq}" />
-                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.LowEq, StringFormat={}{0:+0.0;-0.0;0} dB}" Style="{StaticResource Value}" />
+                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding Animated[LowEq]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[LowEq], StringFormat={}{0:+0.0;-0.0;0} dB, Mode=OneWay}" Tag="LowEq" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="LowEq" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                             </Grid>
-                            <Grid Style="{StaticResource Row}">
+                            <Grid Style="{StaticResource Row}" Tag="MidEq" ContextMenu="{StaticResource FieldMenu}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Mid" Style="{StaticResource FieldLabel}" />
-                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding SelectedClip.MidEq}" />
-                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.MidEq, StringFormat={}{0:+0.0;-0.0;0} dB}" Style="{StaticResource Value}" />
+                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding Animated[MidEq]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[MidEq], StringFormat={}{0:+0.0;-0.0;0} dB, Mode=OneWay}" Tag="MidEq" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="MidEq" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                             </Grid>
-                            <Grid Style="{StaticResource Row}">
+                            <Grid Style="{StaticResource Row}" Tag="HighEq" ContextMenu="{StaticResource FieldMenu}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="High" Style="{StaticResource FieldLabel}" />
-                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding SelectedClip.HighEq}" />
-                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.HighEq, StringFormat={}{0:+0.0;-0.0;0} dB}" Style="{StaticResource Value}" />
+                                <Slider Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding Animated[HighEq]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[HighEq], StringFormat={}{0:+0.0;-0.0;0} dB, Mode=OneWay}" Tag="HighEq" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="HighEq" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                             </Grid>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Section}">
                         <StackPanel>
                             <TextBlock Text="Cleanup" Style="{StaticResource SectionTitle}" />
-                            <Grid Style="{StaticResource Row}">
+                            <Grid Style="{StaticResource Row}" Tag="HighPassHz" ContextMenu="{StaticResource FieldMenu}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="High-pass" Style="{StaticResource FieldLabel}" />
-                                <Slider Grid.Column="1" Minimum="0" Maximum="1000" Value="{Binding SelectedClip.HighPassHz}" />
-                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.HighPassHz, StringFormat={}{0:0} Hz}" Style="{StaticResource Value}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1000" Value="{Binding Animated[HighPassHz]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[HighPassHz], StringFormat={}{0:0} Hz, Mode=OneWay}" Tag="HighPassHz" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="HighPassHz" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                             </Grid>
-                            <Grid Style="{StaticResource Row}">
+                            <Grid Style="{StaticResource Row}" Tag="LowPassHz" ContextMenu="{StaticResource FieldMenu}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="22" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Low-pass" Style="{StaticResource FieldLabel}" />
-                                <Slider Grid.Column="1" Minimum="0" Maximum="20000" Value="{Binding SelectedClip.LowPassHz}" />
-                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.LowPassHz, StringFormat={}{0:0} Hz}" Style="{StaticResource Value}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="20000" Value="{Binding Animated[LowPassHz]}" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[LowPassHz], StringFormat={}{0:0} Hz, Mode=OneWay}" Tag="LowPassHz" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="LowPassHz" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                             </Grid>
                             <TextBlock Style="{StaticResource Hint}" Margin="64,2,0,4" Text="0 Hz leaves a filter off." />
                             <CheckBox Content="Noise gate" IsChecked="{Binding SelectedClip.NoiseGate}" Margin="64,6,0,2" />

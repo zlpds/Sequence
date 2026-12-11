@@ -30,7 +30,7 @@ internal static class ImageLoader
     {
         ContentPresenter Card = new()
         {
-            Content = Clip,
+            Content = Opaque(Clip),
             ContentTemplate = Application.Current?.TryFindResource("TextCardTemplate") as DataTemplate ?? CardTemplate.Value
         };
         Card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -44,7 +44,14 @@ internal static class ImageLoader
     }
 
     public static string TextKey(TimelineClip Clip) => string.Join('|', Clip.Text, Clip.FontFamily, Clip.FontSize, Clip.TextColor, Clip.TextBold, Clip.TextItalic,
-        Clip.TextAlignment, Clip.TextOpacity, Clip.TextBackground, Clip.TextBackgroundColor, Clip.TextBackgroundOpacity, Clip.TextPadding, Clip.TextOutline, Clip.Outline);
+        Clip.TextAlignment, Clip.TextBackground, Clip.TextBackgroundColor, Clip.TextBackgroundOpacity, Clip.TextPadding, Clip.TextOutline, Clip.Outline);
+
+    private static TimelineClip Opaque(TimelineClip Clip)
+    {
+        TimelineClip Copy = Clip.Clone();
+        Copy.TextOpacity = 1;
+        return Copy;
+    }
 
     private static unsafe GpuFrame Upload(BitmapSource Source)
     {

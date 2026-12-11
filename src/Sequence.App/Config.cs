@@ -30,6 +30,11 @@ public static class Config
     public const double MaximumTextOutline = 12;
     public const double MaximumTextPadding = 80;
     public const double MinimumClipSeconds = 0.1;
+    public const double MinimumSpeed = 0.05;
+    public const double MaximumSpeed = 20;
+    public const double FreezeSeconds = 2;
+    public const double RetimeSegmentSeconds = 0.25;
+    public const double AutomationStepSeconds = 0.05;
     public const double DissolveSeconds = 0.5;
     public const double FadeTransitionSeconds = 0.35;
     public const double MinimumTransitionSeconds = 0.05;

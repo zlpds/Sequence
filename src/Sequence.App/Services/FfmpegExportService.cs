@@ -630,6 +630,11 @@ public sealed partial class FfmpegExportService
                         continue;
                     }
 
+                    if (Clip.IsFrozen)
+                    {
+                        continue;
+                    }
+
                     (double Tail, double FadeIn) = RenderPlan.TransitionTiming(Clips, Index);
                     double CrossfadeIn = AudioCrossfade.FadeInDuration(Project, Track, Clip, AnySolo);
                     FadeIn = Math.Max(FadeIn, CrossfadeIn);
@@ -637,12 +642,13 @@ public sealed partial class FfmpegExportService
                     double Length = Clip.Duration + Tail;
                     double FadeOut = Tail > 0 ? Tail : Clip.FadeOutSeconds;
                     string Output = Label();
-                    int Input = AddInput(Clip, Length);
-                    Graph.Append($"[{Input}:a]{Format},volume={Number(Clip.Volume * TrackGain)}");
-                    AppendEq(120, Clip.LowEq);
-                    AppendEq(1000, Clip.MidEq);
-                    AppendEq(8000, Clip.HighEq);
-                    AppendAudioEffects(Clip);
+                    string Timed = Retime(Clip, Length, Format);
+                    string Name = $"c{InputCount}";
+                    Graph.Append($"[{Timed}]{Commands(Clip, Length, Name)}volume={Gain(Clip, TrackGain)}:eval=frame");
+                    AppendEq(Clip, "LowEq", 120, Clip.LowEq, Name);
+                    AppendEq(Clip, "MidEq", 1000, Clip.MidEq, Name);
+                    AppendEq(Clip, "HighEq", 8000, Clip.HighEq, Name);
+                    AppendAudioEffects(Clip, Name);
                     if (FadeIn > 0)
                     {
                         string Curve = CrossfadeIn > 0 ? $":curve={FadeCurve(Clip.CrossfadeCurve)}" : "";
@@ -682,24 +688,24 @@ public sealed partial class FfmpegExportService
             return Graph.ToString();
         }
 
-        private void AppendEq(int Frequency, double Gain)
+        private void AppendEq(TimelineClip Clip, string Property, int Frequency, double Gain, string Name)
         {
-            if (Gain != 0)
+            if (Gain != 0 || Animated(Clip, Property))
             {
-                Graph.Append($",equalizer=f={Frequency}:t=q:w=1:g={Number(Gain)}");
+                Graph.Append($",equalizer@{Name}{Property}=f={Frequency}:t=q:w=1:g={Number(Start(Clip, Property, Gain))}");
             }
         }
 
-        private void AppendAudioEffects(TimelineClip Clip)
+        private void AppendAudioEffects(TimelineClip Clip, string Name)
         {
-            if (Clip.HighPassHz > 0)
+            if (Clip.HighPassHz > 0 || Animated(Clip, "HighPassHz"))
             {
-                Graph.Append($",highpass=f={Number(Clip.HighPassHz)}");
+                Graph.Append($",highpass@{Name}HighPassHz=f={Number(Math.Max(Config.MinimumFilterHz, Start(Clip, "HighPassHz", Clip.HighPassHz)))}");
             }
 
-            if (Clip.LowPassHz > 0)
+            if (Clip.LowPassHz > 0 || Animated(Clip, "LowPassHz"))
             {
-                Graph.Append($",lowpass=f={Number(Clip.LowPassHz)}");
+                Graph.Append($",lowpass@{Name}LowPassHz=f={Number(Math.Max(Config.MinimumFilterHz, Start(Clip, "LowPassHz", Clip.LowPassHz)))}");
             }
 
             if (Clip.NoiseGate)
@@ -731,6 +737,135 @@ public sealed partial class FfmpegExportService
             CrossfadeCurve.Exponential => "exp",
             _ => "qsin"
         };
+
+        private static readonly (string Property, string Filter, string Option)[] Steered =
+        [
+            ("LowEq", "equalizer", "g"), ("MidEq", "equalizer", "g"), ("HighEq", "equalizer", "g"), ("HighPassHz", "highpass", "f"), ("LowPassHz", "lowpass", "f")
+        ];
+
+        private static bool Animated(TimelineClip Clip, string Property) => Clip.Animation.Any(Key => Key.Property == Property);
+
+        private static double Start(TimelineClip Clip, string Property, double Static) => Clip.ValueAt(Property, 0, Static);
+
+        private static string Commands(TimelineClip Clip, double Length, string Name)
+        {
+            List<string> Lines = [];
+            foreach ((string Property, string Filter, string Option) in Steered.Where(Item => Animated(Clip, Item.Property)))
+            {
+                double Static = (double)typeof(TimelineClip).GetProperty(Property)!.GetValue(Clip)!;
+                for (double Time = 0; Time < Length; Time += Config.AutomationStepSeconds)
+                {
+                    double Value = Clip.ValueAt(Property, Time, Static);
+                    Value = Filter == "equalizer" ? Value : Math.Max(Config.MinimumFilterHz, Value);
+                    Lines.Add($"{Number(Time)} {Filter}@{Name}{Property} {Option} {Number(Value)}");
+                }
+            }
+
+            return Lines.Count == 0 ? "" : $"asendcmd=c='{string.Join(';', Lines)}',";
+        }
+
+        private static string Gain(TimelineClip Clip, double TrackGain)
+        {
+            List<PropertyKeyframe> Keys = Clip.Animation.Where(Key => Key.Property == "Volume").OrderBy(Key => Key.Time).ToList();
+            if (Keys.Count == 0)
+            {
+                return Number(Clip.Volume * TrackGain);
+            }
+
+            string Expression = Number(Keys[^1].Value * TrackGain);
+            for (int Index = Keys.Count - 1; Index > 0; Index--)
+            {
+                PropertyKeyframe From = Keys[Index - 1];
+                PropertyKeyframe To = Keys[Index];
+                string Progress = $"((t-{Number(From.Time)})/{Number(Math.Max(0.001, To.Time - From.Time))})";
+                string Shaped = From.Easing switch
+                {
+                    KeyEasing.Hold => "0",
+                    KeyEasing.Linear => Progress,
+                    _ => $"({Progress}*{Progress}*(3-2*{Progress}))"
+                };
+                Expression = $"if(lt(t,{Number(To.Time)}),({Number(From.Value)}+({Number(To.Value - From.Value)})*{Shaped})*{Number(TrackGain)},{Expression})";
+            }
+
+            return $"'if(lt(t,{Number(Keys[0].Time)}),{Number(Keys[0].Value * TrackGain)},{Expression})'";
+        }
+
+        private string Retime(TimelineClip Clip, double Length, string Format)
+        {
+            bool Shaped = Clip.Animation.Any(Key => Key.Property is "Speed" or "Time");
+            double SourceStart = Shaped ? Clip.InPoint : Clip.Reverse ? Math.Max(0, Clip.OutPoint - Length * Clip.Speed) : Clip.InPoint;
+            double SourceSpan = Shaped ? Clip.OutPoint - Clip.InPoint + Length : Length * Clip.Speed;
+            int Input = AddInput(Clip, SourceStart, SourceSpan);
+            string Timed = Label();
+            if (!Shaped)
+            {
+                string Reverse = Clip.Reverse ? ",areverse" : "";
+                Graph.Append($"[{Input}:a]{Format}{Reverse}{Tempo(Clip.Speed, Clip.PreservePitch)}[{Timed}];");
+                return Timed;
+            }
+
+            int Count = Math.Max(1, (int)Math.Ceiling(Length / Config.RetimeSegmentSeconds));
+            List<string> Parts = Enumerable.Range(0, Count).Select(_ => Label()).ToList();
+            Graph.Append($"[{Input}:a]{Format},asplit={Count}{string.Concat(Parts.Select(Part => $"[{Part}]"))};");
+            List<string> Done = [];
+            for (int Index = 0; Index < Count; Index++)
+            {
+                double From = Index * Config.RetimeSegmentSeconds;
+                double To = Math.Min(Length, From + Config.RetimeSegmentSeconds);
+                double A = Clip.SourceTimeAt(From) - SourceStart;
+                double B = Clip.SourceTimeAt(To) - SourceStart;
+                double Speed = Math.Abs(B - A) / Math.Max(1e-6, To - From);
+                string Piece = Label();
+                if (Speed < Config.MinimumSpeed)
+                {
+                    Graph.Append($"[{Parts[Index]}]atrim=start=0:end={Number(To - From)},asetpts=PTS-STARTPTS,volume=0[{Piece}];");
+                }
+                else
+                {
+                    string Reverse = B < A ? ",areverse" : "";
+                    Graph.Append($"[{Parts[Index]}]atrim=start={Number(Math.Min(A, B))}:end={Number(Math.Max(A, B))},asetpts=PTS-STARTPTS{Reverse}{Tempo(Speed, Clip.PreservePitch)}[{Piece}];");
+                }
+
+                Done.Add(Piece);
+            }
+
+            Graph.Append($"{string.Concat(Done.Select(Piece => $"[{Piece}]"))}concat=n={Count}:v=0:a=1[{Timed}];");
+            return Timed;
+        }
+
+        private string Tempo(double Speed, bool PreservePitch)
+        {
+            if (Math.Abs(Speed - 1) < 0.001)
+            {
+                return "";
+            }
+
+            if (!PreservePitch)
+            {
+                return $",asetrate={Number(Project.AudioSampleRate * Speed)},aresample={Project.AudioSampleRate}";
+            }
+
+            StringBuilder Chain = new();
+            while (Speed < 0.5)
+            {
+                Chain.Append(",atempo=0.5");
+                Speed /= 0.5;
+            }
+
+            while (Speed > 100)
+            {
+                Chain.Append(",atempo=100");
+                Speed /= 100;
+            }
+
+            return Chain.Append($",atempo={Number(Speed)}").ToString();
+        }
+
+        private int AddInput(TimelineClip Clip, double From, double Length)
+        {
+            Inputs.AddRange(["-ss", Number(From), "-t", Number(Length), "-i", Clip.FilePath]);
+            return InputCount++;
+        }
 
         private int AddInput(TimelineClip Clip, double Length)
         {

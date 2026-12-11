@@ -136,13 +136,13 @@ public sealed class PlaybackEngine : IDisposable
     public void Play()
     {
         bool Restarted = false;
-        if (ViewModel.PlayheadSeconds >= ViewModel.DurationSeconds - 0.01)
+        if (ViewModel.ViewerTime >= ViewModel.ViewerDuration - 0.01)
         {
-            ViewModel.PlayheadSeconds = 0;
+            ViewModel.ViewerTime = 0;
             Restarted = true;
         }
 
-        LastPlayhead = ViewModel.PlayheadSeconds;
+        LastPlayhead = ViewModel.ViewerTime;
         AudioSeekPending |= Restarted;
         ViewModel.IsPlaying = true;
         Scheduler.Playing = true;
@@ -161,9 +161,9 @@ public sealed class PlaybackEngine : IDisposable
         Scheduler.Playing = false;
         UseFrameClock(false);
         WaitingForVideo = false;
-        ViewModel.PlayheadSeconds = Math.Min(ViewModel.DurationSeconds, Clock.Pause());
+        ViewModel.ViewerTime = Math.Min(ViewModel.ViewerDuration, Clock.Pause());
         StopVoices();
-        LastPlayhead = ViewModel.PlayheadSeconds;
+        LastPlayhead = ViewModel.ViewerTime;
         LastSignature = 0;
     }
 
@@ -213,6 +213,28 @@ public sealed class PlaybackEngine : IDisposable
 
     private void Render(object? Sender, EventArgs Event) => Tick();
 
+    private ProjectState? SourceCache;
+    private MediaAsset? SourceCacheAsset;
+
+    private ProjectState ViewerProject
+    {
+        get
+        {
+            if (!ViewModel.SourceMode)
+            {
+                return ViewModel.Project;
+            }
+
+            if (SourceCache is null || SourceCacheAsset != ViewModel.SourceAsset)
+            {
+                SourceCacheAsset = ViewModel.SourceAsset;
+                SourceCache = ViewModel.SourceProject();
+            }
+
+            return SourceCache;
+        }
+    }
+
     private void QueueRender()
     {
         if (RenderQueued)
@@ -243,10 +265,10 @@ public sealed class PlaybackEngine : IDisposable
 
     private void Tick()
     {
-        if (Math.Abs(ViewModel.PlayheadSeconds - LastPlayhead) > 1e-6)
+        if (Math.Abs(ViewModel.ViewerTime - LastPlayhead) > 1e-6)
         {
             AudioSeekPending = true;
-            Clock.Seek(ViewModel.PlayheadSeconds);
+            Clock.Seek(ViewModel.ViewerTime);
             if (ViewModel.IsPlaying)
             {
                 WaitForVideo();
@@ -261,18 +283,18 @@ public sealed class PlaybackEngine : IDisposable
             }
 
             double Time = Clock.Position;
-            if (Time >= ViewModel.DurationSeconds)
+            if (Time >= ViewModel.ViewerDuration)
             {
-                ViewModel.PlayheadSeconds = ViewModel.DurationSeconds;
+                ViewModel.ViewerTime = ViewModel.ViewerDuration;
                 Pause();
             }
             else
             {
-                ViewModel.PlayheadSeconds = Time;
+                ViewModel.ViewerTime = Time;
             }
         }
 
-        LastPlayhead = ViewModel.PlayheadSeconds;
+        LastPlayhead = ViewModel.ViewerTime;
         ViewModel.UpdateViewer();
         RenderVideo();
         if (WaitingForVideo && ViewModel.IsPlaying && LastComplete)
@@ -294,7 +316,7 @@ public sealed class PlaybackEngine : IDisposable
     private void WaitForVideo()
     {
         Clock.Pause();
-        Clock.Seek(ViewModel.PlayheadSeconds);
+        Clock.Seek(ViewModel.ViewerTime);
         StopVoices();
         WaitingForVideo = true;
         LastComplete = false;
@@ -305,18 +327,18 @@ public sealed class PlaybackEngine : IDisposable
     private void StartClock()
     {
         WaitingForVideo = false;
-        Clock.Start(ViewModel.PlayheadSeconds);
+        Clock.Start(ViewModel.ViewerTime);
     }
 
     private void RenderVideo()
     {
-        ProjectState Project = ViewModel.Project;
-        if (Surface is null && (ViewModel.IsTimelineEmpty || !EnsureVideo()) || Frames is null || Compositor is null || Surface is null)
+        ProjectState Project = ViewerProject;
+        if (Surface is null && (ViewModel.IsTimelineEmpty && !ViewModel.SourceMode || !EnsureVideo()) || Frames is null || Compositor is null || Surface is null)
         {
             return;
         }
 
-        double Time = ViewModel.PlayheadSeconds;
+        double Time = ViewModel.ViewerTime;
         bool Playing = ViewModel.IsPlaying;
         UpdateProxies(Project);
         List<Layer> Layers = RenderPlan.At(Project, Time);
@@ -439,8 +461,8 @@ public sealed class PlaybackEngine : IDisposable
 
     private void SyncAudio()
     {
-        ProjectState Project = ViewModel.Project;
-        List<Track> Tracks = ViewModel.AudioTracks.ToList();
+        ProjectState Project = ViewerProject;
+        List<Track> Tracks = Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ToList();
         foreach (Track Stale in Voices.Keys.Except(Tracks).ToList())
         {
             Close(Voices[Stale]);
@@ -459,7 +481,7 @@ public sealed class PlaybackEngine : IDisposable
             return;
         }
 
-        double Time = ViewModel.PlayheadSeconds;
+        double Time = ViewModel.ViewerTime;
         double MasterLevel = 0;
         foreach (Track Track in Tracks)
         {
@@ -469,7 +491,7 @@ public sealed class PlaybackEngine : IDisposable
                 Voices[Track] = Voice;
             }
 
-            TimelineClip? Clip = ViewModel.ClipAt(Track, Time);
+            TimelineClip? Clip = Project == ViewModel.Project ? ViewModel.ClipAt(Track, Time) : Track.Clips.FirstOrDefault(Candidate => Time >= Candidate.Start && Time < Candidate.End);
             TimelineClip? Previous = Voice.Clip;
             bool ClipChanged = Previous != Clip;
             bool Seamless = ClipChanged && Previous is not null && Clip is not null && Continues(Previous, Clip);
@@ -501,8 +523,17 @@ public sealed class PlaybackEngine : IDisposable
             else if (Active.Ready)
             {
                 double Local = Time - Clip.Start;
-                double SourceTime = Clip.InPoint + Local;
-                double Gain = Clip.Volume
+                double SourceTime = Clip.SourceTimeAt(Local);
+                bool Silent = Clip.Reverse || Clip.IsFrozen || Clip.Animation.Any(Key => Key.Property == "Time");
+                double Rate = Clip.Animation.Any(Key => Key.Property == "Speed")
+                    ? (Clip.SourceTimeAt(Math.Min(Clip.Duration, Local + 0.05)) - SourceTime) / 0.05
+                    : Clip.Speed;
+                if (Math.Abs(Active.Player.SpeedRatio - Rate) > 0.01 && Rate > 0)
+                {
+                    Active.Player.SpeedRatio = Rate;
+                }
+
+                double Gain = (Silent ? 0 : Clip.ValueAt("Volume", Local, Clip.Volume))
                     * Track.GainWith(AnySolo)
                     * Clip.FadeLevelAt(Local)
                     * AudioCrossfade.LevelAt(Project, Track, Clip, Time, AnySolo);
@@ -538,7 +569,7 @@ public sealed class PlaybackEngine : IDisposable
 
     private void PrefetchAudio(Voice Voice, Track Track, double Time)
     {
-        TimelineClip? Next = ViewModel.NextClipAfter(Track, Time);
+        TimelineClip? Next = ViewerProject == ViewModel.Project ? ViewModel.NextClipAfter(Track, Time) : Track.Clips.FirstOrDefault(Candidate => Candidate.Start > Time);
         string? Source = AudioSource(Next);
         if (Next is null || Voice.Clip is not null && Continues(Voice.Clip, Next) || SamePath(Source, Voice.Active.FilePath))
         {

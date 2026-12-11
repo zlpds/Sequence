@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using Sequence.App.Models;
 using Sequence.App.ViewModels;
 
 namespace Sequence.App.Controls;
@@ -29,6 +31,132 @@ public partial class InspectorPanel : UserControl
     private void ChangeFormatClick(object Sender, RoutedEventArgs Event) => ((MainWindow)Window.GetWindow(this)).ShowFormatDialog();
 
     private void ProjectSettingsClick(object Sender, RoutedEventArgs Event) => ((MainWindow)Window.GetWindow(this)).ShowProjectSettings(false);
+
+    private static string Property(object Sender) => (string)((FrameworkElement)Sender).Tag;
+
+    private static string? RowProperty(object Sender)
+    {
+        DependencyObject? Node = (Sender as MenuItem)?.Parent is ContextMenu Menu ? Menu.PlacementTarget : null;
+        while (Node is not null)
+        {
+            if (Node is FrameworkElement { Tag: string Name })
+            {
+                return Name;
+            }
+
+            Node = System.Windows.Media.VisualTreeHelper.GetParent(Node);
+        }
+
+        return null;
+    }
+
+    private void KeyframeToggleClick(object Sender, RoutedEventArgs Event) => ViewModel.ToggleKeyframe(Property(Sender));
+
+    private void FieldResetClick(object Sender, RoutedEventArgs Event)
+    {
+        if (RowProperty(Sender) is { } Name)
+        {
+            ViewModel.ResetProperty(Name);
+        }
+    }
+
+    private void FieldClearClick(object Sender, RoutedEventArgs Event)
+    {
+        if (RowProperty(Sender) is { } Name)
+        {
+            ViewModel.ClearAnimation(Name);
+        }
+    }
+
+    private void NumberKeyDown(object Sender, KeyEventArgs Event)
+    {
+        if (Event.Key == Key.Enter)
+        {
+            Commit((TextBox)Sender);
+            Keyboard.ClearFocus();
+            Event.Handled = true;
+        }
+    }
+
+    private void NumberLostFocus(object Sender, KeyboardFocusChangedEventArgs Event) => Commit((TextBox)Sender);
+
+    private void Commit(TextBox Box)
+    {
+        string Name = (string)Box.Tag;
+        string Text = Box.Text.Trim();
+        if (!ViewModel.ApplyExpression(Name, Text) && Number(Text) is { } Value)
+        {
+            bool Percent = Text.Contains('%');
+            ViewModel.BeginGesture();
+            ViewModel.Animated[Name] = Percent ? Value / 100 : Value;
+            ViewModel.EndGesture();
+        }
+
+        Box.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+    }
+
+    private static double? Number(string Text)
+    {
+        string Digits = new([.. Text.TakeWhile(Character => char.IsDigit(Character) || Character is '.' or '-' or ',')]);
+        return double.TryParse(Digits.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double Value) ? Value : null;
+    }
+
+    private void SpeedKeyDown(object Sender, KeyEventArgs Event)
+    {
+        if (Event.Key == Key.Enter)
+        {
+            CommitSpeed();
+            Keyboard.ClearFocus();
+            Event.Handled = true;
+        }
+    }
+
+    private void SpeedLostFocus(object Sender, KeyboardFocusChangedEventArgs Event) => CommitSpeed();
+
+    private void CommitSpeed()
+    {
+        if (Number(SpeedBox.Text) is { } Percent && Percent > 0 && ViewModel.SelectedClip is { } Clip && Math.Abs(Clip.Speed - Percent / 100) > 0.0001)
+        {
+            ViewModel.SetSpeed(Percent / 100);
+        }
+
+        SpeedBox.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+    }
+
+    private void SpeedPresetClick(object Sender, RoutedEventArgs Event) => ViewModel.SetSpeed(double.Parse(Property(Sender), CultureInfo.InvariantCulture));
+
+    private void FreezeClick(object Sender, RoutedEventArgs Event) => ViewModel.AddFreezeFrame();
+
+    private void KeyframeSelectionChanged(object Sender, SelectionChangedEventArgs Event)
+    {
+        ViewModel.SelectedKeyframes.Clear();
+        foreach (PropertyKeyframe Key in KeyframeList.SelectedItems.OfType<PropertyKeyframe>())
+        {
+            ViewModel.SelectedKeyframes.Add(Key);
+        }
+    }
+
+    private void KeyframeCopyClick(object Sender, RoutedEventArgs Event)
+    {
+        ViewModel.CopyKeyframes();
+        PasteOnto.Items.Clear();
+        foreach (string Name in MainViewModel.AnimatableProperties)
+        {
+            MenuItem Item = new() { Header = $"Paste onto {MainViewModel.Label(Name)}", Tag = Name };
+            Item.Click += (_, _) => ViewModel.PasteKeyframes(Name);
+            PasteOnto.Items.Add(Item);
+        }
+    }
+
+    private void KeyframePasteClick(object Sender, RoutedEventArgs Event) => ViewModel.PasteKeyframes();
+
+    private void KeyframeReverseClick(object Sender, RoutedEventArgs Event) => ViewModel.TransformKeyframes(1, 0, true);
+
+    private void KeyframeScaleClick(object Sender, RoutedEventArgs Event) => ViewModel.TransformKeyframes(double.Parse(Property(Sender), CultureInfo.InvariantCulture), 0, false);
+
+    private void KeyframeOffsetClick(object Sender, RoutedEventArgs Event) => ViewModel.TransformKeyframes(1, int.Parse(Property(Sender), CultureInfo.InvariantCulture) * ViewModel.FrameSeconds, false);
+
+    private void KeyframeDeleteClick(object Sender, RoutedEventArgs Event) => ViewModel.DeleteKeyframes();
 
     private void ColorClick(object Sender, RoutedEventArgs Event)
     {

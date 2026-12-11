@@ -1,0 +1,1055 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Reflection;
+using Sequence.App.Models;
+
+namespace Sequence.App.ViewModels;
+
+public sealed partial class MainViewModel
+{
+    public static readonly IReadOnlyList<string> AnimatableProperties =
+    [
+        "Opacity", "Zoom", "Rotation", "OffsetX", "OffsetY", "Volume", "PositionX", "PositionY", "TextOpacity", "FontSize",
+        "LowEq", "MidEq", "HighEq", "HighPassHz", "LowPassHz", "Speed"
+    ];
+
+    private static readonly HashSet<string> SharedProperties =
+    [
+        .. AnimatableProperties, "Fit", "Transition", "TransitionSeconds", "FadeInSeconds", "FadeOutSeconds", "CrossfadeSeconds", "CrossfadeCurve",
+        "NoiseGate", "NoiseGateThresholdDb", "Compressor", "CompressorThresholdDb", "CompressorRatio", "CompressorAttackMs", "CompressorReleaseMs",
+        "CompressorMakeupDb", "Limiter", "LimiterCeilingDb", "FontFamily", "TextColor", "TextBold", "TextItalic", "TextAlignment", "TextBackground",
+        "TextBackgroundColor", "TextBackgroundOpacity", "TextPadding", "TextOutline", "Outline", "Reverse", "FrameBlend", "PreservePitch"
+    ];
+
+    private readonly HashSet<TimelineClip> SelectionSet = [];
+    private readonly List<PropertyKeyframe> CopiedKeyframes = [];
+    private TimelineClip? Watched;
+    private bool Syncing;
+    private bool MagneticValue;
+    private bool SourceModeValue;
+    private double SourcePlayheadValue;
+
+    public IReadOnlyCollection<TimelineClip> Selection => SelectionSet;
+    public int SelectionCount => SelectionSet.Count;
+    public bool HasManySelected => SelectionSet.Select(Clip => Clip.IsLinked ? Clip.LinkId : Clip.Id).Distinct().Count() > 1;
+    public bool IsTimedSelected => SelectedClip?.Kind is MediaKind.Video or MediaKind.Audio;
+    public string SelectionHint => HasManySelected ? $"{SelectionSet.Count} clips selected · changes apply to all of them" : "";
+
+    public ObservableCollection<PropertyKeyframe> SelectedKeyframes { get; } = [];
+
+    public bool Magnetic
+    {
+        get => MagneticValue;
+        set
+        {
+            if (SetField(ref MagneticValue, value))
+            {
+                Status = value ? "Magnetic timeline on: deleting, trimming and moving close gaps" : "Magnetic timeline off";
+            }
+        }
+    }
+
+    public bool SourceMode
+    {
+        get => SourceModeValue;
+        set
+        {
+            if (SetField(ref SourceModeValue, value))
+            {
+                OnPropertyChanged(nameof(ViewerTime));
+                OnPropertyChanged(nameof(ViewerDuration));
+                OnPropertyChanged(nameof(ViewerTimeLabel));
+                OnPropertyChanged(nameof(ViewerDurationLabel));
+                OnPropertyChanged(nameof(SourceRangeLabel));
+            }
+        }
+    }
+
+    public MediaAsset? SourceAsset => SelectedAsset;
+
+    public double SourcePlayhead
+    {
+        get => SourcePlayheadValue;
+        set
+        {
+            if (SetField(ref SourcePlayheadValue, Math.Clamp(value, 0, SourceLength)))
+            {
+                OnPropertyChanged(nameof(ViewerTime));
+                OnPropertyChanged(nameof(ViewerTimeLabel));
+            }
+        }
+    }
+
+    public double ViewerTime
+    {
+        get => SourceMode ? SourcePlayhead : PlayheadSeconds;
+        set
+        {
+            if (SourceMode)
+            {
+                SourcePlayhead = value;
+            }
+            else
+            {
+                PlayheadSeconds = value;
+            }
+        }
+    }
+
+    public double ViewerDuration => SourceMode ? SourceLength : DurationSeconds;
+    public string ViewerTimeLabel => Timecode.Format(ViewerTime, Project.FramesPerSecond);
+    public string ViewerDurationLabel => Timecode.Format(ViewerDuration, Project.FramesPerSecond);
+
+    public string SourceRangeLabel => SourceAsset is { } Asset
+        ? $"{Asset.Name}  ·  {Timecode.Short(Asset.MarkIn ?? 0)} – {Timecode.Short(Asset.MarkOut ?? SourceLength)}"
+        : "Pick a clip in the media pool";
+
+    private double SourceLength => SourceAsset is { Kind: MediaKind.Image } ? Config.DefaultImageSeconds : SourceAsset?.Duration ?? 0;
+
+    public ProjectState SourceProject()
+    {
+        ProjectState Preview = new() { CanvasWidth = Project.CanvasWidth, CanvasHeight = Project.CanvasHeight, FramesPerSecond = Project.FramesPerSecond };
+        if (SourceAsset is { } Asset)
+        {
+            Preview.Assets.Add(Asset);
+            Track Target = Asset.Kind == MediaKind.Audio ? Preview.Tracks[1] : Preview.Tracks[0];
+            Target.Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = Asset.FilePath, Name = Asset.Name, Kind = Asset.Kind, OutPoint = SourceLength, Fit = FitMode.Fit });
+            if (Asset is { Kind: MediaKind.Video, HasAudio: true })
+            {
+                Preview.Tracks[1].Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = Asset.FilePath, Name = Asset.Name, Kind = MediaKind.Audio, OutPoint = SourceLength });
+            }
+        }
+
+        return Preview;
+    }
+
+    public void Select(IEnumerable<TimelineClip> Clips, TimelineClip? Primary, bool WithPartners = true)
+    {
+        SelectionSet.Clear();
+        foreach (TimelineClip Clip in Clips)
+        {
+            SelectionSet.Add(Clip);
+            if (WithPartners)
+            {
+                SelectionSet.UnionWith(Partners(Clip));
+            }
+        }
+
+        Primary ??= SelectionSet.FirstOrDefault(Clip => Clip.IsVisual) ?? SelectionSet.FirstOrDefault();
+        foreach (TimelineClip Clip in Project.AllClips)
+        {
+            Clip.IsSelected = SelectionSet.Contains(Clip);
+        }
+
+        if (SetField(ref SelectedClipValue, Primary, nameof(SelectedClip)))
+        {
+            Watch(Primary);
+            SelectedKeyframes.Clear();
+            OnPropertyChanged(nameof(HasSelection));
+            OnPropertyChanged(nameof(IsVisualSelected));
+            OnPropertyChanged(nameof(IsAudioSelected));
+            OnPropertyChanged(nameof(IsTextSelected));
+            OnPropertyChanged(nameof(SelectionKindLabel));
+            OnPropertyChanged(nameof(IsSelectionEditable));
+            OnPropertyChanged(nameof(SelectedAnimation));
+            OnPropertyChanged(nameof(IsTimedSelected));
+        }
+
+        OnPropertyChanged(nameof(SelectionCount));
+        OnPropertyChanged(nameof(HasManySelected));
+        OnPropertyChanged(nameof(SelectionHint));
+    }
+
+    public void ToggleSelected(TimelineClip Clip)
+    {
+        List<TimelineClip> Group = [Clip, .. Partners(Clip)];
+        bool Remove = SelectionSet.Contains(Clip);
+        List<TimelineClip> Next = Remove ? SelectionSet.Except(Group).ToList() : [.. SelectionSet, .. Group];
+        Select(Next, Remove ? Next.FirstOrDefault() : Clip, false);
+    }
+
+    public void AddToSelection(IEnumerable<TimelineClip> Clips) => Select([.. SelectionSet, .. Clips], SelectedClip ?? Clips.FirstOrDefault());
+
+    public void SelectAll() => Select(Project.AllClips.Where(CanEdit), null);
+
+    internal static TimelineClip SplitClip(TimelineClip Clip, double Time)
+    {
+        TimelineClip Right = Clip.Clone();
+        double Local = Time - Clip.Start;
+        Right.TrimHead(Local);
+        Right.Start = Time;
+        Right.Transition = TransitionKind.None;
+        Right.FadeInSeconds = 0;
+        Clip.TrimTail(Clip.End - Time);
+        Clip.FadeOutSeconds = 0;
+        return Right;
+    }
+
+    private static void CloseGaps(Track Track, List<(double Start, double End)> Gaps)
+    {
+        foreach (TimelineClip Clip in Track.Clips)
+        {
+            Clip.Start -= Gaps.Where(Gap => Gap.End <= Clip.Start + Config.EditPointTolerance).Sum(Gap => Gap.End - Gap.Start);
+        }
+    }
+
+    private IEnumerable<Track> Editable => Project.Tracks.Where(Track => !Track.Locked);
+
+    private static void ShiftAfter(IEnumerable<Track> Tracks, double At, double Delta, IReadOnlyCollection<TimelineClip>? Except = null)
+    {
+        foreach (TimelineClip Clip in Tracks.SelectMany(Track => Track.Clips).Where(Clip => Clip.Start >= At - Config.EditPointTolerance && Except?.Contains(Clip) != true).ToList())
+        {
+            Clip.Start += Delta;
+        }
+    }
+
+    private void InsertSpace(IEnumerable<Track> Tracks, double At, double Length)
+    {
+        foreach (Track Track in Tracks)
+        {
+            foreach (TimelineClip Clip in Track.Clips.Where(Clip => Clip.Start < At - Config.EditPointTolerance && Clip.End > At + Config.EditPointTolerance).ToList())
+            {
+                TimelineClip Right = SplitClip(Clip, At);
+                Right.LinkId = Guid.Empty;
+                Track.Clips.Add(Right);
+            }
+
+            ShiftAfter([Track], At, Length);
+        }
+    }
+
+    public void RippleMove(IReadOnlyList<(TimelineClip Clip, double OriginalStart)> Moved)
+    {
+        HashSet<TimelineClip> Set = [.. Moved.Select(Item => Item.Clip)];
+        foreach (IGrouping<Track, (TimelineClip Clip, double OriginalStart)> Group in Moved.GroupBy(Item => TrackOf(Item.Clip)).ToList())
+        {
+            Track Track = Group.Key;
+            List<(double Start, double End)> Gaps = Group.Select(Item => (Item.OriginalStart, Item.OriginalStart + Item.Clip.Duration)).OrderBy(Gap => Gap.Item1).ToList();
+            foreach (TimelineClip Other in Track.Clips.Where(Other => !Set.Contains(Other)))
+            {
+                Other.Start -= Gaps.Where(Gap => Gap.End <= Other.Start + Config.EditPointTolerance).Sum(Gap => Gap.End - Gap.Start);
+            }
+
+            foreach ((TimelineClip Clip, double _) in Group.OrderBy(Item => Item.Clip.Start))
+            {
+                double Drop = Clip.Start;
+                double Target = Math.Max(0, Drop - Gaps.Where(Gap => Gap.End <= Drop + Config.EditPointTolerance).Sum(Gap => Gap.End - Gap.Start));
+                foreach (TimelineClip Other in Track.Clips.Where(Other => !Set.Contains(Other) && Other.Start < Target - Config.EditPointTolerance && Other.End > Target + Config.EditPointTolerance).ToList())
+                {
+                    TimelineClip Right = SplitClip(Other, Target);
+                    Right.LinkId = Guid.Empty;
+                    Track.Clips.Add(Right);
+                }
+
+                foreach (TimelineClip Other in Track.Clips.Where(Other => !Set.Contains(Other) && Other.Start >= Target - Config.EditPointTolerance).ToList())
+                {
+                    Other.Start += Clip.Duration;
+                }
+
+                Clip.Start = Target;
+            }
+        }
+
+        NotifyTimelineChanged();
+    }
+
+    public void RemoveRange(double From, double To, bool Close)
+    {
+        if (To - From < Config.MinimumClipSeconds)
+        {
+            return;
+        }
+
+        foreach (Track Track in Editable.ToList())
+        {
+            foreach (TimelineClip Clip in Track.Clips.Where(Clip => Clip.Start < To && Clip.End > From).ToList())
+            {
+                if (Clip.Start >= From && Clip.End <= To)
+                {
+                    Track.Clips.Remove(Clip);
+                }
+                else if (Clip.Start < From && Clip.End > To)
+                {
+                    TimelineClip Right = SplitClip(Clip, To);
+                    Right.LinkId = Guid.Empty;
+                    Clip.TrimTail(Clip.End - From);
+                    Track.Clips.Add(Right);
+                }
+                else if (Clip.Start < From)
+                {
+                    Clip.TrimTail(Clip.End - From);
+                }
+                else
+                {
+                    Clip.TrimHead(To - Clip.Start);
+                    Clip.Start = To;
+                }
+            }
+
+            if (Close)
+            {
+                ShiftAfter([Track], To, From - To);
+            }
+        }
+    }
+
+    public void Lift(bool Close)
+    {
+        if (HasRange)
+        {
+            double From = Project.RangeIn!.Value;
+            double To = Project.RangeOut!.Value;
+            Checkpoint(() =>
+            {
+                RemoveRange(From, To, Close);
+                Select([], null);
+            });
+            PlayheadSeconds = From;
+            Status = Close ? "Extracted the marked range and closed the gap" : "Lifted the marked range";
+            return;
+        }
+
+        if (SelectionSet.Count == 0)
+        {
+            Status = "Mark a range with I and O, or select clips, to lift or extract";
+            return;
+        }
+
+        DeleteSelected(Close);
+    }
+
+    public void PlaceFromSource(bool Insert)
+    {
+        if (SourceAsset is not { } Asset || Asset.IsMissing)
+        {
+            Status = "Pick a clip in the media pool to edit it into the timeline";
+            return;
+        }
+
+        double SourceIn = Asset.Kind == MediaKind.Image ? 0 : Asset.MarkIn ?? 0;
+        double SourceOut = Asset.Kind == MediaKind.Image ? Config.DefaultImageSeconds : Asset.MarkOut ?? Asset.Duration;
+        double At = Project.RangeIn ?? PlayheadSeconds;
+        if (Project.RangeIn is { } RangeIn && Project.RangeOut is { } RangeOut && Asset.MarkOut is null && Asset.Kind != MediaKind.Image)
+        {
+            SourceOut = Math.Min(Asset.Duration, SourceIn + RangeOut - RangeIn);
+        }
+
+        double Length = SourceOut - SourceIn;
+        if (Length < Config.MinimumClipSeconds)
+        {
+            Status = "The source in and out are too close together";
+            return;
+        }
+
+        Track Target = Asset.Kind == MediaKind.Audio ? AudioTrack(0) : VideoTrack(0);
+        if (Target.Locked)
+        {
+            Status = $"Unlock {Target.Name} to edit into it";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            if (Insert)
+            {
+                InsertSpace(Editable, At, Length);
+            }
+
+            TimelineClip Placed = PlaceClip(Asset, Target, At, SourceIn, SourceOut, true);
+            Select([Placed], Placed);
+        });
+        PlayheadSeconds = At + Length;
+        Status = Insert ? $"Inserted {Asset.Name} and pushed the rest along" : $"Overwrote {Timecode.Short(Length)} with {Asset.Name}";
+    }
+
+    public void MarkSource(bool In)
+    {
+        if (SourceAsset is not { } Asset)
+        {
+            return;
+        }
+
+        if (In)
+        {
+            Asset.MarkIn = SourcePlayhead;
+            if (Asset.MarkOut <= SourcePlayhead)
+            {
+                Asset.MarkOut = null;
+            }
+        }
+        else
+        {
+            Asset.MarkOut = SourcePlayhead;
+            if (Asset.MarkIn >= SourcePlayhead)
+            {
+                Asset.MarkIn = null;
+            }
+        }
+
+        OnPropertyChanged(nameof(SourceRangeLabel));
+    }
+
+    public void RippleTrimToPlayhead(bool Head)
+    {
+        double Time = PlayheadSeconds;
+        List<TimelineClip> Under = Editable.Select(Track => ClipAt(Track, Time)).OfType<TimelineClip>()
+            .Where(Clip => Time - Clip.Start > Config.EditPointTolerance && Clip.End - Time > Config.EditPointTolerance).ToList();
+        if (Under.Count == 0)
+        {
+            Status = "Put the playhead inside a clip to trim it";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Under)
+            {
+                Track Track = TrackOf(Clip);
+                if (Head)
+                {
+                    double Removed = Time - Clip.Start;
+                    double Start = Clip.Start;
+                    Clip.TrimHead(Removed);
+                    ShiftAfter([Track], Time, -Removed, [Clip]);
+                    Clip.Start = Start;
+                }
+                else
+                {
+                    double End = Clip.End;
+                    Clip.TrimTail(End - Time);
+                    ShiftAfter([Track], End, Time - End);
+                }
+            }
+        });
+        if (Head)
+        {
+            PlayheadSeconds = Under.Min(Clip => Clip.Start);
+        }
+
+        Status = Head ? "Trimmed the start to the playhead and closed the gap" : "Trimmed the end to the playhead and closed the gap";
+    }
+
+    public void ExtendEditToPlayhead()
+    {
+        double Time = PlayheadSeconds;
+        Track? Track = SelectedClip is { } Clip ? TrackOf(Clip) : VideoTracks.FirstOrDefault(Lane => Lane.Clips.Count > 0);
+        if (Track is null || Track.Locked)
+        {
+            return;
+        }
+
+        TimelineClip[] Clips = [.. Track.Clips.OrderBy(Clip => Clip.Start)];
+        (TimelineClip Left, TimelineClip Right)? Nearest = Clips.Zip(Clips.Skip(1))
+            .Where(Pair => Math.Abs(Pair.First.End - Pair.Second.Start) < Config.EditPointTolerance * 10)
+            .OrderBy(Pair => Math.Abs(Pair.First.End - Time))
+            .Select(Pair => ((TimelineClip, TimelineClip)?)(Pair.First, Pair.Second))
+            .FirstOrDefault();
+        if (Nearest is not { } Cut)
+        {
+            Status = "There's no cut on this track to move";
+            return;
+        }
+
+        Checkpoint(() => Roll(Cut.Left, Cut.Right, Time - Cut.Left.End));
+        Status = "Rolled the cut to the playhead";
+    }
+
+    public double Roll(TimelineClip Left, TimelineClip Right, double Delta)
+    {
+        double Lowest = -(Left.Duration - Config.MinimumClipSeconds);
+        double Highest = Right.Duration - Config.MinimumClipSeconds;
+        if (Left.SourceLimit != double.MaxValue && !Left.Reverse && !Left.IsFrozen)
+        {
+            Highest = Math.Min(Highest, (Left.SourceLimit - Left.OutPoint) / Left.Speed);
+        }
+
+        if (Right.SourceLimit != double.MaxValue && !Right.Reverse && !Right.IsFrozen)
+        {
+            Lowest = Math.Max(Lowest, -Right.InPoint / Right.Speed);
+        }
+
+        Delta = Math.Clamp(Delta, Lowest, Math.Max(Lowest, Highest));
+        Left.TrimTail(-Delta);
+        Right.TrimHead(Delta);
+        Right.Start += Delta;
+        return Delta;
+    }
+
+    public void Nudge(int Frames)
+    {
+        List<TimelineClip> Moving = SelectionSet.Where(CanEdit).ToList();
+        if (Moving.Count == 0)
+        {
+            return;
+        }
+
+        double Delta = Math.Max(Frames * FrameSeconds, -Moving.Min(Clip => Clip.Start));
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Moving)
+            {
+                Clip.Start += Delta;
+            }
+
+            foreach (TimelineClip Clip in Moving)
+            {
+                Overwrite(TrackOf(Clip), Clip);
+            }
+        });
+    }
+
+    public void Slip(int Frames)
+    {
+        List<TimelineClip> Clips = SelectionSet.Where(Clip => CanEdit(Clip) && Clip.SourceLimit != double.MaxValue && !Clip.IsFrozen).ToList();
+        if (Clips.Count == 0)
+        {
+            Status = "Select a video or audio clip to slip";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Clips)
+            {
+                SlipBy(Clip, Frames * FrameSeconds * Clip.Speed);
+            }
+        });
+    }
+
+    public static void SlipBy(TimelineClip Clip, double SourceDelta)
+    {
+        double Span = Clip.OutPoint - Clip.InPoint;
+        double In = Math.Clamp(Clip.InPoint + SourceDelta, 0, Math.Max(0, Clip.SourceLimit - Span));
+        if (In > Clip.InPoint)
+        {
+            Clip.OutPoint = In + Span;
+            Clip.InPoint = In;
+        }
+        else
+        {
+            Clip.InPoint = In;
+            Clip.OutPoint = In + Span;
+        }
+    }
+
+    public void Slide(int Frames)
+    {
+        List<TimelineClip> Clips = SelectionSet.Where(CanEdit).ToList();
+        if (Clips.Count == 0)
+        {
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Clips)
+            {
+                SlideBy(Clip, Frames * FrameSeconds);
+            }
+        });
+    }
+
+    public double SlideBy(TimelineClip Clip, double Delta)
+    {
+        Track Track = TrackOf(Clip);
+        TimelineClip? Before = Track.Clips.Where(Other => Other != Clip && Math.Abs(Other.End - Clip.Start) < 0.001).FirstOrDefault();
+        TimelineClip? After = Track.Clips.Where(Other => Other != Clip && Math.Abs(Other.Start - Clip.End) < 0.001).FirstOrDefault();
+        double Lowest = -Clip.Start;
+        double Highest = double.MaxValue;
+        if (Before is not null)
+        {
+            Lowest = Math.Max(Lowest, -(Before.Duration - Config.MinimumClipSeconds));
+            if (Before.SourceLimit != double.MaxValue && !Before.Reverse && !Before.IsFrozen)
+            {
+                Highest = Math.Min(Highest, (Before.SourceLimit - Before.OutPoint) / Before.Speed);
+            }
+        }
+
+        if (After is not null)
+        {
+            Highest = Math.Min(Highest, After.Duration - Config.MinimumClipSeconds);
+            if (After.SourceLimit != double.MaxValue && !After.Reverse && !After.IsFrozen)
+            {
+                Lowest = Math.Max(Lowest, -After.InPoint / After.Speed);
+            }
+        }
+
+        Delta = Math.Clamp(Delta, Lowest, Math.Max(Lowest, Highest));
+        Before?.TrimTail(-Delta);
+        Clip.Start += Delta;
+        if (After is not null)
+        {
+            After.TrimHead(Delta);
+            After.Start += Delta;
+        }
+
+        return Delta;
+    }
+
+    public void TrimSelection(bool Head, int Frames)
+    {
+        List<TimelineClip> Clips = SelectionSet.Where(CanEdit).ToList();
+        if (Clips.Count == 0)
+        {
+            return;
+        }
+
+        double Delta = Frames * FrameSeconds;
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Clips)
+            {
+                double End = Clip.End;
+                double Allowed = Math.Clamp(Delta, -(Clip.Duration - Config.MinimumClipSeconds), Clip.Duration - Config.MinimumClipSeconds);
+                if (Head)
+                {
+                    Clip.TrimHead(-Allowed);
+                    Clip.Start -= Allowed;
+                }
+                else
+                {
+                    Clip.TrimTail(-Allowed);
+                    if (Magnetic)
+                    {
+                        ShiftAfter([TrackOf(Clip)], End, Clip.End - End, [Clip]);
+                    }
+                }
+            }
+        });
+    }
+
+    public void SetSpeed(double Speed)
+    {
+        List<TimelineClip> Clips = SelectionSet.Where(Clip => CanEdit(Clip) && Clip.Kind is MediaKind.Video or MediaKind.Audio).ToList();
+        if (Clips.Count == 0)
+        {
+            Status = "Select a video or audio clip to change its speed";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Clips)
+            {
+                double End = Clip.End;
+                Clip.Speed = Speed;
+                if (Magnetic)
+                {
+                    ShiftAfter([TrackOf(Clip)], End, Clip.End - End, [Clip]);
+                }
+                else
+                {
+                    Overwrite(TrackOf(Clip), Clip);
+                }
+            }
+        });
+        Status = $"Speed {Speed.ToString("0.##", CultureInfo.InvariantCulture)}×";
+    }
+
+    public void ToggleReverse()
+    {
+        List<TimelineClip> Clips = SelectionSet.Where(Clip => CanEdit(Clip) && Clip.Kind is MediaKind.Video or MediaKind.Audio).ToList();
+        if (Clips.Count == 0)
+        {
+            return;
+        }
+
+        bool Reverse = !Clips.All(Clip => Clip.Reverse);
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Clips)
+            {
+                Clip.Reverse = Reverse;
+            }
+        });
+        Status = Reverse ? "Playing backwards" : "Playing forwards";
+    }
+
+    public void AddFreezeFrame()
+    {
+        double Time = PlayheadSeconds;
+        TimelineClip? Clip = SelectedClip is { Kind: MediaKind.Video } Picked && Picked.Start <= Time && Picked.End > Time ? Picked
+            : VideoTracks.Select(Track => ClipAt(Track, Time)).FirstOrDefault(Candidate => Candidate is { Kind: MediaKind.Video });
+        if (Clip is null || !CanEdit(Clip))
+        {
+            Status = "Put the playhead over a video clip to freeze it";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            double Source = Clip.SourceTimeAt(Time - Clip.Start);
+            InsertSpace(Editable, Time, Config.FreezeSeconds);
+            TimelineClip Hold = Clip.Clone();
+            Hold.LinkId = Guid.Empty;
+            Hold.Animation.Clear();
+            Hold.Transition = TransitionKind.None;
+            (Hold.FadeInSeconds, Hold.FadeOutSeconds) = (0, 0);
+            (Hold.InPoint, Hold.OutPoint, Hold.Speed, Hold.Reverse) = (Source, Source + FrameSeconds, 1, false);
+            Hold.HoldSeconds = Config.FreezeSeconds;
+            Hold.Start = Time;
+            Hold.Name = $"{Clip.Name} (freeze)";
+            TrackOf(Clip).Clips.Add(Hold);
+            Select([Hold], Hold);
+        });
+        Status = $"Added a {Config.FreezeSeconds:0} second freeze frame";
+    }
+
+    public IEnumerable<PropertyKeyframe> SelectedAnimation => SelectedClip is { } Clip ? Clip.Animation.OrderBy(Key => Key.Property).ThenBy(Key => Key.Time).ToList() : [];
+
+    public bool IsAnimated(string Property) => SelectedClip?.Animation.Any(Key => Key.Property == Property) == true;
+
+    public void ToggleKeyframe(string Property)
+    {
+        if (SelectedClip is not { } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        double Local = Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration);
+        PropertyKeyframe? Existing = Clip.Animation.FirstOrDefault(Key => Key.Property == Property && Math.Abs(Key.Time - Local) < FrameSeconds / 2);
+        Checkpoint(() =>
+        {
+            if (Existing is not null)
+            {
+                Clip.Animation.Remove(Existing);
+            }
+            else
+            {
+                Clip.Animation.Add(new PropertyKeyframe(Property, Local, Read(Clip, Property)));
+            }
+        });
+        OnPropertyChanged(nameof(SelectedAnimation));
+        Status = Existing is null ? $"Added a {Label(Property)} keyframe" : $"Removed the {Label(Property)} keyframe";
+    }
+
+    public void ClearAnimation(string Property)
+    {
+        if (SelectedClip is not { } Clip)
+        {
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property == Property).ToList())
+            {
+                Clip.Animation.Remove(Key);
+            }
+        });
+        OnPropertyChanged(nameof(SelectedAnimation));
+    }
+
+    public void CopyKeyframes()
+    {
+        List<PropertyKeyframe> Keys = SelectedKeyframes.Count > 0 ? [.. SelectedKeyframes] : [.. SelectedClip?.Animation ?? []];
+        CopiedKeyframes.Clear();
+        if (Keys.Count == 0)
+        {
+            return;
+        }
+
+        double First = Keys.Min(Key => Key.Time);
+        CopiedKeyframes.AddRange(Keys.Select(Key => Key with { Time = Key.Time - First }));
+        Status = $"Copied {Keys.Count} keyframe{(Keys.Count == 1 ? "" : "s")}";
+    }
+
+    public void PasteKeyframes(string? OntoProperty = null)
+    {
+        if (CopiedKeyframes.Count == 0 || SelectedClip is not { } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        double Local = Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration);
+        Checkpoint(() =>
+        {
+            foreach (PropertyKeyframe Key in CopiedKeyframes)
+            {
+                PropertyKeyframe Pasted = Key with { Time = Key.Time + Local, Property = OntoProperty ?? Key.Property };
+                foreach (PropertyKeyframe Clash in Clip.Animation.Where(Other => Other.Property == Pasted.Property && Math.Abs(Other.Time - Pasted.Time) < 1e-4).ToList())
+                {
+                    Clip.Animation.Remove(Clash);
+                }
+
+                Clip.Animation.Add(Pasted);
+            }
+        });
+        OnPropertyChanged(nameof(SelectedAnimation));
+        Status = $"Pasted {CopiedKeyframes.Count} keyframe{(CopiedKeyframes.Count == 1 ? "" : "s")}";
+    }
+
+    public void TransformKeyframes(double Scale, double Offset, bool Reverse)
+    {
+        if (SelectedClip is not { } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        List<PropertyKeyframe> Keys = SelectedKeyframes.Count > 0 ? [.. SelectedKeyframes] : [.. Clip.Animation];
+        if (Keys.Count == 0)
+        {
+            return;
+        }
+
+        double First = Keys.Min(Key => Key.Time);
+        double Last = Keys.Max(Key => Key.Time);
+        List<PropertyKeyframe> Changed = [];
+        Checkpoint(() =>
+        {
+            foreach (PropertyKeyframe Key in Keys)
+            {
+                double Time = Reverse ? First + Last - Key.Time : First + (Key.Time - First) * Scale;
+                PropertyKeyframe Moved = Key with { Time = Math.Max(0, Time + Offset) };
+                Clip.Animation.Remove(Key);
+                Clip.Animation.Add(Moved);
+                Changed.Add(Moved);
+            }
+        });
+        SelectedKeyframes.Clear();
+        foreach (PropertyKeyframe Key in Changed)
+        {
+            SelectedKeyframes.Add(Key);
+        }
+
+        OnPropertyChanged(nameof(SelectedAnimation));
+    }
+
+    public void DeleteKeyframes()
+    {
+        if (SelectedClip is not { } Clip || SelectedKeyframes.Count == 0)
+        {
+            return;
+        }
+
+        List<PropertyKeyframe> Keys = [.. SelectedKeyframes];
+        Checkpoint(() =>
+        {
+            foreach (PropertyKeyframe Key in Keys)
+            {
+                Clip.Animation.Remove(Key);
+            }
+        });
+        SelectedKeyframes.Clear();
+        OnPropertyChanged(nameof(SelectedAnimation));
+    }
+
+    public bool ApplyExpression(string Property, string Text)
+    {
+        Text = Text.Trim();
+        if (Text.Length < 2 || "+-*/".IndexOf(Text[0]) < 0 || !double.TryParse(Text[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out double Operand))
+        {
+            return false;
+        }
+
+        List<TimelineClip> Clips = SelectionSet.Count > 0 ? [.. SelectionSet.Where(CanEdit)] : [];
+        PropertyInfo? Info = typeof(TimelineClip).GetProperty(Property);
+        if (Info?.PropertyType != typeof(double) || Clips.Count == 0)
+        {
+            return false;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Clips.Where(Clip => Applies(Clip, Property)))
+            {
+                double Value = (double)Info.GetValue(Clip)!;
+                Write(Clip, Property, Text[0] switch
+                {
+                    '+' => Value + Operand,
+                    '-' => Value - Operand,
+                    '*' => Value * Operand,
+                    _ => Operand == 0 ? Value : Value / Operand
+                });
+            }
+        });
+        return true;
+    }
+
+    public void ResetProperty(string Property)
+    {
+        PropertyInfo? Info = typeof(TimelineClip).GetProperty(Property);
+        if (Info is null || SelectionSet.Count == 0)
+        {
+            return;
+        }
+
+        object? Default = Info.GetValue(new TimelineClip { Kind = SelectedClip?.Kind ?? MediaKind.Video });
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in SelectionSet.Where(Clip => CanEdit(Clip) && Applies(Clip, Property)))
+            {
+                Syncing = true;
+                Info.SetValue(Clip, Default);
+                Syncing = false;
+                foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property == Property).ToList())
+                {
+                    Clip.Animation.Remove(Key);
+                }
+            }
+        });
+        OnPropertyChanged(nameof(SelectedAnimation));
+        Status = $"Reset {Label(Property)}";
+    }
+
+    public AnimatedValues Animated { get; }
+
+    internal double AnimatedGet(string Property)
+    {
+        if (SelectedClip is not { } Clip || typeof(TimelineClip).GetProperty(Property) is not { } Info)
+        {
+            return 0;
+        }
+
+        double Static = (double)Info.GetValue(Clip)!;
+        return Clip.ValueAt(Property, Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration), Static);
+    }
+
+    internal void AnimatedSet(string Property, double Value)
+    {
+        if (SelectedClip is not { } Primary)
+        {
+            return;
+        }
+
+        foreach (TimelineClip Clip in SelectionSet.Where(Clip => (Clip == Primary || Applies(Clip, Property)) && CanEdit(Clip)).ToList())
+        {
+            Write(Clip, Property, Value);
+        }
+
+        Animated.Refresh();
+    }
+
+    public static string Label(string Property) => Property switch
+    {
+        "OffsetX" => "horizontal position",
+        "OffsetY" => "vertical position",
+        "PositionX" => "horizontal position",
+        "PositionY" => "vertical position",
+        "TextOpacity" => "text opacity",
+        "FontSize" => "text size",
+        "LowEq" => "low EQ",
+        "MidEq" => "mid EQ",
+        "HighEq" => "high EQ",
+        "HighPassHz" => "high-pass",
+        "LowPassHz" => "low-pass",
+        "Zoom" => "scale",
+        _ => Property.ToLowerInvariant()
+    };
+
+    private void Watch(TimelineClip? Clip)
+    {
+        if (Watched is not null)
+        {
+            Watched.PropertyChanged -= PrimaryChanged;
+        }
+
+        Watched = Clip;
+        if (Clip is not null)
+        {
+            Clip.PropertyChanged += PrimaryChanged;
+        }
+
+        Animated.Refresh();
+    }
+
+    private void PrimaryChanged(object? Sender, PropertyChangedEventArgs Event)
+    {
+        if (Syncing || Sender is not TimelineClip Clip || Event.PropertyName is not { } Property || !SharedProperties.Contains(Property))
+        {
+            if (Event.PropertyName is "Animation" or "Start" or "InPoint" or "OutPoint")
+            {
+                Animated.Refresh();
+            }
+
+            return;
+        }
+
+        Animated.Refresh();
+
+        PropertyInfo Info = typeof(TimelineClip).GetProperty(Property)!;
+        object? Value = Info.GetValue(Clip);
+        Syncing = true;
+        try
+        {
+            foreach (TimelineClip Other in SelectionSet.Where(Other => Other != Clip && CanEdit(Other) && Applies(Other, Property)))
+            {
+                Info.SetValue(Other, Value);
+            }
+        }
+        finally
+        {
+            Syncing = false;
+        }
+    }
+
+    private void Upsert(TimelineClip Clip, string Property, double Value)
+    {
+        double Local = Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration);
+        PropertyKeyframe? Existing = Clip.Animation.FirstOrDefault(Key => Key.Property == Property && Math.Abs(Key.Time - Local) < FrameSeconds / 2);
+        if (Existing is not null)
+        {
+            Clip.Animation[Clip.Animation.IndexOf(Existing)] = Existing with { Value = Value };
+        }
+        else
+        {
+            Clip.Animation.Add(new PropertyKeyframe(Property, Local, Value));
+        }
+
+        OnPropertyChanged(nameof(SelectedAnimation));
+        Animated.Refresh();
+    }
+
+    private static bool Applies(TimelineClip Clip, string Property) => Property switch
+    {
+        "Volume" or "LowEq" or "MidEq" or "HighEq" or "Room" or "HighPassHz" or "LowPassHz" or "CrossfadeSeconds" or "CrossfadeCurve" or "NoiseGate" or "NoiseGateThresholdDb"
+            or "Compressor" or "CompressorThresholdDb" or "CompressorRatio" or "CompressorAttackMs" or "CompressorReleaseMs" or "CompressorMakeupDb" or "Limiter"
+            or "LimiterCeilingDb" or "PreservePitch" => Clip.Kind == MediaKind.Audio,
+        "Fit" or "Zoom" or "Opacity" or "Rotation" or "OffsetX" or "OffsetY" or "Transition" or "TransitionSeconds" or "FrameBlend" => Clip.IsVisual,
+        "Speed" or "Reverse" => Clip.Kind is MediaKind.Video or MediaKind.Audio,
+        "PositionX" or "PositionY" or "TextOpacity" or "FontSize" or "FontFamily" or "TextColor" or "TextBold" or "TextItalic" or "TextAlignment" or "TextBackground"
+            or "TextBackgroundColor" or "TextBackgroundOpacity" or "TextPadding" or "TextOutline" or "Outline" => Clip.Kind == MediaKind.Text,
+        _ => true
+    };
+
+    private static double Read(TimelineClip Clip, string Property) => (double)typeof(TimelineClip).GetProperty(Property)!.GetValue(Clip)!;
+
+    private void Write(TimelineClip Clip, string Property, double Value)
+    {
+        PropertyInfo Info = typeof(TimelineClip).GetProperty(Property)!;
+        Syncing = true;
+        try
+        {
+            if (Clip.Animation.Any(Key => Key.Property == Property))
+            {
+                double Before = (double)Info.GetValue(Clip)!;
+                Info.SetValue(Clip, Value);
+                double Clamped = (double)Info.GetValue(Clip)!;
+                Info.SetValue(Clip, Before);
+                Upsert(Clip, Property, Clamped);
+            }
+            else
+            {
+                Info.SetValue(Clip, Value);
+            }
+        }
+        finally
+        {
+            Syncing = false;
+        }
+    }
+}
+
+public sealed class AnimatedValues(MainViewModel Owner) : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public double this[string Property]
+    {
+        get => Owner.AnimatedGet(Property);
+        set => Owner.AnimatedSet(Property, value);
+    }
+
+    public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+}

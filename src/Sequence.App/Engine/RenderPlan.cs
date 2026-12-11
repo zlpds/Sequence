@@ -3,7 +3,10 @@ using Sequence.App.Models;
 
 namespace Sequence.App.Engine;
 
-internal readonly record struct Layer(TimelineClip Clip, double SourceTime, Rect Destination, double Alpha, Rect? Backdrop);
+internal readonly record struct Layer(TimelineClip Clip, double SourceTime, Rect Destination, double Alpha, Rect? Backdrop, double Rotation = 0, double Scale = 1, double BlendTime = double.NaN, double BlendWeight = 0)
+{
+    public double Direction => Clip.Reverse ? -1 : 1;
+}
 
 internal static class RenderPlan
 {
@@ -23,7 +26,10 @@ internal static class RenderPlan
                 {
                     if (Local >= 0 && Time < Clip.End)
                     {
-                        Layers.Add(new Layer(Clip, Local, default, Clip.FadeLevelAt(Local, TransitionFade(Clip)), null));
+                        double Size = Clip.ValueAt("FontSize", Local, Clip.FontSize);
+                        Rect Anchor = new(Clip.ValueAt("PositionX", Local, Clip.PositionX) * Width, Clip.ValueAt("PositionY", Local, Clip.PositionY) * Height, 0, 0);
+                        double Alpha = Clip.FadeLevelAt(Local, TransitionFade(Clip)) * Clip.ValueAt("TextOpacity", Local, Clip.TextOpacity);
+                        Layers.Add(new Layer(Clip, Local, Anchor, Math.Clamp(Alpha, 0, 1), null, 0, Size / Math.Max(1, Clip.FontSize)));
                     }
 
                     continue;
@@ -36,11 +42,15 @@ internal static class RenderPlan
                     continue;
                 }
 
-                double SourceTime = Clip.InPoint + Local;
+                double SourceTime = Clip.SourceTimeAt(Local);
                 double AlphaFadeIn = Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight ? Clip.FadeInSeconds : FadeIn;
                 double FadeOut = Tail > 0 ? 0 : Clip.FadeOutSeconds;
-                double Alpha = Math.Min(AlphaFadeIn > 0 ? Local / AlphaFadeIn : 1, FadeOut > 0 ? (Length - Local) / FadeOut : 1);
-                Rect Destination = Reframe.Layout(Clip, Width, Height, SourceTime);
+                double Fade = Math.Min(AlphaFadeIn > 0 ? Local / AlphaFadeIn : 1, FadeOut > 0 ? (Length - Local) / FadeOut : 1);
+                double Opacity = Clip.ValueAt("Opacity", Local, Clip.Opacity);
+                (double FocalX, double FocalY) = Reframe.FocalAt(Clip, SourceTime);
+                Rect Destination = Reframe.Layout(Clip.Asset?.Width ?? 0, Clip.Asset?.Height ?? 0, Width, Height, Clip.Fit, Clip.ValueAt("Zoom", Local, Clip.Zoom), FocalX, FocalY);
+                Destination.X += Clip.ValueAt("OffsetX", Local, Clip.OffsetX) * Width;
+                Destination.Y += Clip.ValueAt("OffsetY", Local, Clip.OffsetY) * Height;
                 if (FadeIn > 0 && Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight)
                 {
                     double Progress = Math.Clamp(Local / FadeIn, 0, 1);
@@ -50,7 +60,8 @@ internal static class RenderPlan
                 }
 
                 Rect? Backdrop = Clip.Fit == FitMode.Blur ? Reframe.Backdrop(Clip, Width, Height) : null;
-                Layers.Add(new Layer(Clip, SourceTime, Destination, Math.Clamp(Alpha, 0, 1), Backdrop));
+                Layer Layer = new(Clip, SourceTime, Destination, Math.Clamp(Fade * Opacity, 0, 1), Backdrop, Clip.ValueAt("Rotation", Local, Clip.Rotation));
+                Layers.Add(Blend(Layer));
             }
         }
 
@@ -80,6 +91,21 @@ internal static class RenderPlan
             _ => 0
         };
         return (Tail, Math.Max(FadeIn, Clip.FadeInSeconds));
+    }
+
+    private static Layer Blend(Layer Layer)
+    {
+        TimelineClip Clip = Layer.Clip;
+        if (!Clip.FrameBlend || !Clip.IsRetimed || Clip.IsFrozen || Clip.Kind != MediaKind.Video || Clip.Asset is not { FramesPerSecond: > 0 } Asset)
+        {
+            return Layer;
+        }
+
+        double Step = 1 / Asset.FramesPerSecond;
+        double Position = Layer.SourceTime / Step;
+        double Base = Math.Floor(Position + 1e-6);
+        double Weight = Position - Base;
+        return Weight < 0.02 || Weight > 0.98 ? Layer : Layer with { SourceTime = Base * Step + Step * 0.01, BlendTime = (Base + 1) * Step + Step * 0.01, BlendWeight = Weight };
     }
 
     private static double TransitionFade(TimelineClip Clip) => Clip.Transition is TransitionKind.Fade or TransitionKind.Dissolve ? Clip.TransitionSeconds : 0;

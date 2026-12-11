@@ -12,17 +12,52 @@ public partial class TimelineView : UserControl
     private enum DragMode
     {
         None,
+        Pending,
+        Marquee,
         Move,
         TrimStart,
         TrimEnd,
-        Scrub
+        Roll,
+        RippleStart,
+        RippleEnd,
+        Slip,
+        Slide
     }
 
-    private sealed record DragItem(TimelineClip Clip, double Start, double InPoint, double OutPoint);
+    private sealed record DragItem(TimelineClip Clip, double Start, double InPoint, double OutPoint, double Hold, PropertyKeyframe[] Animation)
+    {
+        public static DragItem Of(TimelineClip Clip) => new(Clip, Clip.Start, Clip.InPoint, Clip.OutPoint, Clip.HoldSeconds, [.. Clip.Animation]);
+
+        public void Reset()
+        {
+            Clip.HoldSeconds = Hold;
+            if (InPoint > Clip.OutPoint)
+            {
+                Clip.OutPoint = OutPoint;
+                Clip.InPoint = InPoint;
+            }
+            else
+            {
+                Clip.InPoint = InPoint;
+                Clip.OutPoint = OutPoint;
+            }
+
+            Clip.Start = Start;
+            if (!Clip.Animation.SequenceEqual(Animation))
+            {
+                Clip.Animation = new System.Collections.ObjectModel.ObservableCollection<PropertyKeyframe>(Animation);
+            }
+        }
+    }
 
     private DragMode Mode;
     private Point Origin;
     private List<DragItem> Items = [];
+    private List<(DragItem Left, DragItem Right)> Pairs = [];
+    private List<DragItem> Followers = [];
+    private TimelineClip? Pressed;
+    private ModifierKeys PressedModifiers;
+    private HashSet<TimelineClip> MarqueeBase = [];
 
     public TimelineView()
     {
@@ -109,39 +144,96 @@ public partial class TimelineView : UserControl
     private void SurfaceMouseDown(object Sender, MouseButtonEventArgs Event)
     {
         Origin = Event.GetPosition(Surface);
+        PressedModifiers = Keyboard.Modifiers;
+        bool Control = PressedModifiers.HasFlag(ModifierKeys.Control);
+        bool Shift = PressedModifiers.HasFlag(ModifierKeys.Shift);
+        bool Alt = PressedModifiers.HasFlag(ModifierKeys.Alt);
         (TimelineClip? Clip, FrameworkElement? Element) = ClipFrom(Event.OriginalSource);
-        if (Clip is null || Element is null)
-        {
-            ViewModel.SelectedClip = null;
-            Mode = DragMode.Scrub;
-            ScrubTo(Origin.X);
-            Surface.CaptureMouse();
-            return;
-        }
-
-        ViewModel.SelectedClip = Clip;
-        if (!ViewModel.CanEdit(Clip))
-        {
-            ViewModel.Status = $"Unlock {ViewModel.TrackOf(Clip).Name} to edit this clip";
-            return;
-        }
-
-        IEnumerable<TimelineClip> Group = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) ? [Clip] : ViewModel.Partners(Clip).Prepend(Clip);
-        if (Group.Any(Item => !ViewModel.CanEdit(Item)))
-        {
-            ViewModel.Status = "Unlock the linked tracks before moving this clip";
-            return;
-        }
-
-        Items = Group.Select(Item => new DragItem(Item, Item.Start, Item.InPoint, Item.OutPoint)).ToList();
-        Mode = EdgeAt(Event.GetPosition(Element).X, Element.ActualWidth);
         Surface.CaptureMouse();
         Event.Handled = true;
+        if (Clip is null || Element is null)
+        {
+            Pressed = null;
+            Mode = DragMode.Pending;
+            MarqueeBase = Control || Shift ? [.. ViewModel.Selection] : [];
+            return;
+        }
+
+        Pressed = Clip;
+        if (!ViewModel.CanEdit(Clip))
+        {
+            ViewModel.SelectedClip = Clip;
+            ViewModel.Status = $"Unlock {ViewModel.TrackOf(Clip).Name} to edit this clip";
+            Mode = DragMode.None;
+            return;
+        }
+
+        DragMode Edge = EdgeAt(Event.GetPosition(Element).X, Element.ActualWidth);
+        if (Edge == DragMode.Move && (Control || Shift) && !(Control && Shift))
+        {
+            Mode = DragMode.Pending;
+            return;
+        }
+
+        if (!ViewModel.Selection.Contains(Clip) || Alt)
+        {
+            ViewModel.Select([Clip], Clip, !Alt);
+        }
+
+        List<TimelineClip> Group = Alt ? [Clip] : [.. ViewModel.Selection];
+        if (Group.Any(Item => !ViewModel.CanEdit(Item)))
+        {
+            ViewModel.Status = "Unlock the linked tracks before changing these clips";
+            Mode = DragMode.None;
+            return;
+        }
+
+        Items = Group.Select(DragItem.Of).ToList();
+        Pairs = [];
+        Followers = [];
+        if (Edge == DragMode.Move)
+        {
+            Mode = Control && Shift ? DragMode.Slide : DragMode.Move;
+            if (Mode == DragMode.Slide)
+            {
+                Followers = Group.SelectMany(Item => Neighbours(Item)).Distinct().Select(DragItem.Of).ToList();
+            }
+
+            return;
+        }
+
+        bool Start = Edge == DragMode.TrimStart;
+        if (Control)
+        {
+            Mode = DragMode.Roll;
+            foreach (TimelineClip Item in Group)
+            {
+                TimelineClip? Other = Neighbour(Item, Start);
+                if (Other is not null && ViewModel.CanEdit(Other))
+                {
+                    Pairs.Add(Start ? (DragItem.Of(Other), DragItem.Of(Item)) : (DragItem.Of(Item), DragItem.Of(Other)));
+                }
+            }
+
+            ViewModel.Status = Pairs.Count == 0 ? "There's no clip touching this edge to roll into" : "Rolling the cut";
+            return;
+        }
+
+        if (Shift || ViewModel.Magnetic)
+        {
+            Mode = Start ? DragMode.RippleStart : DragMode.RippleEnd;
+            Followers = Group.Select(ViewModel.TrackOf).Distinct()
+                .SelectMany(Track => Track.Clips.Where(Other => !Group.Contains(Other) && Group.Any(Item => ViewModel.TrackOf(Item) == Track && Other.Start >= Item.End - 0.001)))
+                .Distinct().Select(DragItem.Of).ToList();
+            return;
+        }
+
+        Mode = Edge;
     }
 
     private void SurfaceRightButtonDown(object Sender, MouseButtonEventArgs Event)
     {
-        if (ClipFrom(Event.OriginalSource).Item1 is { } Clip)
+        if (ClipFrom(Event.OriginalSource).Item1 is { } Clip && !ViewModel.Selection.Contains(Clip))
         {
             ViewModel.SelectedClip = Clip;
         }
@@ -154,82 +246,199 @@ public partial class TimelineView : UserControl
         {
             (TimelineClip? Clip, FrameworkElement? Element) = ClipFrom(Event.OriginalSource);
             Surface.Cursor = Clip is null || Element is null ? null
-                : EdgeAt(Event.GetPosition(Element).X, Element.ActualWidth) == DragMode.Move ? Cursors.Hand
+                : EdgeAt(Event.GetPosition(Element).X, Element.ActualWidth) == DragMode.Move ? Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? Cursors.ScrollWE : Cursors.Hand
                 : Cursors.SizeWE;
             return;
         }
 
-        if (Mode == DragMode.Scrub)
+        if (Mode == DragMode.Pending)
         {
-            ScrubTo(Position.X);
+            if (Math.Abs(Position.X - Origin.X) < 4 && Math.Abs(Position.Y - Origin.Y) < 4)
+            {
+                return;
+            }
+
+            if (Pressed is null)
+            {
+                Mode = DragMode.Marquee;
+            }
+            else if (PressedModifiers.HasFlag(ModifierKeys.Control))
+            {
+                if (!ViewModel.Selection.Contains(Pressed))
+                {
+                    ViewModel.Select([Pressed], Pressed);
+                }
+
+                Items = ViewModel.Selection.Where(Clip => Clip.SourceLimit != double.MaxValue).Select(DragItem.Of).ToList();
+                Mode = DragMode.Slip;
+            }
+            else
+            {
+                ViewModel.AddToSelection([Pressed]);
+                Items = ViewModel.Selection.Select(DragItem.Of).ToList();
+                Mode = DragMode.Move;
+            }
+        }
+
+        if (Mode == DragMode.Marquee)
+        {
+            UpdateMarquee(Position);
             return;
         }
 
         double Delta = (Position.X - Origin.X) / ViewModel.PixelsPerSecond;
-        IReadOnlyCollection<TimelineClip> Moving = Items.Select(Item => Item.Clip).ToList();
-        DragItem Anchor = Items[0];
+        IReadOnlyCollection<TimelineClip> Moving = Items.Select(Item => Item.Clip).Concat(Pairs.SelectMany(Pair => new[] { Pair.Left.Clip, Pair.Right.Clip })).ToList();
         double? SnapAt = null;
-
-        if (Mode == DragMode.Move)
+        if (Items.Count == 0 && Pairs.Count == 0)
         {
-            double Start = Anchor.Start + Delta;
-            double Duration = Anchor.OutPoint - Anchor.InPoint;
-            double ByStart = ViewModel.Snap(Start, Moving);
-            double ByEnd = ViewModel.Snap(Start + Duration, Moving) - Duration;
-            double Snapped = Math.Abs(ByStart - Start) <= Math.Abs(ByEnd - Start) ? ByStart : ByEnd;
-            SnapAt = Snapped != Start ? (Snapped == ByStart ? Snapped : Snapped + Duration) : null;
-            Delta = Math.Max(Snapped - Anchor.Start, -Items.Min(Item => Item.Start));
-            foreach (DragItem Item in Items)
-            {
-                Item.Clip.Start = Item.Start + Delta;
-            }
-
-            if (TrackAt(Position) is { } Target)
-            {
-                ViewModel.MoveToTrack(Anchor.Clip, Target);
-            }
+            return;
         }
-        else if (Mode == DragMode.TrimStart)
-        {
-            double Target = ViewModel.Snap(Anchor.Start + Delta, Moving);
-            SnapAt = Target != Anchor.Start + Delta ? Target : null;
-            Delta = Target - Anchor.Start;
-            foreach (DragItem Item in Items)
-            {
-                bool Unbounded = Item.Clip.SourceLimit == double.MaxValue;
-                double Lowest = Math.Max(-Item.Start, Unbounded ? double.MinValue : -Item.InPoint);
-                double Highest = Item.OutPoint - Item.InPoint - Config.MinimumClipSeconds;
-                Delta = Math.Clamp(Delta, Lowest, Highest);
-            }
 
-            foreach (DragItem Item in Items)
-            {
-                Item.Clip.Start = Item.Start + Delta;
-                if (Item.Clip.SourceLimit == double.MaxValue)
-                {
-                    Item.Clip.OutPoint = Item.OutPoint - Delta;
-                }
-                else
-                {
-                    Item.Clip.InPoint = Item.InPoint + Delta;
-                }
-            }
-        }
-        else if (Mode == DragMode.TrimEnd)
+        switch (Mode)
         {
-            double End = Anchor.Start + Anchor.OutPoint - Anchor.InPoint;
-            double Target = ViewModel.Snap(End + Delta, Moving);
-            SnapAt = Target != End + Delta ? Target : null;
-            Delta = Target - End;
-            foreach (DragItem Item in Items)
+            case DragMode.Move:
             {
-                Delta = Math.Clamp(Delta, Item.InPoint + Config.MinimumClipSeconds - Item.OutPoint, Item.Clip.SourceLimit - Item.OutPoint);
-            }
+                DragItem Anchor = Items.First(Item => Item.Clip == Pressed || Pressed is null);
+                double Start = Anchor.Start + Delta;
+                double Length = Anchor.Clip.Duration;
+                double ByStart = ViewModel.Snap(Start, Moving);
+                double ByEnd = ViewModel.Snap(Start + Length, Moving) - Length;
+                double Snapped = Math.Abs(ByStart - Start) <= Math.Abs(ByEnd - Start) ? ByStart : ByEnd;
+                SnapAt = Snapped != Start ? (Snapped == ByStart ? Snapped : Snapped + Length) : null;
+                Delta = Math.Max(Snapped - Anchor.Start, -Items.Min(Item => Item.Start));
+                foreach (DragItem Item in Items)
+                {
+                    Item.Clip.Start = Item.Start + Delta;
+                }
 
-            foreach (DragItem Item in Items)
-            {
-                Item.Clip.OutPoint = Item.OutPoint + Delta;
+                if (Items.Count == 1 + ViewModel.Partners(Anchor.Clip).Count() && TrackAt(Position) is { } Target)
+                {
+                    ViewModel.MoveToTrack(Anchor.Clip, Target);
+                }
+
+                break;
             }
+            case DragMode.TrimStart:
+            case DragMode.RippleStart:
+            {
+                DragItem Anchor = Items.FirstOrDefault(Item => Item.Clip == Pressed) ?? Items[0];
+                bool Ripple = Mode == DragMode.RippleStart;
+                double Target = Ripple ? Anchor.Start + Delta : ViewModel.Snap(Anchor.Start + Delta, Moving);
+                SnapAt = Target != Anchor.Start + Delta ? Target : null;
+                Delta = Target - Anchor.Start;
+                foreach (DragItem Item in Items)
+                {
+                    Item.Reset();
+                    double Lowest = Item.Clip.SourceLimit == double.MaxValue || Item.Clip.IsFrozen ? -Item.Start : Math.Max(-Item.Start, Item.Clip.Reverse ? -(Item.Clip.SourceLimit - Item.OutPoint) / Item.Clip.Speed : -Item.InPoint / Item.Clip.Speed);
+                    Delta = Math.Clamp(Delta, Ripple ? Lowest + 0 : Lowest, Item.Clip.Duration - Config.MinimumClipSeconds);
+                }
+
+                foreach (DragItem Item in Items)
+                {
+                    Item.Reset();
+                    Item.Clip.TrimHead(Delta);
+                    if (!Ripple)
+                    {
+                        Item.Clip.Start = Item.Start + Delta;
+                    }
+                }
+
+                foreach (DragItem Follower in Followers)
+                {
+                    Follower.Clip.Start = Follower.Start - Delta;
+                }
+
+                break;
+            }
+            case DragMode.TrimEnd:
+            case DragMode.RippleEnd:
+            {
+                DragItem Anchor = Items.FirstOrDefault(Item => Item.Clip == Pressed) ?? Items[0];
+                Anchor.Reset();
+                double End = Anchor.Clip.End;
+                double Target = ViewModel.Snap(End + Delta, Moving);
+                SnapAt = Target != End + Delta ? Target : null;
+                Delta = Target - End;
+                foreach (DragItem Item in Items)
+                {
+                    Item.Reset();
+                    double Highest = Item.Clip.SourceLimit == double.MaxValue || Item.Clip.IsFrozen ? double.MaxValue
+                        : Item.Clip.Reverse ? Item.InPoint / Item.Clip.Speed : (Item.Clip.SourceLimit - Item.OutPoint) / Item.Clip.Speed;
+                    Delta = Math.Clamp(Delta, Config.MinimumClipSeconds - Item.Clip.Duration, Math.Max(Config.MinimumClipSeconds - Item.Clip.Duration, Highest));
+                }
+
+                foreach (DragItem Item in Items)
+                {
+                    Item.Reset();
+                    Item.Clip.TrimTail(-Delta);
+                }
+
+                foreach (DragItem Follower in Followers)
+                {
+                    Follower.Clip.Start = Follower.Start + Delta;
+                }
+
+                break;
+            }
+            case DragMode.Roll:
+            {
+                foreach ((DragItem Left, DragItem Right) in Pairs)
+                {
+                    Left.Reset();
+                    Right.Reset();
+                }
+
+                if (Pairs.Count > 0)
+                {
+                    double Cut = Pairs[0].Left.Clip.End;
+                    double Target = ViewModel.Snap(Cut + Delta, Moving);
+                    SnapAt = Target != Cut + Delta ? Target : null;
+                    Delta = Target - Cut;
+                    foreach ((DragItem Left, DragItem Right) in Pairs)
+                    {
+                        Delta = ViewModel.Roll(Left.Clip, Right.Clip, Delta);
+                        Left.Reset();
+                        Right.Reset();
+                    }
+
+                    foreach ((DragItem Left, DragItem Right) in Pairs)
+                    {
+                        ViewModel.Roll(Left.Clip, Right.Clip, Delta);
+                    }
+                }
+
+                break;
+            }
+            case DragMode.Slip:
+                foreach (DragItem Item in Items)
+                {
+                    Item.Reset();
+                    MainViewModel.SlipBy(Item.Clip, -Delta * Item.Clip.Speed);
+                }
+
+                ViewModel.Status = $"Slipping {Timecode.Short(Math.Abs(Delta))} {(Delta > 0 ? "earlier" : "later")} in the source";
+                break;
+            case DragMode.Slide:
+                foreach (DragItem Item in Items.Concat(Followers))
+                {
+                    Item.Reset();
+                }
+
+                foreach (DragItem Item in Items)
+                {
+                    Delta = ViewModel.SlideBy(Item.Clip, Delta);
+                    foreach (DragItem Other in Items.Concat(Followers))
+                    {
+                        Other.Reset();
+                    }
+                }
+
+                foreach (DragItem Item in Items)
+                {
+                    ViewModel.SlideBy(Item.Clip, Delta);
+                }
+
+                break;
         }
 
         SnapLine.Visibility = SnapAt is null ? Visibility.Collapsed : Visibility.Visible;
@@ -239,18 +448,84 @@ public partial class TimelineView : UserControl
 
     private void SurfaceMouseUp(object Sender, MouseButtonEventArgs Event)
     {
-        if (Mode is DragMode.Move or DragMode.TrimStart or DragMode.TrimEnd)
+        Point Position = Event.GetPosition(Surface);
+        switch (Mode)
         {
-            foreach (DragItem Item in Items)
-            {
-                ViewModel.ResolveOverlaps(Item.Clip);
-            }
+            case DragMode.Pending when Pressed is null:
+                if (MarqueeBase.Count == 0)
+                {
+                    ViewModel.Select([], null);
+                }
+
+                ScrubTo(Position.X);
+                break;
+            case DragMode.Pending when PressedModifiers.HasFlag(ModifierKeys.Control):
+                ViewModel.ToggleSelected(Pressed!);
+                break;
+            case DragMode.Pending:
+                ViewModel.AddToSelection([Pressed!]);
+                break;
+            case DragMode.Move when ViewModel.Magnetic:
+                ViewModel.RippleMove(Items.Select(Item => (Item.Clip, Item.Start)).ToList());
+                break;
+            case DragMode.Move or DragMode.TrimStart or DragMode.TrimEnd:
+                foreach (DragItem Item in Items)
+                {
+                    ViewModel.ResolveOverlaps(Item.Clip);
+                }
+
+                break;
         }
 
         Mode = DragMode.None;
         Items = [];
+        Pairs = [];
+        Followers = [];
+        Pressed = null;
+        MarqueeBox.Visibility = Visibility.Collapsed;
         SnapLine.Visibility = Visibility.Collapsed;
         Surface.ReleaseMouseCapture();
+        ViewModel.NotifyTimelineChanged();
+    }
+
+    private void UpdateMarquee(Point Position)
+    {
+        Rect Area = new(Origin, Position);
+        MarqueeBox.Visibility = Visibility.Visible;
+        Canvas.SetLeft(MarqueeBox, Area.X);
+        Canvas.SetTop(MarqueeBox, Area.Y);
+        MarqueeBox.Width = Area.Width;
+        MarqueeBox.Height = Area.Height;
+        double From = Area.Left / ViewModel.PixelsPerSecond;
+        double To = Area.Right / ViewModel.PixelsPerSecond;
+        HashSet<TimelineClip> Caught = [.. MarqueeBase];
+        foreach (Track Track in ViewModel.Project.Tracks)
+        {
+            if (Lanes.ItemContainerGenerator.ContainerFromItem(Track) is not FrameworkElement Lane)
+            {
+                continue;
+            }
+
+            double Top = Lane.TransformToAncestor(Surface).Transform(new Point()).Y;
+            if (Top + Lane.ActualHeight < Area.Top || Top > Area.Bottom)
+            {
+                continue;
+            }
+
+            Caught.UnionWith(Track.Clips.Where(Clip => Clip.Start < To && Clip.End > From));
+        }
+
+        ViewModel.Select(Caught, null);
+    }
+
+    private IEnumerable<TimelineClip> Neighbours(TimelineClip Clip)
+    {
+        return new[] { Neighbour(Clip, true), Neighbour(Clip, false) }.OfType<TimelineClip>();
+    }
+
+    private TimelineClip? Neighbour(TimelineClip Clip, bool Before)
+    {
+        return ViewModel.TrackOf(Clip).Clips.FirstOrDefault(Other => Other != Clip && Math.Abs(Before ? Other.End - Clip.Start : Other.Start - Clip.End) < 0.001);
     }
 
     private void SurfaceDragOver(object Sender, DragEventArgs Event)

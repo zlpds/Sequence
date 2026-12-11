@@ -767,7 +767,26 @@ public partial class MainWindow : Window
     private void SeekTo(double Seconds)
     {
         Engine.Pause();
-        ViewModel.PlayheadSeconds = Math.Clamp(Seconds, 0, Math.Max(ViewModel.DurationSeconds, 0));
+        ViewModel.ViewerTime = Math.Clamp(Seconds, 0, Math.Max(ViewModel.ViewerDuration, 0));
+    }
+
+    private void ViewerModeClick(object Sender, RoutedEventArgs Event) => ShowSource((string)((FrameworkElement)Sender).Tag == "Source");
+
+    public void ShowSource(bool Source)
+    {
+        if (Source && ViewModel.SourceAsset is null)
+        {
+            ViewModel.Status = "Pick a clip in the media pool to open it in the source viewer";
+            return;
+        }
+
+        Engine.Pause();
+        ViewModel.SourceMode = Source;
+        SourceViewerButton.IsChecked = Source;
+        TimelineViewerButton.IsChecked = !Source;
+        ViewerTexts.Visibility = Source ? Visibility.Collapsed : Visibility.Visible;
+        Engine.Refresh();
+        ViewModel.Status = Source ? "Source viewer: I and O mark the source, comma inserts, full stop overwrites" : "Showing the timeline";
     }
 
     private void JumpToEdit(int Direction)
@@ -886,8 +905,8 @@ public partial class MainWindow : Window
             Make("previous-marker", "Previous marker", "Markers", () => ViewModel.JumpToMarker(-1), ["Ctrl+Shift+M"], ["Ctrl+Shift+M"], ["Shift+Up"]),
             Make("next-marker", "Next marker", "Markers", () => ViewModel.JumpToMarker(1), ["Shift+M"], ["Shift+M"], ["Shift+Down"]),
             Make("delete-marker", "Remove marker at playhead", "Markers", ViewModel.DeleteMarker, []),
-            Make("range-in", "Set range in", "Markers", ViewModel.SetRangeIn, ["I"]),
-            Make("range-out", "Set range out", "Markers", ViewModel.SetRangeOut, ["O"]),
+            Make("range-in", "Set range in", "Markers", () => { if (ViewModel.SourceMode) { ViewModel.MarkSource(true); } else { ViewModel.SetRangeIn(); } }, ["I"]),
+            Make("range-out", "Set range out", "Markers", () => { if (ViewModel.SourceMode) { ViewModel.MarkSource(false); } else { ViewModel.SetRangeOut(); } }, ["O"]),
             Make("clear-range", "Clear range", "Markers", ViewModel.ClearRange, ["Alt+X"], ["Ctrl+Shift+X"], ["Alt+X"]),
             Make("snapping", "Snapping on or off", "Timeline", ToggleSnapping, ["N"], ["S"], ["N"]),
             Make("zoom-in", "Zoom in", "Timeline", () => Timeline.ZoomBy(1.5), ["=", "Add"]),
@@ -897,10 +916,10 @@ public partial class MainWindow : Window
             Make("play", "Play or pause", "Playback", Engine.Toggle, ["Space"]),
             Make("pause", "Pause", "Playback", Engine.Pause, ["K"]),
             Make("play-forward", "Play", "Playback", Engine.Play, ["L"]),
-            Make("frame-back", "One frame back", "Playback", () => SeekTo(ViewModel.PlayheadSeconds - ViewModel.FrameSeconds), ["Left"]),
-            Make("frame-forward", "One frame forward", "Playback", () => SeekTo(ViewModel.PlayheadSeconds + ViewModel.FrameSeconds), ["Right"]),
-            Make("second-back", "One second back", "Playback", () => SeekTo(ViewModel.PlayheadSeconds - 1), ["Shift+Left"]),
-            Make("second-forward", "One second forward", "Playback", () => SeekTo(ViewModel.PlayheadSeconds + 1), ["Shift+Right"]),
+            Make("frame-back", "One frame back", "Playback", () => SeekTo(ViewModel.ViewerTime - ViewModel.FrameSeconds), ["Left"]),
+            Make("frame-forward", "One frame forward", "Playback", () => SeekTo(ViewModel.ViewerTime + ViewModel.FrameSeconds), ["Right"]),
+            Make("second-back", "One second back", "Playback", () => SeekTo(ViewModel.ViewerTime - 1), ["Shift+Left"]),
+            Make("second-forward", "One second forward", "Playback", () => SeekTo(ViewModel.ViewerTime + 1), ["Shift+Right"]),
             Make("previous-edit", "Previous edit point", "Playback", () => JumpToEdit(-1), ["Up"]),
             Make("next-edit", "Next edit point", "Playback", () => JumpToEdit(1), ["Down"]),
             Make("start", "Go to start", "Playback", () => SeekTo(0), ["Home"]),
@@ -908,8 +927,37 @@ public partial class MainWindow : Window
             Make("mixer", "Show or hide the mixer", "View", () => ViewModel.ShowMixer = !ViewModel.ShowMixer, []),
             Make("safe-zones", "Show or hide safe zones", "View", () => ViewModel.Project.ShowSafeAreas = !ViewModel.Project.ShowSafeAreas, []),
             Make("releases", "View releases on GitHub", "Help", () => ViewReleasesClick(this, None), [], Anywhere: true),
-            Make("end", "Go to end", "Playback", () => SeekTo(ViewModel.DurationSeconds), ["End"]),
-            .. MoreCommands(Make)
+            Make("end", "Go to end", "Playback", () => SeekTo(ViewModel.ViewerDuration), ["End"]),
+            Make("select-all", "Select all clips", "Edit", ViewModel.SelectAll, ["Ctrl+A"]),
+            Make("insert", "Insert from source", "Edit", () => ViewModel.PlaceFromSource(true), [","], [","], ["F9"]),
+            Make("overwrite", "Overwrite from source", "Edit", () => ViewModel.PlaceFromSource(false), ["."], ["."], ["F10"]),
+            Make("lift", "Lift the range or selection", "Edit", () => ViewModel.Lift(false), [";"], [";"], ["Shift+["]),
+            Make("extract", "Extract the range or selection", "Edit", () => ViewModel.Lift(true), ["'"], ["'"], ["Shift+]"]),
+            Make("ripple-trim-start", "Ripple trim start to playhead", "Trim", () => ViewModel.RippleTrimToPlayhead(true), ["Q"], ["Q"], ["Ctrl+Shift+["]),
+            Make("ripple-trim-end", "Ripple trim end to playhead", "Trim", () => ViewModel.RippleTrimToPlayhead(false), ["W"], ["W"], ["Ctrl+Shift+]"]),
+            Make("extend-edit", "Roll the nearest cut to the playhead", "Trim", ViewModel.ExtendEditToPlayhead, ["E"], ["E"], ["E"]),
+            Make("nudge-left", "Move selection one frame earlier", "Trim", () => ViewModel.Nudge(-1), ["Alt+Left"], ["Alt+Left"], [","]),
+            Make("nudge-right", "Move selection one frame later", "Trim", () => ViewModel.Nudge(1), ["Alt+Right"], ["Alt+Right"], ["."]),
+            Make("slip-left", "Slip selection one frame earlier", "Trim", () => ViewModel.Slip(-1), ["Ctrl+Alt+Left"], ["Ctrl+Alt+Left"], ["Shift+,"]),
+            Make("slip-right", "Slip selection one frame later", "Trim", () => ViewModel.Slip(1), ["Ctrl+Alt+Right"], ["Ctrl+Alt+Right"], ["Shift+."]),
+            Make("slide-left", "Slide selection one frame earlier", "Trim", () => ViewModel.Slide(-1), ["Alt+Shift+Left"], ["Alt+Shift+Left"], ["Alt+,"]),
+            Make("slide-right", "Slide selection one frame later", "Trim", () => ViewModel.Slide(1), ["Alt+Shift+Right"], ["Alt+Shift+Right"], ["Alt+."]),
+            Make("trim-end-shorter", "Trim end one frame shorter", "Trim", () => ViewModel.TrimSelection(false, -1), ["Ctrl+Left"]),
+            Make("trim-end-longer", "Trim end one frame longer", "Trim", () => ViewModel.TrimSelection(false, 1), ["Ctrl+Right"]),
+            Make("trim-start-earlier", "Trim start one frame earlier", "Trim", () => ViewModel.TrimSelection(true, 1), ["Ctrl+Shift+Left"]),
+            Make("trim-start-later", "Trim start one frame later", "Trim", () => ViewModel.TrimSelection(true, -1), ["Ctrl+Shift+Right"]),
+            Make("magnetic", "Magnetic timeline on or off", "Timeline", () => ViewModel.Magnetic = !ViewModel.Magnetic, ["Alt+M"]),
+            Make("source-viewer", "Show the source viewer", "View", () => ShowSource(true), ["Shift+2"]),
+            Make("timeline-viewer", "Show the timeline in the viewer", "View", () => ShowSource(false), ["Shift+3"]),
+            Make("speed-half", "Half speed", "Speed", () => ViewModel.SetSpeed(0.5), []),
+            Make("speed-normal", "Normal speed", "Speed", () => ViewModel.SetSpeed(1), []),
+            Make("speed-double", "Double speed", "Speed", () => ViewModel.SetSpeed(2), []),
+            Make("reverse", "Play the clip backwards", "Speed", ViewModel.ToggleReverse, ["Ctrl+R"], ["Ctrl+R"], ["Ctrl+R"]),
+            Make("freeze", "Add a freeze frame", "Speed", ViewModel.AddFreezeFrame, ["Shift+F"], ["Ctrl+Shift+K"], ["Shift+R"]),
+            Make("copy-keyframes", "Copy keyframes", "Keyframes", ViewModel.CopyKeyframes, ["Ctrl+Alt+C"]),
+            Make("paste-keyframes", "Paste keyframes at the playhead", "Keyframes", () => ViewModel.PasteKeyframes(), ["Ctrl+Alt+V"]),
+            Make("reverse-keyframes", "Reverse keyframes", "Keyframes", () => ViewModel.TransformKeyframes(1, 0, true), []),
+            Make("delete-keyframes", "Delete selected keyframes", "Keyframes", ViewModel.DeleteKeyframes, []),
         ];
     }
 
@@ -931,10 +979,14 @@ public partial class MainWindow : Window
         ViewModel.Status = ViewModel.SnapEnabled ? "Snapping on" : "Snapping off";
     }
 
-    private IEnumerable<EditorCommand> MoreCommands(Func<string, string, string, Action, string[], string[]?, string[]?, bool, EditorCommand> Make) => [];
 
     private void ViewerMouseDown(object Sender, MouseButtonEventArgs Event)
     {
+        if (ViewModel.SourceMode)
+        {
+            return;
+        }
+
         DragOrigin = Event.GetPosition(ViewerCanvas);
         if ((Event.OriginalSource as FrameworkElement)?.DataContext is TimelineClip { Kind: MediaKind.Text } Text)
         {

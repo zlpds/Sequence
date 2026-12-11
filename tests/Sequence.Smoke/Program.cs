@@ -12,6 +12,7 @@ if (args.Length != 1 || !File.Exists(args[0]))
 string FfmpegPath = Path.GetFullPath(args[0]);
 Environment.SetEnvironmentVariable("PATH", $"{Path.GetDirectoryName(FfmpegPath)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}");
 
+EditChecks.Run();
 ProjectState Defaults = new();
 Check(Defaults.Tracks.Count == 2 && Defaults.Tracks[0].Name == "V1" && Defaults.Tracks[1].Name == "A1", "New projects should start with one video track and one audio track");
 TimelineClip Faded = new() { OutPoint = 2, FadeInSeconds = 1, FadeOutSeconds = 1 };
@@ -169,7 +170,7 @@ try
     IReadOnlyList<string> Arguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[3]);
     Check(Arguments.Count(Argument => Argument == "-i") == 4 && Arguments.Contains("pipe:0"), "The export should read rendered frames from the engine plus every audio stream");
     Check(Arguments.Any(Argument => Argument.Contains("curve=exp", StringComparison.Ordinal)), "The selected crossfade curve should be included in the export graph");
-    Check(Arguments.Any(Argument => Argument.Contains("highpass=f=80", StringComparison.Ordinal)
+    Check(Arguments.Any(Argument => Argument.Contains("HighPassHz=f=80", StringComparison.Ordinal)
         && Argument.Contains("acompressor=", StringComparison.Ordinal)
         && Argument.Contains("alimiter=", StringComparison.Ordinal)
         && Argument.Contains("aecho=", StringComparison.Ordinal)), "Audio cleanup and dynamics should be included in the export graph");

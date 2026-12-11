@@ -23,6 +23,8 @@ internal sealed class Compositor : IDisposable
         public Vector4 Green;
         public Vector4 Blue;
         public Vector4 Extra;
+        public Vector4 Turn;
+        public Vector4 Size;
     }
 
     private const string Source = """
@@ -35,6 +37,8 @@ internal sealed class Compositor : IDisposable
             float4 Green;
             float4 Blue;
             float4 Extra;
+            float4 Turn;
+            float4 Size;
         };
 
         Texture2D Plane0 : register(t0);
@@ -51,7 +55,12 @@ internal sealed class Compositor : IDisposable
         {
             float2 Corner = float2(Id & 1, Id >> 1);
             Vertex Out;
-            Out.Position = float4(lerp(Destination.x, Destination.z, Corner.x), lerp(Destination.y, Destination.w, Corner.y), 0, 1);
+            float2 Ndc = float2(lerp(Destination.x, Destination.z, Corner.x), lerp(Destination.y, Destination.w, Corner.y));
+            float2 Pixel = float2((Ndc.x + 1) * 0.5 * Size.x, (1 - Ndc.y) * 0.5 * Size.y);
+            float2 Middle = float2((Destination.x + Destination.z + 2) * 0.25 * Size.x, (2 - Destination.y - Destination.w) * 0.25 * Size.y);
+            float2 Offset = Pixel - Middle;
+            Pixel = Middle + float2(Offset.x * Turn.x - Offset.y * Turn.y, Offset.x * Turn.y + Offset.y * Turn.x);
+            Out.Position = float4(Pixel.x / Size.x * 2 - 1, 1 - Pixel.y / Size.y * 2, 0, 1);
             Out.Uv = lerp(lerp(UvTop.xy, UvTop.zw, Corner.x), lerp(UvBottom.xy, UvBottom.zw, Corner.x), Corner.y);
             return Out;
         }
@@ -146,7 +155,8 @@ internal sealed class Compositor : IDisposable
     {
         return Layers
             .Where(Layer => Layer.Clip.Kind == MediaKind.Video)
-            .Select(Layer => new Demand(Layer.Clip.FilePath, Layer.SourceTime, Ahead))
+            .SelectMany(Layer => (double.IsNaN(Layer.BlendTime) ? [Layer.SourceTime] : new[] { Layer.SourceTime, Layer.BlendTime })
+                .Select(Time => new Demand(Layer.Clip.FilePath, Time, Layer.Clip.IsFrozen ? 0 : Math.Clamp(Ahead * Layer.Clip.Speed, 0, 4) * Layer.Direction)))
             .ToList();
     }
 
@@ -193,7 +203,7 @@ internal sealed class Compositor : IDisposable
                 }
 
                 Rect Destination = Layer.Clip.Kind == MediaKind.Text
-                    ? new Rect(Layer.Clip.PositionX * Project.CanvasWidth - Frame.Width / 2.0, Layer.Clip.PositionY * Project.CanvasHeight - Frame.Height / 2.0, Frame.Width, Frame.Height)
+                    ? new Rect(Layer.Destination.X - Frame.Width * Layer.Scale / 2, Layer.Destination.Y - Frame.Height * Layer.Scale / 2, Frame.Width * Layer.Scale, Frame.Height * Layer.Scale)
                     : Layer.Destination;
                 Context.OMSetRenderTargets(Target);
                 if (Layer.Backdrop is { } Backdrop)
@@ -201,7 +211,11 @@ internal sealed class Compositor : IDisposable
                     DrawBlurred(Frame, Scale(Backdrop, ScaleX, ScaleY), Layer.Alpha, Target, TargetWidth, TargetHeight);
                 }
 
-                Draw(Picture.Of(Frame), Scale(Destination, ScaleX, ScaleY), Layer.Alpha, 0, TargetWidth, TargetHeight, Blend);
+                Draw(Picture.Of(Frame), Scale(Destination, ScaleX, ScaleY), Layer.Alpha, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation);
+                if (Layer.BlendWeight > 0 && Fetch(Layer.Clip, Layer.BlendTime) is { } Next)
+                {
+                    Draw(Picture.Of(Next), Scale(Destination, ScaleX, ScaleY), Layer.Alpha * Layer.BlendWeight, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation);
+                }
             }
 
             Context.OMSetRenderTargets((ID3D11RenderTargetView)null!);
@@ -225,7 +239,9 @@ internal sealed class Compositor : IDisposable
             Red = new Vector4((float)(Kr * LumaScale), (float)(Kg * LumaScale), (float)(Kb * LumaScale), 16 / 255f),
             Green = new Vector4((float)(-Kr / (2 * (1 - Kb)) * ChromaScale), (float)(-Kg / (2 * (1 - Kb)) * ChromaScale), (float)(0.5 * ChromaScale), 128 / 255f),
             Blue = new Vector4((float)(0.5 * ChromaScale), (float)(-Kg / (2 * (1 - Kr)) * ChromaScale), (float)(-Kb / (2 * (1 - Kr)) * ChromaScale), 128 / 255f),
-            Extra = new Vector4(0, 0, 1f / Width, 0)
+            Extra = new Vector4(0, 0, 1f / Width, 0),
+            Turn = Vector4.UnitX,
+            Size = new Vector4(Width, Height, 0, 0)
         };
         lock (Gpu.Gate)
         {
@@ -282,7 +298,7 @@ internal sealed class Compositor : IDisposable
         public static Picture Of(GpuFrame Frame) => new(Frame.Plane0, Frame.Plane1, Frame.Matrix, Frame.Width / (float)Frame.TextureWidth, Frame.Height / (float)Frame.TextureHeight, Frame.Rotation);
     }
 
-    private void Draw(Picture Frame, Rect Destination, double Alpha, double Brightness, int TargetWidth, int TargetHeight, ID3D11BlendState State)
+    private void Draw(Picture Frame, Rect Destination, double Alpha, double Brightness, int TargetWidth, int TargetHeight, ID3D11BlendState State, double Degrees = 0)
     {
         ID3D11DeviceContext Context = Gpu.Context;
         Context.RSSetViewport(new Viewport(0, 0, TargetWidth, TargetHeight));
@@ -310,7 +326,9 @@ internal sealed class Compositor : IDisposable
             Red = Frame.Matrix.Red,
             Green = Frame.Matrix.Green,
             Blue = Frame.Matrix.Blue,
-            Extra = new Vector4((float)Alpha, (float)Brightness, 0, 0)
+            Extra = new Vector4((float)Alpha, (float)Brightness, 0, 0),
+            Turn = new Vector4((float)Math.Cos(Degrees * Math.PI / 180), (float)Math.Sin(Degrees * Math.PI / 180), 0, 0),
+            Size = new Vector4(TargetWidth, TargetHeight, 0, 0)
         };
         Context.UpdateSubresource(in Values, Constants);
         Context.Draw(4, 0);
@@ -348,7 +366,9 @@ internal sealed class Compositor : IDisposable
             Destination = new Vector4(-1, 1, 1, -1),
             UvTop = new Vector4(0, 0, 1, 0),
             UvBottom = new Vector4(0, 1, 1, 1),
-            Extra = new Vector4(1, 0, Step.X, Step.Y)
+            Extra = new Vector4(1, 0, Step.X, Step.Y),
+            Turn = Vector4.UnitX,
+            Size = new Vector4(Width, Height, 0, 0)
         };
         Context.UpdateSubresource(in Values, Constants);
         Context.Draw(4, 0);

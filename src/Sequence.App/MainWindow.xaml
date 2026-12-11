@@ -99,6 +99,7 @@
                             <MenuItem Tag="clear-range" Header="Clear range" Click="ClearRangeClick" />
                             <Separator />
                             <MenuItem Tag="snapping" Header="Snapping" IsCheckable="True" IsChecked="{Binding SnapEnabled}" />
+                            <MenuItem Tag="magnetic" Header="Magnetic timeline" IsCheckable="True" IsChecked="{Binding Magnetic}" />
                             <MenuItem Tag="zoom-fit" Header="Zoom to fit" Click="ZoomFitClick" />
                         </MenuItem>
                         <MenuItem Header="_View" SubmenuOpened="ViewMenuOpened">
@@ -201,6 +202,12 @@
                         <Border Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
                             <DockPanel Margin="12,0,4,0" LastChildFill="False">
                                 <TextBlock Text="Viewer" Style="{StaticResource PanelTitle}" />
+                                <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                                    <RadioButton Content="Timeline" Style="{StaticResource Segment}" GroupName="ViewerMode" IsChecked="True" x:Name="TimelineViewerButton" Click="ViewerModeClick" Tag="Timeline" ToolTip="Show the timeline (Shift+3)" />
+                                    <RadioButton Content="Source" Style="{StaticResource Segment}" GroupName="ViewerMode" x:Name="SourceViewerButton" Click="ViewerModeClick" Tag="Source" ToolTip="Show the clip picked in the media pool, to mark in and out before editing it in (Shift+2)" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding SourceRangeLabel}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="260"
+                                           Visibility="{Binding SourceMode, Converter={StaticResource BooleanToVisibility}}" />
                                 <ToggleButton DockPanel.Dock="Right" Content="&#xE8A9;" IsChecked="{Binding Project.ShowSafeAreas}" ToolTip="Safe zones. On vertical formats this shades the areas app buttons and captions usually cover." />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="Auto" Padding="8,0" ToolTip="Change the timeline format" Click="FormatClick">
                                     <StackPanel Orientation="Horizontal">
@@ -353,7 +360,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding PlayheadLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding ViewerTimeLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="&#xE892;" Style="{StaticResource IconButton}" ToolTip="Go to start (Home)" Click="GoToStartClick" />
                                 <Button Content="&#xE76B;" Style="{StaticResource IconButton}" FontSize="12" ToolTip="Previous frame (Left)" Click="PreviousFrameClick" />
@@ -376,7 +383,7 @@
                                 <Button Content="&#xE76C;" Style="{StaticResource IconButton}" FontSize="12" ToolTip="Next frame (Right)" Click="NextFrameClick" />
                                 <Button Content="&#xE893;" Style="{StaticResource IconButton}" ToolTip="Go to end (End)" Click="GoToEndClick" />
                             </StackPanel>
-                            <TextBlock Grid.Column="2" Text="{Binding DurationLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding ViewerDurationLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                         </Grid>
                     </Grid>
 

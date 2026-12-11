@@ -8,7 +8,7 @@ using Sequence.PluginSdk;
 
 namespace Sequence.App.ViewModels;
 
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
     private static readonly double[] RulerSteps = [0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
 
@@ -40,6 +40,7 @@ public sealed class MainViewModel : ObservableObject
 
     public MainViewModel()
     {
+        Animated = new AnimatedValues(this);
         AssetViewValue = CreateAssetView();
         RebuildTimelineIndex();
     }
@@ -50,6 +51,7 @@ public sealed class MainViewModel : ObservableObject
         private set
         {
             ProjectValue = value;
+            SelectionSet.Clear();
             Dictionary<Guid, MediaAsset> Assets = value.Assets.ToDictionary(Asset => Asset.Id);
             foreach (TimelineClip Clip in value.AllClips)
             {
@@ -116,29 +118,25 @@ public sealed class MainViewModel : ObservableObject
     public MediaAsset? SelectedAsset
     {
         get => SelectedAssetValue;
-        set => SetField(ref SelectedAssetValue, value);
+        set
+        {
+            if (SetField(ref SelectedAssetValue, value))
+            {
+                SourcePlayheadValue = value?.MarkIn ?? 0;
+                OnPropertyChanged(nameof(SourceAsset));
+                OnPropertyChanged(nameof(SourceRangeLabel));
+                OnPropertyChanged(nameof(ViewerDuration));
+                OnPropertyChanged(nameof(ViewerDurationLabel));
+                OnPropertyChanged(nameof(ViewerTime));
+                OnPropertyChanged(nameof(ViewerTimeLabel));
+            }
+        }
     }
 
     public TimelineClip? SelectedClip
     {
         get => SelectedClipValue;
-        set
-        {
-            foreach (TimelineClip Clip in Project.AllClips)
-            {
-                Clip.IsSelected = value is not null && (Clip == value || (value.IsLinked && Clip.LinkId == value.LinkId));
-            }
-
-            if (SetField(ref SelectedClipValue, value))
-            {
-                OnPropertyChanged(nameof(HasSelection));
-                OnPropertyChanged(nameof(IsVisualSelected));
-                OnPropertyChanged(nameof(IsAudioSelected));
-                OnPropertyChanged(nameof(IsTextSelected));
-                OnPropertyChanged(nameof(SelectionKindLabel));
-                OnPropertyChanged(nameof(IsSelectionEditable));
-            }
-        }
+        set => Select(value is null ? [] : [value], value);
     }
 
     public bool HasSelection => SelectedClip is not null;
@@ -165,6 +163,12 @@ public sealed class MainViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(PlayheadLabel));
                 OnPropertyChanged(nameof(PlayheadX));
+                OnPropertyChanged(nameof(ViewerTime));
+                OnPropertyChanged(nameof(ViewerTimeLabel));
+                if (SelectedClip is { Animation.Count: > 0 })
+                {
+                    Animated.Refresh();
+                }
             }
         }
     }
@@ -485,17 +489,17 @@ public sealed class MainViewModel : ObservableObject
     public bool Split()
     {
         double Time = PlayheadSeconds;
-        List<TimelineClip> Targets = SelectedClip is not null && SelectedClip.Start < Time && SelectedClip.End > Time
-            ? [SelectedClip, .. Partners(SelectedClip)]
+        List<TimelineClip> Selected = SelectionSet.Where(Clip => Clip.Start < Time && Clip.End > Time).ToList();
+        List<TimelineClip> Targets = Selected.Count > 0
+            ? Selected
             : Project.Tracks.Select(Track => ClipAt(Track, Time)).OfType<TimelineClip>().ToList();
-        if (SelectedClip is not null && Targets.Any(Clip => !CanEdit(Clip)))
+        if (Selected.Count > 0 && Targets.Any(Clip => !CanEdit(Clip)))
         {
             Status = "Unlock the linked tracks before splitting this clip";
             return false;
         }
 
-        Targets = Targets.Where(CanEdit).ToList();
-        Targets = Targets.Where(Clip => Time - Clip.Start > Config.MinimumClipSeconds && Clip.End - Time > Config.MinimumClipSeconds).ToList();
+        Targets = Targets.Where(CanEdit).Where(Clip => Time - Clip.Start > Config.MinimumClipSeconds && Clip.End - Time > Config.MinimumClipSeconds).ToList();
         if (Targets.Count == 0)
         {
             Status = "Move the playhead over a clip to split it";
@@ -505,26 +509,23 @@ public sealed class MainViewModel : ObservableObject
         Checkpoint(() =>
         {
             Dictionary<Guid, Guid> NewLinks = [];
-            TimelineClip? Selected = null;
+            List<TimelineClip> Rights = [];
             foreach (TimelineClip Clip in Targets)
             {
-                TimelineClip Right = Clip.Clone();
-                Right.InPoint = Clip.InPoint + (Time - Clip.Start);
-                Right.Start = Time;
-                Right.Transition = TransitionKind.None;
-                Right.FadeInSeconds = 0;
-                Clip.OutPoint = Right.InPoint;
-                Clip.FadeOutSeconds = 0;
+                TimelineClip Right = SplitClip(Clip, Time);
                 if (Clip.IsLinked)
                 {
                     Right.LinkId = NewLinks.TryGetValue(Clip.LinkId, out Guid Link) ? Link : NewLinks[Clip.LinkId] = Guid.NewGuid();
                 }
 
                 TrackOf(Clip).Clips.Add(Right);
-                Selected ??= Clip == SelectedClip ? Right : null;
+                Rights.Add(Right);
             }
 
-            SelectedClip = Selected ?? SelectedClip;
+            if (Selected.Count > 0)
+            {
+                Select(Rights, Rights.FirstOrDefault(Right => Right.Id != Guid.Empty));
+            }
         });
         Status = Targets.Count == 1 ? "Split clip at the playhead" : $"Split {Targets.Count} clips at the playhead";
         return true;
@@ -532,84 +533,71 @@ public sealed class MainViewModel : ObservableObject
 
     public void DeleteSelected(bool Ripple)
     {
-        if (SelectedClip is null)
+        if (SelectionSet.Count == 0)
         {
             return;
         }
 
-        if (!CanEdit(SelectedClip) || Partners(SelectedClip).Any(Clip => !CanEdit(Clip)))
+        if (SelectionSet.Any(Clip => !CanEdit(Clip)))
         {
             Status = "Unlock the track before deleting this clip";
             return;
         }
 
-        List<TimelineClip> Removed = [SelectedClip, .. Partners(SelectedClip)];
+        Ripple |= Magnetic;
+        List<TimelineClip> Removed = [.. SelectionSet];
         Checkpoint(() =>
         {
-            foreach (TimelineClip Clip in Removed)
+            foreach (IGrouping<Track, TimelineClip> Group in Removed.GroupBy(TrackOf).ToList())
             {
-                Track Owner = TrackOf(Clip);
-                Owner.Clips.Remove(Clip);
-                if (!Ripple)
+                List<(double Start, double End)> Gaps = Group.Select(Clip => (Clip.Start, Clip.End)).OrderBy(Gap => Gap.Start).ToList();
+                foreach (TimelineClip Clip in Group)
                 {
-                    continue;
+                    Group.Key.Clips.Remove(Clip);
                 }
 
-                foreach (TimelineClip Later in Owner.Clips.Where(Other => Other.Start >= Clip.End - 0.001))
+                if (Ripple)
                 {
-                    Later.Start -= Clip.Duration;
+                    CloseGaps(Group.Key, Gaps);
                 }
             }
 
-            SelectedClip = null;
+            Select([], null);
         });
-        Status = Ripple ? "Deleted and closed the gap" : "Deleted clip";
+        Status = Removed.Count > 1 ? $"Deleted {Removed.Count} clips{(Ripple ? " and closed the gaps" : "")}" : Ripple ? "Deleted and closed the gap" : "Deleted clip";
     }
 
     public void Unlink()
     {
-        if (SelectedClip is not { IsLinked: true } Clip)
+        List<TimelineClip> Linked = SelectionSet.Where(Clip => Clip.IsLinked).ToList();
+        if (Linked.Count == 0)
         {
             return;
         }
 
-        if (!CanEdit(Clip) || Partners(Clip).Any(Partner => !CanEdit(Partner)))
+        if (Linked.Any(Clip => !CanEdit(Clip)))
         {
             Status = "Unlock the tracks before unlinking this clip";
             return;
         }
 
+        TimelineClip? Primary = SelectedClip;
         Checkpoint(() =>
         {
-            foreach (TimelineClip Partner in Partners(Clip).Append(Clip).ToList())
+            foreach (TimelineClip Clip in Linked)
             {
-                Partner.LinkId = Guid.Empty;
+                Clip.LinkId = Guid.Empty;
             }
 
-            SelectedClip = Clip;
+            SelectedClip = Primary;
         });
         Status = "Unlinked video and audio";
     }
 
     public void SetFit(FitMode Mode)
     {
-        if (SelectedClip is not { IsVisual: true } Clip)
-        {
-            return;
-        }
-
-        if (!CanEdit(Clip))
-        {
-            Status = "Unlock the track before changing this clip";
-            return;
-        }
-
-        Checkpoint(() => Clip.Fit = Mode);
-    }
-
-    public void ApplyDefaultTransition()
-    {
-        if (SelectedClip is not { IsVisual: true } Clip || !CanEdit(Clip))
+        List<TimelineClip> Visuals = SelectionSet.Where(Clip => Clip.IsVisual && CanEdit(Clip)).ToList();
+        if (Visuals.Count == 0)
         {
             Status = "Select an unlocked picture clip first";
             return;
@@ -617,15 +605,37 @@ public sealed class MainViewModel : ObservableObject
 
         Checkpoint(() =>
         {
-            Clip.Transition = TransitionKind.Dissolve;
-            Clip.TransitionSeconds = Config.DissolveSeconds;
+            foreach (TimelineClip Clip in Visuals)
+            {
+                Clip.Fit = Mode;
+            }
         });
-        Status = "Applied a dissolve";
+    }
+
+    public void ApplyDefaultTransition()
+    {
+        List<TimelineClip> Visuals = SelectionSet.Where(Clip => Clip.IsVisual && CanEdit(Clip)).ToList();
+        if (Visuals.Count == 0)
+        {
+            Status = "Select an unlocked picture clip first";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Visuals)
+            {
+                Clip.Transition = TransitionKind.Dissolve;
+                Clip.TransitionSeconds = Config.DissolveSeconds;
+            }
+        });
+        Status = Visuals.Count == 1 ? "Applied a dissolve" : $"Applied a dissolve to {Visuals.Count} clips";
     }
 
     public void ApplyDefaultAudioCrossfade()
     {
-        if (SelectedClip is not { Kind: MediaKind.Audio } Clip || !CanEdit(Clip))
+        List<TimelineClip> Sounds = SelectionSet.Where(Clip => Clip.Kind == MediaKind.Audio && CanEdit(Clip)).ToList();
+        if (Sounds.Count == 0)
         {
             Status = "Select an unlocked audio clip first";
             return;
@@ -633,8 +643,11 @@ public sealed class MainViewModel : ObservableObject
 
         Checkpoint(() =>
         {
-            Clip.CrossfadeSeconds = Math.Min(Config.DissolveSeconds, Clip.Duration);
-            Clip.CrossfadeCurve = CrossfadeCurve.EqualPower;
+            foreach (TimelineClip Clip in Sounds)
+            {
+                Clip.CrossfadeSeconds = Math.Min(Config.DissolveSeconds, Clip.Duration);
+                Clip.CrossfadeCurve = CrossfadeCurve.EqualPower;
+            }
         });
         Status = "Applied an equal-power crossfade";
     }
@@ -661,7 +674,7 @@ public sealed class MainViewModel : ObservableObject
 
     public double SourceTimeAtPlayhead(TimelineClip Clip)
     {
-        return Clip.InPoint + Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration);
+        return Clip.SourceTimeAt(Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration));
     }
 
     public void MoveFocal(TimelineClip Clip, double X, double Y)
@@ -919,12 +932,12 @@ public sealed class MainViewModel : ObservableObject
 
     public void DuplicateSelected()
     {
-        if (SelectedClip is not { } Selected)
+        if (SelectionSet.Count == 0)
         {
             return;
         }
 
-        List<TimelineClip> Originals = [Selected, .. Partners(Selected)];
+        List<TimelineClip> Originals = [.. SelectionSet];
         if (Originals.Any(Clip => !CanEdit(Clip)))
         {
             Status = "Unlock the tracks before duplicating this clip";
@@ -951,25 +964,25 @@ public sealed class MainViewModel : ObservableObject
         }
 
         double Shift = Destination - OriginalStart;
+        TimelineClip? Primary = SelectedClip;
         Checkpoint(() =>
         {
-            Guid Link = Originals.Count > 1 ? Guid.NewGuid() : Guid.Empty;
-            TimelineClip? CopyOfSelected = null;
+            Dictionary<Guid, Guid> Links = [];
+            List<TimelineClip> Copies = [];
+            TimelineClip? PrimaryCopy = null;
             foreach (TimelineClip Original in Originals)
             {
                 TimelineClip Copy = Original.Clone();
                 Copy.Start += Shift;
-                Copy.LinkId = Link;
+                Copy.LinkId = Original.IsLinked ? Links.TryGetValue(Original.LinkId, out Guid Link) ? Link : Links[Original.LinkId] = Guid.NewGuid() : Guid.Empty;
                 Overwrite(TrackOf(Original), Copy);
-                if (Original == Selected)
-                {
-                    CopyOfSelected = Copy;
-                }
+                Copies.Add(Copy);
+                PrimaryCopy = Original == Primary ? Copy : PrimaryCopy;
             }
 
-            SelectedClip = CopyOfSelected;
+            Select(Copies, PrimaryCopy);
         });
-        Status = Originals.Count > 1 ? "Duplicated linked clips" : "Duplicated clip";
+        Status = Originals.Count > 1 ? $"Duplicated {Originals.Count} clips" : "Duplicated clip";
     }
 
     public void AddMarker()
@@ -1306,6 +1319,8 @@ public sealed class MainViewModel : ObservableObject
         DurationValue = TimelineIndex.Values.SelectMany(Clips => Clips).Select(Clip => Clip.End).DefaultIfEmpty(0).Max();
         OnPropertyChanged(nameof(DurationSeconds));
         UpdateVisible(true);
+        OnPropertyChanged(nameof(ViewerDuration));
+        OnPropertyChanged(nameof(ViewerDurationLabel));
     }
 
     private void Travel(List<string> From, List<string> To, string Message)
@@ -1412,21 +1427,19 @@ public sealed class MainViewModel : ObservableObject
             }
             else if (Other.Start < Clip.Start && Other.End > Clip.End)
             {
-                TimelineClip Right = Other.Clone();
+                TimelineClip Right = SplitClip(Other, Clip.End);
                 Right.LinkId = Guid.Empty;
-                Right.InPoint = Other.InPoint + (Clip.End - Other.Start);
-                Right.Start = Clip.End;
-                Other.OutPoint = Other.InPoint + (Clip.Start - Other.Start);
+                Other.TrimTail(Other.End - Clip.Start);
                 Track.Clips.Add(Right);
             }
             else if (Other.Start < Clip.Start)
             {
-                Other.OutPoint = Other.InPoint + (Clip.Start - Other.Start);
+                Other.TrimTail(Other.End - Clip.Start);
             }
             else
             {
                 double Cut = Clip.End - Other.Start;
-                Other.InPoint += Cut;
+                Other.TrimHead(Cut);
                 Other.Start = Clip.End;
             }
         }

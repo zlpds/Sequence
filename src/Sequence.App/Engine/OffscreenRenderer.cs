@@ -135,6 +135,10 @@ internal sealed class OffscreenRenderer : IDisposable
         foreach (Layer Layer in Layers.Where(Layer => Layer.Clip.Kind == MediaKind.Video))
         {
             Fetched[(Layer.Clip, Layer.SourceTime)] = Frames.Wait(Layer.Clip.FilePath, Layer.SourceTime, Cancellation);
+            if (!double.IsNaN(Layer.BlendTime))
+            {
+                Fetched[(Layer.Clip, Layer.BlendTime)] = Frames.Wait(Layer.Clip.FilePath, Layer.BlendTime, Cancellation);
+            }
         }
 
         Compositor.Render(Project, Layers, Target, Width, Height, (Clip, SourceTime) => Fetched.GetValueOrDefault((Clip, SourceTime)));

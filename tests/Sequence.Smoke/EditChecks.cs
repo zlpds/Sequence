@@ -1,0 +1,259 @@
+using Sequence.App;
+using Sequence.App.Engine;
+using Sequence.App.Models;
+using Sequence.App.Services;
+using Sequence.App.ViewModels;
+
+internal static class EditChecks
+{
+    public static void Run()
+    {
+        Retiming();
+        SelectionAndRipple();
+        SourceEdits();
+        TrimTools();
+        Magnetic();
+        Keyframes();
+        SharedEdits();
+        ExportGraph();
+    }
+
+    private static MainViewModel Timeline(params (double Start, double In, double Out)[] Clips)
+    {
+        MainViewModel Editor = new();
+        MediaAsset Asset = new() { Name = "Camera", FilePath = Environment.ProcessPath!, Kind = MediaKind.Video, Duration = 100, HasAudio = true, Width = 1920, Height = 1080, FramesPerSecond = 30 };
+        Editor.Project.Assets.Add(Asset);
+        foreach ((double Start, double In, double Out) in Clips)
+        {
+            Guid Link = Guid.NewGuid();
+            Editor.Project.Tracks[0].Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = Asset.FilePath, Kind = MediaKind.Video, Start = Start, InPoint = In, OutPoint = Out, LinkId = Link });
+            Editor.Project.Tracks[1].Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = Asset.FilePath, Kind = MediaKind.Audio, Start = Start, InPoint = In, OutPoint = Out, LinkId = Link });
+        }
+
+        Editor.NotifyTimelineChanged();
+        return Editor;
+    }
+
+    private static List<TimelineClip> Video(MainViewModel Editor) => [.. Editor.Project.Tracks[0].Clips.OrderBy(Clip => Clip.Start)];
+
+    private static void Retiming()
+    {
+        TimelineClip Fast = new() { Kind = MediaKind.Video, InPoint = 0, OutPoint = 4, Speed = 2 };
+        Check(Near(Fast.Duration, 2) && Near(Fast.SourceTimeAt(1), 2), "Double speed should halve the length and map time twice as fast");
+        Fast.Reverse = true;
+        Check(Near(Fast.SourceTimeAt(0), 4) && Near(Fast.SourceTimeAt(1), 2), "A reversed clip should start from its out point");
+        TimelineClip Ramp = new() { Kind = MediaKind.Video, InPoint = 0, OutPoint = 4, Animation = [new("Speed", 0, 1, KeyEasing.Linear), new("Speed", 4, 3, KeyEasing.Linear)] };
+        Check(Near(Ramp.SourceTimeAt(0), 0) && Near(Ramp.SourceTimeAt(Ramp.Duration), 4) && Ramp.SourceTimeAt(1) < 1, "A speed ramp should cover the whole source and start slowly");
+        Check(Near(Curves.Integral([new("Speed", 0, 1, KeyEasing.Linear), new("Speed", 2, 3, KeyEasing.Linear)], 2), 4), "Integrating a linear speed ramp should give the area under it");
+
+        MainViewModel Editor = Timeline((0, 0, 4));
+        TimelineClip Clip = Video(Editor)[0];
+        Editor.SelectedClip = Clip;
+        Editor.SetSpeed(2);
+        Check(Near(Clip.Duration, 2) && Editor.Selection.All(Item => Item.Speed == 2), "Changing speed should change the linked sound too");
+        Editor.PlayheadSeconds = 1;
+        Editor.Split();
+        List<TimelineClip> Halves = Video(Editor);
+        Check(Halves.Count == 2 && Near(Halves[0].OutPoint, 2) && Near(Halves[1].InPoint, 2) && Near(Halves[1].Start, 1), "Splitting a fast clip should cut the source at the right place");
+
+        Editor = Timeline((0, 0, 4), (4, 10, 14));
+        Editor.PlayheadSeconds = 1;
+        Editor.SelectedClip = Video(Editor)[0];
+        Editor.AddFreezeFrame();
+        List<TimelineClip> Frozen = Video(Editor);
+        Check(Frozen.Count == 4 && Frozen[1].IsFrozen && Near(Frozen[1].Duration, Config.FreezeSeconds) && Near(Frozen[2].Start, 1 + Config.FreezeSeconds) && Near(Frozen[2].InPoint, 1),
+            "A freeze frame should hold the frame at the playhead and push the rest along");
+    }
+
+    private static void SelectionAndRipple()
+    {
+        MainViewModel Editor = Timeline((0, 0, 2), (2, 10, 13), (5, 20, 21));
+        List<TimelineClip> Clips = Video(Editor);
+        Editor.Select([Clips[0], Clips[1]], Clips[0]);
+        Check(Editor.Selection.Count == 4, "Selecting clips should bring their linked sound along");
+        Editor.DeleteSelected(true);
+        Check(Editor.Project.Tracks.All(Track => Track.Clips.Count == 1 && Near(Track.Clips[0].Start, 0)), "Ripple deleting two clips should close both gaps on every linked track");
+        Editor.Undo();
+        Check(Editor.Project.Tracks[0].Clips.Count == 3, "Undo should bring back a multi-clip delete in one step");
+    }
+
+    private static void SourceEdits()
+    {
+        MainViewModel Editor = Timeline((0, 0, 2), (2, 10, 12));
+        MediaAsset Asset = Editor.Project.Assets[0];
+        Editor.SelectedAsset = Asset;
+        Editor.SourceMode = true;
+        Editor.SourcePlayhead = 30;
+        Editor.MarkSource(true);
+        Editor.SourcePlayhead = 31.5;
+        Editor.MarkSource(false);
+        Editor.SourceMode = false;
+        Editor.PlayheadSeconds = 1;
+        Editor.PlaceFromSource(true);
+        List<TimelineClip> Clips = Video(Editor);
+        Check(Clips.Count == 4 && Near(Clips[1].Start, 1) && Near(Clips[1].InPoint, 30) && Near(Clips[1].Duration, 1.5) && Near(Clips[2].Start, 2.5) && Near(Clips[3].Start, 3.5),
+            $"Insert should split at the playhead, add the marked source and push everything later, got {Describe(Clips)}");
+        Editor.Undo();
+        Editor.PlayheadSeconds = 1;
+        Editor.PlaceFromSource(false);
+        Clips = Video(Editor);
+        Check(Near(Clips[^1].Start, 2.5) && Near(Clips[^1].InPoint, 10.5) && Near(Editor.DurationSeconds, 4), "Overwrite should replace what was underneath without moving the rest");
+
+        Editor = Timeline((0, 0, 10));
+        Editor.PlayheadSeconds = 2;
+        Editor.SetRangeIn();
+        Editor.PlayheadSeconds = 5;
+        Editor.SetRangeOut();
+        Editor.Lift(false);
+        Check(Video(Editor).Count == 2 && Near(Editor.DurationSeconds, 10), "Lift should leave a gap the size of the range");
+        Editor.Undo();
+        Editor.Lift(true);
+        Check(Video(Editor).Count == 2 && Near(Editor.DurationSeconds, 7) && Near(Video(Editor)[1].InPoint, 5), "Extract should close the gap");
+    }
+
+    private static void TrimTools()
+    {
+        MainViewModel Editor = Timeline((0, 0, 4), (4, 20, 24));
+        List<TimelineClip> Clips = Video(Editor);
+        Editor.Roll(Clips[0], Clips[1], 1);
+        Check(Near(Clips[0].OutPoint, 5) && Near(Clips[1].Start, 5) && Near(Clips[1].InPoint, 21) && Near(Clips[1].End, 8), "Rolling a cut should move it without changing the total length");
+
+        Editor = Timeline((0, 5, 9));
+        TimelineClip Clip = Video(Editor)[0];
+        Editor.SelectedClip = Clip;
+        Editor.Slip(15);
+        Check(Near(Clip.InPoint, 5.5) && Near(Clip.OutPoint, 9.5) && Near(Clip.Start, 0), "Slip should move the source under a clip that stays put");
+
+        Editor = Timeline((0, 0, 4), (4, 20, 24), (8, 40, 44));
+        Clips = Video(Editor);
+        Editor.Select([Clips[1]], Clips[1], false);
+        Editor.Slide(30);
+        Check(Near(Clips[1].Start, 5) && Near(Clips[0].End, 5) && Near(Clips[2].Start, 9) && Near(Clips[2].InPoint, 41) && Near(Clips[2].End, 12), "Slide should move a clip and trim its neighbours to match");
+
+        Editor = Timeline((0, 0, 4), (4, 20, 24));
+        Editor.PlayheadSeconds = 1;
+        Editor.RippleTrimToPlayhead(true);
+        Clips = Video(Editor);
+        Check(Near(Clips[0].Start, 0) && Near(Clips[0].InPoint, 1) && Near(Clips[1].Start, 3), "Q should trim the start to the playhead and pull the rest back");
+        Editor.PlayheadSeconds = 4;
+        Editor.RippleTrimToPlayhead(false);
+        Clips = Video(Editor);
+        Check(Near(Clips[1].End, 4) && Near(Clips[1].Start, 3), "W should trim the end to the playhead");
+
+        Editor = Timeline((0, 0, 4), (4, 20, 24));
+        Editor.PlayheadSeconds = 3;
+        Editor.ExtendEditToPlayhead();
+        Check(Near(Video(Editor)[0].End, 3) && Near(Video(Editor)[1].InPoint, 19), "E should roll the nearest cut to the playhead");
+
+        Editor = Timeline((1, 0, 4));
+        Editor.SelectedClip = Video(Editor)[0];
+        Editor.Nudge(-3);
+        Editor.TrimSelection(false, 3);
+        Check(Near(Video(Editor)[0].Start, 0.9) && Near(Video(Editor)[0].End, 5), "Nudging and trimming by frames should be frame-accurate");
+    }
+
+    private static void Magnetic()
+    {
+        MainViewModel Editor = Timeline((0, 0, 2), (2, 10, 13), (5, 20, 21));
+        Editor.Magnetic = true;
+        List<TimelineClip> Clips = Video(Editor);
+        double Start = Clips[0].Start;
+        Clips[0].Start = 6;
+        Editor.RippleMove([(Clips[0], Start)]);
+        Clips = Video(Editor);
+        Check(Clips.Select(Clip => Clip.InPoint).SequenceEqual([10, 20, 0]) && Near(Clips[0].Start, 0) && Near(Clips[1].Start, 3) && Near(Clips[2].Start, 4),
+            $"A magnetic move should close the old gap and insert at the drop point, got {string.Join(", ", Clips.Select(Clip => $"{Clip.InPoint}@{Clip.Start}"))}");
+        Editor.SelectedClip = Clips[1];
+        Editor.DeleteSelected(false);
+        Check(Near(Video(Editor)[1].Start, 3), "Deleting with the magnetic timeline on should close the gap");
+    }
+
+    private static void Keyframes()
+    {
+        MainViewModel Editor = Timeline((0, 0, 10));
+        TimelineClip Clip = Video(Editor)[0];
+        Editor.SelectedClip = Clip;
+        Editor.PlayheadSeconds = 1;
+        Editor.ToggleKeyframe("Opacity");
+        Editor.PlayheadSeconds = 3;
+        Editor.Animated["Opacity"] = 0;
+        Check(Clip.Animation.Count == 2 && Near(Clip.ValueAt("Opacity", 2, 1), 0.5) && Near(Clip.Opacity, 1), "Changing an animated setting should add a keyframe and leave the base value alone");
+        ProjectState Plan = Editor.Project;
+        Check(Near(RenderPlan.At(Plan, 2)[0].Alpha, 0.5), "The renderer should use the animated opacity");
+        Editor.CopyKeyframes();
+        Editor.PlayheadSeconds = 5;
+        Editor.PasteKeyframes("Volume");
+        Check(Clip.Animation.Count(Key => Key.Property == "Volume") == 2 && Near(Clip.ValueAt("Volume", 7, 9), 0), "Keyframes should paste onto another setting at the playhead");
+        Editor.SelectedKeyframes.Clear();
+        foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property == "Opacity").ToList())
+        {
+            Editor.SelectedKeyframes.Add(Key);
+        }
+
+        Editor.TransformKeyframes(2, 0, false);
+        Check(Clip.Animation.Where(Key => Key.Property == "Opacity").Max(Key => Key.Time) is var Last && Near(Last, 5), "Scaling keyframes should stretch them in time");
+        Editor.TransformKeyframes(1, 0, true);
+        Check(Near(Clip.ValueAt("Opacity", 1, 1), 0) && Near(Clip.ValueAt("Opacity", 5, 1), 1), "Reversing keyframes should swap their order");
+        Editor.PlayheadSeconds = 0;
+        Editor.Split();
+        Editor.PlayheadSeconds = 2;
+        Editor.Split();
+        TimelineClip Right = Video(Editor)[^1];
+        Check(Near(Right.ValueAt("Opacity", 0, -1), Clip.ValueAt("Opacity", 2, -1)), "Splitting should keep animation lined up with the picture");
+    }
+
+    private static void SharedEdits()
+    {
+        MainViewModel Editor = Timeline((0, 0, 2), (2, 10, 12), (4, 20, 22));
+        Editor.SelectAll();
+        int Before = Editor.CanUndo ? 1 : 0;
+        Editor.BeginGesture();
+        Editor.Animated["Volume"] = 0.5;
+        Editor.EndGesture();
+        Check(Editor.Project.AllClips.Where(Clip => Clip.Kind == MediaKind.Audio).All(Clip => Near(Clip.Volume, 0.5)), "Changing a setting with many clips selected should change all of them");
+        Editor.Undo();
+        Check(Editor.Project.AllClips.Where(Clip => Clip.Kind == MediaKind.Audio).All(Clip => Near(Clip.Volume, 1)), "That change should undo in one step");
+        Editor.SelectAll();
+        Editor.Project.Tracks[1].Clips[0].Volume = 0.2;
+        Check(Editor.ApplyExpression("Volume", "+0.3"), "Expressions should be accepted");
+        Check(Near(Editor.Project.Tracks[1].Clips[0].Volume, 0.5) && Near(Editor.Project.Tracks[1].Clips[1].Volume, 1.3), "+0.3 should add to each clip's own value");
+        Editor.ApplyExpression("Zoom", "*2");
+        Check(Editor.Project.Tracks[0].Clips.All(Clip => Near(Clip.Zoom, 2)), "*2 should double each picture's scale");
+        Editor.ResetProperty("Zoom");
+        Check(Editor.Project.Tracks[0].Clips.All(Clip => Near(Clip.Zoom, 1)), "Reset should put a setting back to its default on every selected clip");
+    }
+
+    private static void ExportGraph()
+    {
+        MainViewModel Editor = Timeline((0, 0, 4), (2, 10, 14));
+        List<TimelineClip> Sounds = [.. Editor.Project.Tracks[1].Clips.OrderBy(Clip => Clip.Start)];
+        Editor.Project.Tracks[1].Clips.Remove(Sounds[1]);
+        Sounds[0].Speed = 2;
+        Sounds[0].PreservePitch = true;
+        Sounds[0].Animation = [new("Volume", 0, 1), new("Volume", 1, 0), new("LowEq", 0, 0), new("LowEq", 1, 6)];
+        IReadOnlyList<string> Arguments = FfmpegExportService.BuildArguments(Editor.Project, @"C:\Out\a.mp4", FfmpegExportService.Presets[1]);
+        string Graph = Arguments[Arguments.ToList().IndexOf("-filter_complex") + 1];
+        Check(Graph.Contains("atempo=2") && Graph.Contains("eval=frame") && Graph.Contains("if(lt(t,") && Graph.Contains("asendcmd=") && Graph.Contains("equalizer@") && Graph.Contains(" g 6"),
+            $"The export graph should carry speed, animated volume and animated EQ: {Graph}");
+        Sounds[0].Reverse = true;
+        Sounds[0].PreservePitch = false;
+        Graph = FfmpegExportService.BuildArguments(Editor.Project, @"C:\Out\a.mp4", FfmpegExportService.Presets[1]) is var Next ? Next[Next.ToList().IndexOf("-filter_complex") + 1] : "";
+        Check(Graph.Contains("areverse") && Graph.Contains("asetrate="), "Reversed sound without pitch correction should be reversed and resampled");
+        Sounds[0].Reverse = false;
+        Sounds[0].Animation = [new("Speed", 0, 1, KeyEasing.Linear), new("Speed", 2, 3, KeyEasing.Linear)];
+        Graph = FfmpegExportService.BuildArguments(Editor.Project, @"C:\Out\a.mp4", FfmpegExportService.Presets[1]) is var Ramp ? Ramp[Ramp.ToList().IndexOf("-filter_complex") + 1] : "";
+        Check(Graph.Contains("asplit=") && Graph.Contains(":v=0:a=1"), "A speed ramp should be rendered in short segments");
+    }
+
+    private static string Describe(IEnumerable<TimelineClip> Clips) => string.Join(" | ", Clips.Select(Clip => $"{Clip.Start:0.###}+{Clip.Duration:0.###} in {Clip.InPoint:0.###}"));
+
+    private static bool Near(double Left, double Right) => Math.Abs(Left - Right) < 1e-6;
+
+    private static void Check(bool Condition, string Message)
+    {
+        if (!Condition)
+        {
+            throw new InvalidOperationException(Message);
+        }
+    }
+}

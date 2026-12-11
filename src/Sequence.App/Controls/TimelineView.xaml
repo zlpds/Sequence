@@ -54,7 +54,36 @@
                         <TextBlock Text="&#xE71B;" Style="{StaticResource Icon}" FontSize="10" Margin="0,0,4,0" Foreground="{DynamicResource ClipLabelBrush}"
                                    Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
                         <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{DynamicResource ClipLabelBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Badge}" FontSize="10" Margin="6,1,0,0" Foreground="{DynamicResource ClipLabelBrush}" Opacity="0.8" />
                     </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Animation}" IsHitTestVisible="False" VerticalAlignment="Bottom" Height="10" Margin="0,0,0,2">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left">
+                                    <Setter.Value>
+                                        <MultiBinding Converter="{StaticResource Scale}">
+                                            <Binding Path="Time" />
+                                            <Binding Path="DataContext.PixelsPerSecond" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                        </MultiBinding>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Rectangle Width="7" Height="7" Margin="-3.5,1,0,0" Fill="{DynamicResource ClipLabelBrush}" Stroke="#99000000" StrokeThickness="1" ToolTip="{Binding Property}">
+                                    <Rectangle.LayoutTransform>
+                                        <RotateTransform Angle="45" />
+                                    </Rectangle.LayoutTransform>
+                                </Rectangle>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <ItemsControl ItemsSource="{Binding Keyframes}" IsHitTestVisible="False" VerticalAlignment="Bottom" Height="10" Margin="0,0,0,2">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -139,6 +168,9 @@
                 <Border Width="1" Height="16" Background="{DynamicResource LineStrongBrush}" Margin="6,0" />
                 <ToggleButton IsChecked="{Binding SnapEnabled}" Width="Auto" Padding="8,0" ToolTip="Snap to clip edges and the playhead (N)">
                     <TextBlock Text="Snap" FontFamily="{StaticResource UiFont}" FontSize="11" Margin="8,0" />
+                </ToggleButton>
+                <ToggleButton IsChecked="{Binding Magnetic}" Width="Auto" Padding="8,0" Margin="4,0,0,0" ToolTip="Magnetic timeline: deleting, trimming and moving clips close the gaps (Alt+M)">
+                    <TextBlock Text="Magnetic" FontFamily="{StaticResource UiFont}" FontSize="11" Margin="8,0" />
                 </ToggleButton>
 
                 <Button DockPanel.Dock="Right" Content="&#xE9A6;" Style="{StaticResource IconButton}" ToolTip="Zoom to fit (Shift+Z)" Click="ZoomFitClick" />
@@ -362,6 +394,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <Rectangle x:Name="MarqueeBox" Fill="{DynamicResource SelectionBrush}" Opacity="0.35" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1" Visibility="Collapsed" />
                     <Rectangle x:Name="SnapLine" Width="1" Height="{Binding ActualHeight, ElementName=Surface}" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed" />
                     <Rectangle Canvas.Left="{Binding PlayheadX}" Width="1" Height="{Binding ActualHeight, ElementName=Surface}" Fill="{DynamicResource PlayheadBrush}" />
                 </Canvas>

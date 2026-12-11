@@ -274,6 +274,8 @@ public sealed class MediaAsset : ObservableObject
         }
     }
     public MediaKind Kind { get; set; }
+    public double? MarkIn { get; set; }
+    public double? MarkOut { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
     public double FramesPerSecond { get; set; }
@@ -468,6 +470,15 @@ public sealed class TimelineClip : ObservableObject
     private bool LimiterValue;
     private double LimiterCeilingDbValue = -1;
     private double RoomValue;
+    private double SpeedValue = 1;
+    private bool ReverseValue;
+    private double HoldSecondsValue;
+    private bool FrameBlendValue;
+    private bool PreservePitchValue = true;
+    private double OpacityValue = 1;
+    private double RotationValue;
+    private double OffsetXValue;
+    private double OffsetYValue;
     private FitMode FitValue;
     private double ZoomValue = 1;
     private double FocalXValue = 0.5;
@@ -700,6 +711,197 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref ZoomValue, Math.Clamp(value, Config.MinimumZoom, Config.MaximumZoom));
     }
 
+    public ObservableCollection<PropertyKeyframe> Animation { get; set; } = [];
+
+    public double Speed
+    {
+        get => SpeedValue;
+        set
+        {
+            if (SetField(ref SpeedValue, Math.Clamp(value, Config.MinimumSpeed, Config.MaximumSpeed)))
+            {
+                OnTimingChanged();
+                OnPropertyChanged(nameof(Badge));
+            }
+        }
+    }
+
+    public bool Reverse
+    {
+        get => ReverseValue;
+        set
+        {
+            if (SetField(ref ReverseValue, value))
+            {
+                OnPropertyChanged(nameof(Badge));
+            }
+        }
+    }
+
+    public double HoldSeconds
+    {
+        get => HoldSecondsValue;
+        set
+        {
+            if (SetField(ref HoldSecondsValue, Math.Max(0, value)))
+            {
+                OnTimingChanged();
+                OnPropertyChanged(nameof(Badge));
+            }
+        }
+    }
+
+    public bool FrameBlend
+    {
+        get => FrameBlendValue;
+        set => SetField(ref FrameBlendValue, value);
+    }
+
+    public bool PreservePitch
+    {
+        get => PreservePitchValue;
+        set => SetField(ref PreservePitchValue, value);
+    }
+
+    public double Opacity
+    {
+        get => OpacityValue;
+        set => SetField(ref OpacityValue, Math.Clamp(value, 0, 1));
+    }
+
+    public double Rotation
+    {
+        get => RotationValue;
+        set => SetField(ref RotationValue, value);
+    }
+
+    public double OffsetX
+    {
+        get => OffsetXValue;
+        set => SetField(ref OffsetXValue, value);
+    }
+
+    public double OffsetY
+    {
+        get => OffsetYValue;
+        set => SetField(ref OffsetYValue, value);
+    }
+
+    [JsonIgnore]
+    public bool IsFrozen => HoldSeconds > 0;
+
+    [JsonIgnore]
+    public string Badge => IsFrozen ? "freeze"
+        : string.Join(" ", new[] { Speed != 1 ? $"{Speed * 100:0.#}%" : "", Reverse ? "reversed" : "", Animation.Any(Key => Key.Property == "Speed") ? "ramp" : "" }.Where(Part => Part.Length > 0));
+
+    [JsonIgnore]
+    public bool IsRetimed => Speed != 1 || Reverse || IsFrozen || Animation.Any(Key => Key.Property is "Speed" or "Time");
+
+    public double SourceTimeAt(double Local)
+    {
+        if (IsFrozen)
+        {
+            return InPoint;
+        }
+
+        List<PropertyKeyframe> Remap = Animation.Where(Key => Key.Property == "Time").OrderBy(Key => Key.Time).ToList();
+        if (Remap.Count > 0)
+        {
+            return Math.Clamp(Curves.Interpolate(Remap, Local), InPoint, OutPoint);
+        }
+
+        double Progress = Animation.Any(Key => Key.Property == "Speed") ? SpeedProfile(Local) : Local * Speed;
+        return Reverse ? OutPoint - Progress : InPoint + Progress;
+    }
+
+    public void TrimHead(double TimelineSeconds)
+    {
+        if (SourceLimit == double.MaxValue || IsFrozen)
+        {
+            if (IsFrozen)
+            {
+                HoldSeconds -= TimelineSeconds;
+            }
+            else
+            {
+                OutPoint -= TimelineSeconds;
+            }
+
+            return;
+        }
+
+        double Source = TimelineSeconds * Speed;
+        if (Reverse)
+        {
+            OutPoint -= Source;
+        }
+        else
+        {
+            InPoint += Source;
+        }
+
+        ShiftAnimation(-TimelineSeconds);
+    }
+
+    public void TrimTail(double TimelineSeconds)
+    {
+        if (IsFrozen)
+        {
+            HoldSeconds -= TimelineSeconds;
+        }
+        else if (SourceLimit == double.MaxValue)
+        {
+            OutPoint -= TimelineSeconds;
+        }
+        else if (Reverse)
+        {
+            InPoint += TimelineSeconds * Speed;
+        }
+        else
+        {
+            OutPoint -= TimelineSeconds * Speed;
+        }
+    }
+
+    public void ShiftAnimation(double TimelineSeconds)
+    {
+        if (Animation.Count == 0 || TimelineSeconds == 0)
+        {
+            return;
+        }
+
+        List<PropertyKeyframe> Moved = Animation.Select(Key => Key with { Time = Key.Time + TimelineSeconds }).Where(Key => Key.Time >= -0.0001).ToList();
+        foreach (string Property in Animation.Where(Key => Key.Time + TimelineSeconds < -0.0001).Select(Key => Key.Property).Distinct())
+        {
+            if (!Moved.Any(Key => Key.Property == Property && Math.Abs(Key.Time) < 0.0001))
+            {
+                Moved.Add(new PropertyKeyframe(Property, 0, ValueAt(Property, -TimelineSeconds, 0)));
+            }
+        }
+
+        Animation = new ObservableCollection<PropertyKeyframe>(Moved);
+        OnPropertyChanged(nameof(Animation));
+    }
+
+    public double ValueAt(string Property, double Local, double Fallback)
+    {
+        if (Animation.Count == 0)
+        {
+            return Fallback;
+        }
+
+        List<PropertyKeyframe> Keys = Animation.Where(Key => Key.Property == Property).OrderBy(Key => Key.Time).ToList();
+        return Keys.Count == 0 ? Fallback : Curves.Interpolate(Keys, Local);
+    }
+
+    private double SpeedProfile(double Local)
+    {
+        List<PropertyKeyframe> Keys = Animation.Where(Key => Key.Property == "Speed").OrderBy(Key => Key.Time).ToList();
+        double Total = Curves.Integral(Keys, Duration);
+        double Span = OutPoint - InPoint;
+        return Total <= 0 ? 0 : Curves.Integral(Keys, Math.Clamp(Local, 0, Duration)) * Span / Total;
+    }
+
     public double FocalX
     {
         get => FocalXValue;
@@ -834,7 +1036,7 @@ public sealed class TimelineClip : ObservableObject
     }
 
     [JsonIgnore]
-    public double Duration => OutPoint - InPoint;
+    public double Duration => IsFrozen ? HoldSeconds : (OutPoint - InPoint) / Speed;
 
     [JsonIgnore]
     public double End => Start + Duration;
@@ -861,6 +1063,7 @@ public sealed class TimelineClip : ObservableObject
         TimelineClip Copy = (TimelineClip)MemberwiseClone();
         Copy.Id = Guid.NewGuid();
         Copy.Keyframes = new ObservableCollection<FocalKeyframe>(Keyframes);
+        Copy.Animation = new ObservableCollection<PropertyKeyframe>(Animation);
         Copy.ClearHandlers();
         return Copy;
     }
@@ -974,6 +1177,90 @@ public static class AudioCrossfade
 }
 
 public sealed record FocalKeyframe(double Time, double X, double Y);
+
+public enum KeyEasing
+{
+    Smooth,
+    Linear,
+    Hold
+}
+
+public sealed record PropertyKeyframe(string Property, double Time, double Value, KeyEasing Easing = KeyEasing.Smooth);
+
+public static class Curves
+{
+    public static double Interpolate(IReadOnlyList<PropertyKeyframe> Keys, double Time)
+    {
+        if (Time <= Keys[0].Time)
+        {
+            return Keys[0].Value;
+        }
+
+        for (int Index = 1; Index < Keys.Count; Index++)
+        {
+            if (Time < Keys[Index].Time)
+            {
+                PropertyKeyframe From = Keys[Index - 1];
+                double Progress = (Time - From.Time) / Math.Max(1e-9, Keys[Index].Time - From.Time);
+                return From.Value + (Keys[Index].Value - From.Value) * Shape(From.Easing, Progress);
+            }
+        }
+
+        return Keys[^1].Value;
+    }
+
+    public static double Integral(IReadOnlyList<PropertyKeyframe> Keys, double Time)
+    {
+        if (Keys.Count == 0 || Time <= 0)
+        {
+            return 0;
+        }
+
+        double Total = 0;
+        double Cursor = 0;
+        double Lead = Math.Min(Time, Keys[0].Time);
+        if (Lead > 0)
+        {
+            Total += Keys[0].Value * Lead;
+            Cursor = Lead;
+        }
+
+        for (int Index = 1; Index < Keys.Count && Cursor < Time; Index++)
+        {
+            PropertyKeyframe From = Keys[Index - 1];
+            PropertyKeyframe To = Keys[Index];
+            double Length = To.Time - From.Time;
+            if (Length <= 0 || To.Time <= Cursor)
+            {
+                continue;
+            }
+
+            double Reach = Math.Clamp((Math.Min(Time, To.Time) - From.Time) / Length, 0, 1);
+            double Area = From.Easing switch
+            {
+                KeyEasing.Hold => 0,
+                KeyEasing.Linear => Reach * Reach / 2,
+                _ => Reach * Reach * Reach - Reach * Reach * Reach * Reach / 2
+            };
+            Total += Length * (From.Value * Reach + (To.Value - From.Value) * Area);
+            Cursor = From.Time + Reach * Length;
+        }
+
+        if (Cursor < Time)
+        {
+            Total += Keys[^1].Value * (Time - Cursor);
+        }
+
+        return Total;
+    }
+
+    public static double Shape(KeyEasing Easing, double Progress) => Easing switch
+    {
+        KeyEasing.Hold => 0,
+        KeyEasing.Linear => Progress,
+        _ => Progress * Progress * (3 - 2 * Progress)
+    };
+}
 
 public static class Reframe
 {
