@@ -22,7 +22,23 @@ internal static unsafe class Gpu
     public static bool IsHardware { get; private set; }
     public static string? Failure { get; private set; }
 
+    public static string? Notice { get; private set; }
+
+    private static readonly FeatureLevel[] Levels = [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0];
+    private static string StartingPath => Path.Combine(Config.DataFolder, "engine-starting");
+
     public static long Readbacks => Interlocked.Read(ref ReadbackCount);
+
+    internal static IEnumerable<(DriverType Driver, DeviceCreationFlags Flags)> Candidates(bool Compatibility)
+    {
+        if (!Compatibility)
+        {
+            yield return (DriverType.Hardware, DeviceCreationFlags.BgraSupport | DeviceCreationFlags.VideoSupport);
+            yield return (DriverType.Hardware, DeviceCreationFlags.BgraSupport);
+        }
+
+        yield return (DriverType.Warp, DeviceCreationFlags.BgraSupport);
+    }
 
     public static bool Start()
     {
@@ -34,27 +50,56 @@ internal static unsafe class Gpu
             }
 
             Tried = true;
+            bool CrashedLastTime = File.Exists(StartingPath);
+            if (CrashedLastTime && !EngineSettings.Current.CompatibilityMode)
+            {
+                EngineSettings.Current.CompatibilityMode = true;
+                EngineSettings.Current.Save();
+                Notice = "The video engine crashed while starting last time, so Sequence switched to compatibility mode. You can turn it off in Settings.";
+            }
+
             try
             {
+                Directory.CreateDirectory(Config.DataFolder);
+                File.WriteAllText(StartingPath, "");
                 LoadLibraries(Path.Combine(AppContext.BaseDirectory, Config.VideoLibraryFolder), LoadProfile.All);
                 av_log_set_level(LogLevel.Quiet);
-                FeatureLevel[] Levels = [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0];
-                ID3D11Device? Created;
-                IsHardware = D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport | DeviceCreationFlags.VideoSupport, Levels, out Created).Success;
-                if (!IsHardware && D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, Levels, out Created).Failure)
+                foreach ((DriverType Driver, DeviceCreationFlags Flags) in Candidates(EngineSettings.Current.CompatibilityMode))
                 {
-                    D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, Levels, out Created).CheckError();
+                    if (D3D11.D3D11CreateDevice(null, Driver, Flags, Levels, out ID3D11Device? Created).Failure || Created is null)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        Compositor.Probe(Created);
+                    }
+                    catch (Exception Error) when (Error is SharpGen.Runtime.SharpGenException or InvalidOperationException)
+                    {
+                        Failure = Error.Message;
+                        Created.Dispose();
+                        continue;
+                    }
+
+                    Device = Created;
+                    Context = Device.ImmediateContext;
+                    using (ID3D11Multithread Multithread = Device.QueryInterface<ID3D11Multithread>())
+                    {
+                        Multithread.SetMultithreadProtected(true);
+                    }
+
+                    IsHardware = Driver == DriverType.Hardware;
+                    HardwareDevice = Flags.HasFlag(DeviceCreationFlags.VideoSupport) ? CreateHardwareDevice(Device, Context) : null;
+                    IsReady = true;
+                    break;
                 }
 
-                Device = Created!;
-                Context = Device.ImmediateContext;
-                using (ID3D11Multithread Multithread = Device.QueryInterface<ID3D11Multithread>())
+                Failure = IsReady ? null : Failure ?? "No Direct3D 11 device could be created.";
+                if (!IsReady)
                 {
-                    Multithread.SetMultithreadProtected(true);
+                    Confirm();
                 }
-
-                HardwareDevice = IsHardware ? CreateHardwareDevice() : null;
-                IsReady = true;
             }
             catch (Exception Error)
             {
@@ -65,9 +110,20 @@ internal static unsafe class Gpu
         }
     }
 
+    public static void Confirm()
+    {
+        try
+        {
+            File.Delete(StartingPath);
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     public static void CountReadback() => Interlocked.Increment(ref ReadbackCount);
 
-    private static AVBufferRef* CreateHardwareDevice()
+    internal static AVBufferRef* CreateHardwareDevice(ID3D11Device Device, ID3D11DeviceContext Context)
     {
         AVBufferRef* Buffer = av_hwdevice_ctx_alloc(AVHWDeviceType.D3D11VA);
         if (Buffer == null)
@@ -75,6 +131,9 @@ internal static unsafe class Gpu
             return null;
         }
 
+        // FFmpeg releases these when the buffer is freed, including when init fails.
+        Device.AddRef();
+        Context.AddRef();
         AVD3D11VADeviceContext* Hardware = (AVD3D11VADeviceContext*)((AVHWDeviceContext*)Buffer->data)->hwctx;
         Hardware->device = (Flyleaf.FFmpeg.ID3D11Device*)Device.NativePointer;
         Hardware->device_context = (Flyleaf.FFmpeg.ID3D11DeviceContext*)Context.NativePointer;
@@ -84,8 +143,6 @@ internal static unsafe class Gpu
             return null;
         }
 
-        Device.AddRef();
-        Context.AddRef();
         return Buffer;
     }
 }

@@ -9,6 +9,7 @@ public sealed class EngineSettings
     public static EngineSettings Current { get; } = Load();
 
     public bool HardwareDecoding { get; set; } = true;
+    public bool CompatibilityMode { get; set; }
     public int FrameMemoryMegabytes { get; set; } = Config.FrameCacheMegabytes;
     public int CacheDiskGigabytes { get; set; } = Config.CacheDiskGigabytes;
     public bool DiscordPresence { get; set; }

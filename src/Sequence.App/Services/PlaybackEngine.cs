@@ -117,6 +117,11 @@ public sealed class PlaybackEngine : IDisposable
         });
         Compositor = new Compositor(Frames) { TextImage = TextImage };
         Surface = new ViewerSurface();
+        if (Gpu.Notice is { } Notice)
+        {
+            ViewModel.Status = Notice;
+        }
+
         Screen.Source = Surface.Image;
         return true;
     }

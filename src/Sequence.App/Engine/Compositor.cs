@@ -145,6 +145,7 @@ internal sealed class Compositor : IDisposable
         Blend = Device.CreateBlendState(Premultiplied);
         Opaque = Device.CreateBlendState(BlendDescription.Opaque);
         Rasterizer = Device.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { ScissorEnable = false });
+        Gpu.Confirm();
     }
 
     public Func<TimelineClip, GpuFrame?>? TextImage { get; set; }
@@ -417,6 +418,13 @@ internal sealed class Compositor : IDisposable
     }
 
     private static Rect Scale(Rect Value, double ScaleX, double ScaleY) => new(Value.X * ScaleX, Value.Y * ScaleY, Value.Width * ScaleX, Value.Height * ScaleY);
+
+    public static void Probe(ID3D11Device Device)
+    {
+        using ID3D11VertexShader Place = Device.CreateVertexShader(Compile("Place", "vs_4_0"));
+        using ID3D11PixelShader Yuv = Device.CreatePixelShader(Compile("Yuv", "ps_4_0"));
+        using ID3D11Texture2D Target = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, 16, 16, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+    }
 
     private static byte[] Compile(string Entry, string Profile) => Compiler.Compile(Source, Entry, "Compositor.hlsl", Profile).ToArray();
 }

@@ -60,6 +60,8 @@
                     <TextBlock Text="Disk space for proxies and audio copies (GB)" Style="{StaticResource Label}" />
                     <TextBox Text="{Binding CacheDiskGigabytes, Source={x:Static engine:EngineSettings.Current}, UpdateSourceTrigger=LostFocus}" />
                     <TextBlock Text="The oldest copies are removed first when the disk limit is reached." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                    <CheckBox Content="Compatibility mode" IsChecked="{Binding CompatibilityMode, Source={x:Static engine:EngineSettings.Current}}" Margin="0,16,0,0" />
+                    <TextBlock Text="Draws video on the processor instead of the graphics card. It's slower, but works when a graphics driver keeps Sequence from showing video. Takes effect when Sequence restarts." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Grid>
 

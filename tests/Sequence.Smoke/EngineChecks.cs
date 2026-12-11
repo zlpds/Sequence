@@ -3,6 +3,12 @@ using System.Security.Cryptography;
 using Sequence.App.Engine;
 using Sequence.App.Models;
 using Sequence.App.Services;
+using Flyleaf.FFmpeg;
+using Vortice.Direct3D;
+using Vortice.Direct3D11;
+using static Flyleaf.FFmpeg.Raw;
+using ID3D11Device = Vortice.Direct3D11.ID3D11Device;
+using ID3D11DeviceContext = Vortice.Direct3D11.ID3D11DeviceContext;
 
 internal static class EngineChecks
 {
@@ -26,6 +32,7 @@ internal static class EngineChecks
     public static async Task RunAsync(string Ffmpeg, string Folder)
     {
         Check(Gpu.Start(), $"The video engine should start: {Gpu.Failure}");
+        CheckDeviceFallbacks();
         foreach (Fixture Fixture in Fixtures)
         {
             string FilePath = Path.Combine(Folder, Fixture.FileName);
@@ -95,6 +102,27 @@ internal static class EngineChecks
         await new FfmpegExportService().ExportAsync(Project, Output, FfmpegExportService.Presets[3], new Progress<double>(), CancellationToken.None);
         MediaAsset Rendered = await Probe(Output);
         Check(Rendered.HasAudio && Math.Abs(Rendered.Duration - Project.Duration) < 0.15, $"A retimed export should last {Project.Duration:0.00}s with sound, got {Rendered.Duration:0.00}s");
+    }
+
+    private static unsafe void CheckDeviceFallbacks()
+    {
+        Check(Gpu.Candidates(true).All(Candidate => Candidate.Driver == DriverType.Warp), "Compatibility mode should only use the software renderer");
+        Check(Gpu.Candidates(false).Last().Driver == DriverType.Warp, "The software renderer should be the last fallback");
+        D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device? Warp).CheckError();
+        using ID3D11Device Device = Warp!;
+        using ID3D11DeviceContext Context = Device.ImmediateContext;
+        Device.AddRef();
+        uint Before = Device.Release();
+        AVBufferRef* Hardware = Gpu.CreateHardwareDevice(Device, Context);
+        if (Hardware != null)
+        {
+            av_buffer_unref(&Hardware);
+        }
+
+        Device.AddRef();
+        uint After = Device.Release();
+        Check(After == Before, $"Setting up hardware decoding should leave the device's references alone, went from {Before} to {After}");
+        Compositor.Probe(Device);
     }
 
     private static async Task CheckSmartRender(string Ffmpeg, string Folder)

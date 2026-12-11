@@ -1,6 +1,7 @@
 <Window x:Class="Sequence.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:services="clr-namespace:Sequence.App.Services"
         xmlns:controls="clr-namespace:Sequence.App.Controls"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Sequence"
@@ -49,6 +50,8 @@
                             Tag="settings" Click="CommandClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <Button Content="&#xE895;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="Check for updates (Ctrl+U)" AutomationProperties.Name="Check for updates"
                             Click="CheckUpdatesClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <TextBlock Text="{Binding Source={x:Static services:UpdateService.CurrentVersionText}, StringFormat=v{0}, Mode=OneTime}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="2,0,10,0"
+                               ToolTip="The version of Sequence you're running" />
                     <Menu x:Name="EditorMenu" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <MenuItem Header="_File">
                             <MenuItem Tag="home" Header="All projects" Click="HomeClick" />
