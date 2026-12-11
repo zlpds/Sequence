@@ -36,7 +36,7 @@ The gap between the 7.4 s export and the 5.0 s plain encode was the graph overhe
 Stage 1  Ground work        P12.1-3, P2.1, P3.1-2, project format versioning
 Stage 2  One engine         P1.1-5, then P10.1-2 and P10.5 on top of it
 Stage 3  Editing depth      P2.2-5, P4.1, P4.5, P3.3, P9.2-3
-Stage 4  Look and motion    P5, P7, P8, P4.2-4, P3.4
+Stage 4  Look and motion    P5, P7, P8, P4.2-4, P3.4, P9.1
 Stage 5  Sound              P6 (can start alongside Stage 2, see below)
 Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 ```
@@ -199,14 +199,15 @@ Today: text clips with font, size, bold, italic, alignment, color, opacity, outl
 
 Today: a project library with thumbnails and covers, autosave recovery every 30 seconds with its undo history, backups and numbered versions, missing-media relinking one file or a whole folder at a time, collecting a project and its media into a folder or zip, unused-media cleanup, undo capped at 200 steps, and timeline search (Ctrl+F) across clips, text and markers.
 
-The pasted plan has no P9.1. It's left open here until we decide what goes there.
-
 | # | Item | First cut | Done when |
 |---|---|---|---|
+| 1 | Quick open | Open a video straight into Sequence without a project: "Open with Sequence" and an "Edit in Sequence" right-click entry, a light viewer with J/K/L, in and out marks, a lossless trim saved through smart copy, and a button that starts a project from the clip or adds it to the open one with its marks | A clip opened from Explorer is trimmed and saved without re-encoding in under 10 seconds, or lands on a timeline with its marks in two clicks |
 | 2 | Versions, backups, history | Numbered project versions, rolling backups, undo history saved with the project | Reopening a project after a crash restores both the edit and its undo history |
 | 3 | Archives and consolidation | Collect a project and its media into one folder or archive; relink many files at once by folder | An archived project opens on another machine with nothing missing |
 | 4 | Multicam and source monitor | Source monitor with its own in/out, then multicam clips synced by waveform | Four camera angles sync to within one frame |
 | 5 | Templates and search | Project presets, importing assets from other projects, search across clips, markers and text | Search finds a word inside a text clip in any open project |
+
+Item 1 is not a media player. Windows' player and VLC already handle playlists, subtitles, streaming and every odd format, and keeping up with them would be a second product. Quick open only covers what leads into an edit, and reuses the viewer, decoder, source marks and smart copy that already exist.
 
 Projects carry a format version since 0.4.0, and newer files are refused instead of being saved back with fields missing. Projects that use several timelines are format 2; everything else is still written as format 1 so older versions keep opening it.
 
@@ -251,5 +252,5 @@ Today: smoke and UI smoke tests with a media fixture set, Rust unit tests, a Tes
 - Compositor: Direct3D 11 directly, or wgpu for later cross-platform support (P1).
 - FFmpeg licensing: the bundled build is a GPL build. Linking FFmpeg's libraries into the Rust core means picking an LGPL or GPL build deliberately and meeting its terms.
 - A custom FFmpeg build: not now. Sequence scales, composites and converts color in its own Direct3D compositor, so FFmpeg only encodes, muxes and mixes sound, and filters like libplacebo or zimg would never touch the picture. The bundled build already has zimg, libass, libvmaf, Opus, x264, x265 and hardware AV1 encoders. Revisit it for SVT-AV1 if AV1 export becomes a format, or libsoxr if resampling quality is ever measured short.
-- What P3.1 and P9.1 were meant to be. This plan treats Discord Rich Presence as P3.1 and leaves P9.1 empty.
+- What P3.1 and P9.1 were meant to be. This plan treats Discord Rich Presence as P3.1 and quick open as P9.1.
 - Who has access to Premiere Pro and VEGAS licenses for P12.4.
