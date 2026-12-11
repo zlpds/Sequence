@@ -1,0 +1,36 @@
+<Window x:Class="Sequence.App.CommandPaletteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Command palette"
+        Style="{StaticResource AppWindow}"
+        Width="560"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        AllowsTransparency="False"
+        WindowStartupLocation="CenterOwner"
+        Deactivated="WindowDeactivated">
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1" Padding="10">
+        <StackPanel>
+            <TextBox x:Name="Query" Height="32" FontSize="14" VerticalContentAlignment="Center" TextChanged="QueryChanged" PreviewKeyDown="QueryKeyDown"
+                     ToolTip="Type part of a command's name" />
+            <ListBox x:Name="Results" MaxHeight="380" Margin="0,8,0,0" BorderThickness="0" Background="Transparent"
+                     MouseDoubleClick="ResultsDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="4,3">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Shortcut}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                <Run Text="{Binding Category, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" />
+                                <Run Text="  " />
+                                <Run Text="{Binding Name, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
+                            </TextBlock>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="Nothing" Text="No command matches that." Style="{StaticResource Hint}" Margin="4,8,0,2" Visibility="Collapsed" />
+        </StackPanel>
+    </Border>
+</Window>

@@ -6,6 +6,7 @@ public static class Config
 {
     public const string AppName = "Sequence";
     public const string AppUserModelId = "Sequence.Editor";
+    public const string DiscordApplicationId = "";
     public const string ProjectExtension = ".sequence";
     public const int ProjectFormatVersion = 1;
     public const string PluginFolderName = "plugins";

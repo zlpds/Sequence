@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     private readonly UpdateService UpdateService = new();
     private readonly PlaybackEngine Engine;
     private readonly DispatcherTimer AutosaveTimer;
+    private readonly DispatcherTimer PresenceTimer;
+    private readonly DiscordPresence Presence = new(Config.DiscordApplicationId);
     private CancellationTokenSource? ExportCancellation;
     private ViewerDrag Drag;
     private Point DragOrigin;
@@ -46,7 +48,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = ViewModel;
         Engine = new PlaybackEngine(ViewModel, Screen);
+        Commands = new CommandTable(CreateCommands());
+        Commands.Changed += UpdateMenuShortcuts;
+        UpdateMenuShortcuts();
         AutosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Config.AutosaveSeconds) };
+        PresenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, _) => UpdatePresence(), Dispatcher);
         AutosaveTimer.Tick += AutosaveTick;
         Loaded += WindowLoaded;
         Closing += WindowClosing;
@@ -56,6 +62,8 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             AutosaveTimer.Stop();
+            PresenceTimer.Stop();
+            Presence.Dispose();
             Engine.Dispose();
         };
         SourceInitialized += (_, _) => MaximizedBounds.Attach(this);
@@ -294,11 +302,27 @@ public partial class MainWindow : Window
         Engine.Pause();
         bool Confirmed = new ProjectSettingsWindow(ViewModel, ForExport) { Owner = this }.ShowDialog() == true;
         Engine.ApplySettings();
+        _ = Presence.SetEnabledAsync(Sequence.App.Engine.EngineSettings.Current.DiscordPresence);
         return Confirmed;
+    }
+
+    private void UpdatePresence()
+    {
+        if (!Sequence.App.Engine.EngineSettings.Current.DiscordPresence)
+        {
+            return;
+        }
+
+        string Details = !IsEditing ? "Looking through projects"
+            : Sequence.App.Engine.EngineSettings.Current.DiscordShowProject ? $"Editing {ViewModel.Project.ProjectName}" : "Editing a project";
+        string State = Queue.Active is { } Job ? $"Exporting {Job.Progress:P0}" : ViewModel.IsPlaying ? "Watching it back" : IsEditing ? "Cutting" : "Idle";
+        _ = Presence.ShowAsync(Details, State);
     }
 
     private async void WindowLoaded(object Sender, RoutedEventArgs Event)
     {
+        _ = Presence.SetEnabledAsync(Sequence.App.Engine.EngineSettings.Current.DiscordPresence);
+        PresenceTimer.Start();
         Queue.Changed += QueueChanged;
         if (Queue.Jobs.Any(Job => Job.State == RenderState.Queued))
         {
@@ -777,151 +801,137 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool Control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        bool Shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-        bool Alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
-        if (!IsEditing)
+        Event.Handled = Commands.TryRun(Chord.From(Event), IsEditing);
+    }
+
+    private void CommandClick(object Sender, RoutedEventArgs Event)
+    {
+        if (Sender is FrameworkElement { Tag: string Id } && Commands.Find(Id) is { } Command && Command.CanRun?.Invoke() != false)
         {
-            Event.Handled = Control && Event.Key is Key.N or Key.O or Key.U;
-            if (Event.Handled)
-            {
-                if (Event.Key == Key.U)
-                {
-                    _ = CheckForUpdatesAsync(true);
-                }
-                else
-                {
-                    _ = Event.Key == Key.N ? NewProjectAsync() : BrowseProjectAsync();
-                }
-            }
-
-            return;
-        }
-
-        Event.Handled = true;
-        switch (Event.Key == Key.System ? Event.SystemKey : Event.Key)
-        {
-            case Key.Space:
-                Engine.Toggle();
-                break;
-            case Key.K when !Control:
-                Engine.Pause();
-                break;
-            case Key.L when !Control:
-                Engine.Play();
-                break;
-            case Key.Left:
-                SeekTo(ViewModel.PlayheadSeconds - (Shift ? 1 : ViewModel.FrameSeconds));
-                break;
-            case Key.Right:
-                SeekTo(ViewModel.PlayheadSeconds + (Shift ? 1 : ViewModel.FrameSeconds));
-                break;
-            case Key.Up:
-                JumpToEdit(-1);
-                break;
-            case Key.Down:
-                JumpToEdit(1);
-                break;
-            case Key.Home:
-                SeekTo(0);
-                break;
-            case Key.End:
-                SeekTo(ViewModel.DurationSeconds);
-                break;
-            case Key.Z when Control && Shift:
-            case Key.Y when Control:
-                ViewModel.Redo();
-                break;
-            case Key.Z when Control:
-                ViewModel.Undo();
-                break;
-            case Key.Z when Shift:
-                Timeline.ZoomToFit();
-                break;
-            case Key.B when Control:
-            case Key.K when Control:
-                ViewModel.Split();
-                break;
-            case Key.Delete:
-            case Key.Back:
-                ViewModel.DeleteSelected(Shift);
-                break;
-            case Key.D when Control && Shift:
-                ViewModel.ApplyDefaultAudioCrossfade();
-                break;
-            case Key.D when Control:
-                ViewModel.DuplicateSelected();
-                break;
-            case Key.D when Shift:
-                ViewModel.ApplyDefaultTransition();
-                break;
-            case Key.S when Control:
-                _ = SaveProject(Shift);
-                break;
-            case Key.O when Control:
-                OpenClick(Sender, Event);
-                break;
-            case Key.N when Control:
-                NewClick(Sender, Event);
-                break;
-            case Key.N:
-                ViewModel.SnapEnabled = !ViewModel.SnapEnabled;
-                ViewModel.Status = ViewModel.SnapEnabled ? "Snapping on" : "Snapping off";
-                break;
-            case Key.M when Shift && !Control:
-                ViewModel.JumpToMarker(1);
-                break;
-            case Key.M when !Control:
-                ViewModel.AddMarker();
-                break;
-            case Key.I when Control:
-                ImportFromDialog();
-                break;
-            case Key.I:
-                ViewModel.SetRangeIn();
-                break;
-            case Key.O:
-                ViewModel.SetRangeOut();
-                break;
-            case Key.X when Alt:
-                ViewModel.ClearRange();
-                break;
-            case Key.F when Control:
-                Timeline.FocusSearch();
-                break;
-            case Key.M when Control:
-                ExportClick(Sender, Event);
-                break;
-            case Key.T when Control:
-                ViewModel.AddText();
-                break;
-            case Key.U when Control:
-                _ = CheckForUpdatesAsync(true);
-                break;
-            case Key.OemPlus:
-            case Key.Add:
-                Timeline.ZoomBy(1.5);
-                break;
-            case Key.OemMinus:
-            case Key.Subtract:
-                Timeline.ZoomBy(1 / 1.5);
-                break;
-            case Key.Escape:
-                if (ExportCancellation is not null)
-                {
-                    ExportCancellation.Cancel();
-                }
-                else
-                {
-                    ViewModel.SelectedClip = null;
-                }
-
-                break;
-            default:
-                Event.Handled = false;
-                break;
+            Command.Run();
         }
     }
+
+    public CommandTable Commands { get; private set; } = null!;
+
+    private void UpdateMenuShortcuts()
+    {
+        foreach (MenuItem Item in EditorMenu.Items.OfType<MenuItem>().SelectMany(Descendants))
+        {
+            if (Item.Tag is string Id && Commands.Find(Id) is { } Command)
+            {
+                Item.InputGestureText = Command.Shortcut;
+            }
+        }
+
+        static IEnumerable<MenuItem> Descendants(MenuItem Item) => Item.Items.OfType<MenuItem>().SelectMany(Descendants).Prepend(Item);
+    }
+
+    public void ShowCommandPalette() => new CommandPaletteWindow(Commands, IsEditing) { Owner = this }.ShowDialog();
+
+    private IEnumerable<EditorCommand> CreateCommands()
+    {
+        bool Editing() => IsEditing;
+        EditorCommand Make(string Id, string Name, string Category, Action Run, string[] Keys, string[]? Premiere = null, string[]? Resolve = null, bool Anywhere = false)
+        {
+            Dictionary<string, string[]> Presets = [];
+            if (Premiere is not null)
+            {
+                Presets["Premiere Pro"] = Premiere;
+            }
+
+            if (Resolve is not null)
+            {
+                Presets["DaVinci Resolve"] = Resolve;
+            }
+
+            return new EditorCommand { Id = Id, Name = Name, Category = Category, Run = Run, Keys = Keys, Presets = Presets, Anywhere = Anywhere, CanRun = Anywhere ? null : Editing };
+        }
+
+        RoutedEventArgs None = new();
+        return
+        [
+            Make("palette", "Command palette", "General", ShowCommandPalette, ["Ctrl+Shift+P"], Anywhere: true),
+            Make("shortcuts", "Keyboard shortcuts", "General", () => new KeyboardShortcutsWindow(Commands) { Owner = this }.ShowDialog(), ["Ctrl+Alt+K"], Anywhere: true),
+            Make("new", "New project", "File", () => _ = NewProjectAsync(), ["Ctrl+N"], Anywhere: true),
+            Make("open", "Open project", "File", () => _ = BrowseProjectAsync(), ["Ctrl+O"], Anywhere: true),
+            Make("home", "All projects", "File", () => HomeClick(this, None), []),
+            Make("save", "Save", "File", () => _ = SaveProject(false), ["Ctrl+S"]),
+            Make("save-as", "Save as", "File", () => _ = SaveProject(true), ["Ctrl+Shift+S"]),
+            Make("import", "Import media", "File", ImportFromDialog, ["Ctrl+I"]),
+            Make("relink", "Relink selected media", "File", RelinkSelectedMedia, []),
+            Make("remove-unused", "Remove unused media", "File", ViewModel.RemoveUnusedMedia, []),
+            Make("export", "Export", "File", () => Export(ExportScope.Timeline), ["Ctrl+M"], Resolve: ["Ctrl+Shift+E"]),
+            Make("export-range", "Export marked range", "File", () => Export(ExportScope.Range), []),
+            Make("export-clip", "Export selected clip", "File", () => Export(ExportScope.Clip), []),
+            Make("render-queue", "Render queue", "File", () => RenderQueueClick(this, None), [], Anywhere: true),
+            Make("project-settings", "Project settings", "File", () => ShowProjectSettings(false), []),
+            Make("updates", "Check for updates", "Help", () => _ = CheckForUpdatesAsync(true), ["Ctrl+U"], Anywhere: true),
+            Make("plugins", "Manage plugins", "Plugins", () => ManagePluginsClick(this, None), [], Anywhere: true),
+            Make("undo", "Undo", "Edit", ViewModel.Undo, ["Ctrl+Z"]),
+            Make("redo", "Redo", "Edit", ViewModel.Redo, ["Ctrl+Shift+Z", "Ctrl+Y"]),
+            Make("split", "Split at playhead", "Edit", () => ViewModel.Split(), ["Ctrl+B", "Ctrl+K"], ["Ctrl+K"], ["Ctrl+B", "Ctrl+\\"]),
+            Make("duplicate", "Duplicate", "Edit", ViewModel.DuplicateSelected, ["Ctrl+D"], [], []),
+            Make("dissolve", "Apply dissolve", "Edit", ViewModel.ApplyDefaultTransition, ["Shift+D"], ["Ctrl+D"], ["Ctrl+T"]),
+            Make("crossfade", "Apply audio crossfade", "Edit", ViewModel.ApplyDefaultAudioCrossfade, ["Ctrl+Shift+D"], ["Ctrl+Shift+D"], ["Ctrl+Shift+T"]),
+            Make("delete", "Delete", "Edit", () => ViewModel.DeleteSelected(false), ["Del", "Backspace"]),
+            Make("ripple-delete", "Ripple delete", "Edit", () => ViewModel.DeleteSelected(true), ["Shift+Del", "Shift+Backspace"], ["Shift+Del"], ["Shift+Backspace", "Shift+Del"]),
+            Make("unlink", "Unlink audio and video", "Edit", ViewModel.Unlink, [], ["Ctrl+L"], ["Ctrl+Alt+L"]),
+            Make("deselect", "Clear the selection", "Edit", Deselect, ["Esc"]),
+            Make("add-text", "Add text", "Timeline", ViewModel.AddText, ["Ctrl+T"], ["Ctrl+Alt+T"], []),
+            Make("add-video-track", "Add video track", "Timeline", () => ViewModel.Checkpoint(() => ViewModel.AddTrack(TrackKind.Video)), []),
+            Make("add-audio-track", "Add audio track", "Timeline", () => ViewModel.Checkpoint(() => ViewModel.AddTrack(TrackKind.Audio)), []),
+            Make("format", "Change format", "Timeline", ShowFormatDialog, []),
+            Make("add-marker", "Add marker", "Markers", ViewModel.AddMarker, ["M"]),
+            Make("previous-marker", "Previous marker", "Markers", () => ViewModel.JumpToMarker(-1), ["Ctrl+Shift+M"], ["Ctrl+Shift+M"], ["Shift+Up"]),
+            Make("next-marker", "Next marker", "Markers", () => ViewModel.JumpToMarker(1), ["Shift+M"], ["Shift+M"], ["Shift+Down"]),
+            Make("delete-marker", "Remove marker at playhead", "Markers", ViewModel.DeleteMarker, []),
+            Make("range-in", "Set range in", "Markers", ViewModel.SetRangeIn, ["I"]),
+            Make("range-out", "Set range out", "Markers", ViewModel.SetRangeOut, ["O"]),
+            Make("clear-range", "Clear range", "Markers", ViewModel.ClearRange, ["Alt+X"], ["Ctrl+Shift+X"], ["Alt+X"]),
+            Make("snapping", "Snapping on or off", "Timeline", ToggleSnapping, ["N"], ["S"], ["N"]),
+            Make("zoom-in", "Zoom in", "Timeline", () => Timeline.ZoomBy(1.5), ["=", "Add"]),
+            Make("zoom-out", "Zoom out", "Timeline", () => Timeline.ZoomBy(1 / 1.5), ["-", "Subtract"]),
+            Make("zoom-fit", "Zoom to fit", "Timeline", Timeline.ZoomToFit, ["Shift+Z"], ["\\"], ["Shift+Z"]),
+            Make("find", "Find in timeline", "Timeline", Timeline.FocusSearch, ["Ctrl+F"]),
+            Make("play", "Play or pause", "Playback", Engine.Toggle, ["Space"]),
+            Make("pause", "Pause", "Playback", Engine.Pause, ["K"]),
+            Make("play-forward", "Play", "Playback", Engine.Play, ["L"]),
+            Make("frame-back", "One frame back", "Playback", () => SeekTo(ViewModel.PlayheadSeconds - ViewModel.FrameSeconds), ["Left"]),
+            Make("frame-forward", "One frame forward", "Playback", () => SeekTo(ViewModel.PlayheadSeconds + ViewModel.FrameSeconds), ["Right"]),
+            Make("second-back", "One second back", "Playback", () => SeekTo(ViewModel.PlayheadSeconds - 1), ["Shift+Left"]),
+            Make("second-forward", "One second forward", "Playback", () => SeekTo(ViewModel.PlayheadSeconds + 1), ["Shift+Right"]),
+            Make("previous-edit", "Previous edit point", "Playback", () => JumpToEdit(-1), ["Up"]),
+            Make("next-edit", "Next edit point", "Playback", () => JumpToEdit(1), ["Down"]),
+            Make("start", "Go to start", "Playback", () => SeekTo(0), ["Home"]),
+            Make("exit", "Exit", "File", Close, ["Alt+F4"], Anywhere: true),
+            Make("mixer", "Show or hide the mixer", "View", () => ViewModel.ShowMixer = !ViewModel.ShowMixer, []),
+            Make("safe-zones", "Show or hide safe zones", "View", () => ViewModel.Project.ShowSafeAreas = !ViewModel.Project.ShowSafeAreas, []),
+            Make("releases", "View releases on GitHub", "Help", () => ViewReleasesClick(this, None), [], Anywhere: true),
+            Make("end", "Go to end", "Playback", () => SeekTo(ViewModel.DurationSeconds), ["End"]),
+            .. MoreCommands(Make)
+        ];
+    }
+
+    private void Deselect()
+    {
+        if (ExportCancellation is not null)
+        {
+            ExportCancellation.Cancel();
+        }
+        else
+        {
+            ViewModel.SelectedClip = null;
+        }
+    }
+
+    private void ToggleSnapping()
+    {
+        ViewModel.SnapEnabled = !ViewModel.SnapEnabled;
+        ViewModel.Status = ViewModel.SnapEnabled ? "Snapping on" : "Snapping off";
+    }
+
+    private IEnumerable<EditorCommand> MoreCommands(Func<string, string, string, Action, string[], string[]?, string[]?, bool, EditorCommand> Make) => [];
 
     private void ViewerMouseDown(object Sender, MouseButtonEventArgs Event)
     {

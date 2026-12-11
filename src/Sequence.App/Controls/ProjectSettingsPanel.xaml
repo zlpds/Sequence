@@ -110,6 +110,11 @@
             <TextBlock Text="Disk space for proxies and audio copies (GB)" Style="{StaticResource Label}" />
             <TextBox Text="{Binding CacheDiskGigabytes, Source={x:Static engine:EngineSettings.Current}, UpdateSourceTrigger=LostFocus}" />
             <TextBlock Text="These apply to every project on this computer. The oldest copies are removed first when the disk limit is reached." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            <StackPanel Visibility="{Binding Source={x:Static engine:EngineSettings.DiscordAvailable}, Converter={StaticResource BooleanToVisibility}}">
+                <CheckBox x:Name="Discord" Content="Show what I'm doing in Discord" IsChecked="{Binding DiscordPresence, Source={x:Static engine:EngineSettings.Current}}" Margin="0,12,0,0" />
+                <CheckBox Content="Include the project name" IsChecked="{Binding DiscordShowProject, Source={x:Static engine:EngineSettings.Current}}" Margin="22,6,0,0"
+                          IsEnabled="{Binding IsChecked, ElementName=Discord}" />
+            </StackPanel>
         </StackPanel>
     </Grid>
 </UserControl>

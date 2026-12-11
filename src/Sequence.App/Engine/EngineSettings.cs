@@ -11,6 +11,10 @@ public sealed class EngineSettings
     public bool HardwareDecoding { get; set; } = true;
     public int FrameMemoryMegabytes { get; set; } = Config.FrameCacheMegabytes;
     public int CacheDiskGigabytes { get; set; } = Config.CacheDiskGigabytes;
+    public bool DiscordPresence { get; set; }
+    public bool DiscordShowProject { get; set; }
+
+    public static bool DiscordAvailable => Config.DiscordApplicationId.Length > 0;
 
     public long FrameMemoryBytes => Math.Clamp(FrameMemoryMegabytes, 128, 16_384) * 1024L * 1024;
     public long CacheDiskBytes => Math.Clamp(CacheDiskGigabytes, 1, 2_000) * 1024L * 1024 * 1024;

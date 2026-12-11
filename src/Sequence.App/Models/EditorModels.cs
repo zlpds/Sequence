@@ -335,6 +335,9 @@ public sealed class Track : ObservableObject
     public TrackKind Kind { get; set; }
     public ObservableCollection<TimelineClip> Clips { get; set; } = [];
 
+    [JsonIgnore]
+    public ObservableCollection<TimelineClip> VisibleClips { get; } = [];
+
     public string Name
     {
         get => NameValue;

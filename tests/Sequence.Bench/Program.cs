@@ -82,6 +82,7 @@ public static class Program
 
         Results["scrollStepMs"] = ScrollStep(Window, Assets[0]);
         Results["dragStepMs"] = DragStep(Window);
+        (Results["scroll10kStepMs"], Results["zoom10kStepMs"]) = LargeTimeline(Window, Assets[0]);
         Results["idleCpuPercent"] = IdleCpu();
         typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
         Window.Close();
@@ -251,6 +252,50 @@ public static class Program
         }
 
         return Steps.Average();
+    }
+
+    private static (double Scroll, double Zoom) LargeTimeline(MainWindow Window, MediaAsset Asset)
+    {
+        ProjectState Saved = Window.Editor.Project;
+        ProjectState Large = new();
+        Large.Tracks.Clear();
+        Large.Assets.Add(Asset);
+        for (int Lane = 0; Lane < 20; Lane++)
+        {
+            TrackKind Kind = Lane < 10 ? TrackKind.Video : TrackKind.Audio;
+            Track Track = new() { Name = $"{(Kind == TrackKind.Video ? "V" : "A")}{Lane % 10 + 1}", Kind = Kind };
+            for (int Index = 0; Index < 500; Index++)
+            {
+                Track.Clips.Add(new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = Asset.FilePath, Name = Asset.Name, Kind = Kind == TrackKind.Video ? MediaKind.Video : MediaKind.Audio, Start = Index * 2, InPoint = Index % 50, OutPoint = Index % 50 + 2 });
+            }
+
+            Large.Tracks.Add(Track);
+        }
+
+        Window.Editor.LoadProject(Large);
+        Window.Editor.PixelsPerSecond = 40;
+        Pump(1500);
+        List<double> Scrolls = [];
+        for (int Index = 1; Index <= 200; Index++)
+        {
+            Stopwatch Step = Stopwatch.StartNew();
+            Window.Timeline.TrackScroll.ScrollToHorizontalOffset(Index * 150);
+            Window.UpdateLayout();
+            Scrolls.Add(Step.Elapsed.TotalMilliseconds);
+        }
+
+        List<double> Zooms = [];
+        for (int Index = 1; Index <= 60; Index++)
+        {
+            Stopwatch Step = Stopwatch.StartNew();
+            Window.Timeline.ZoomBy(Index % 2 == 0 ? 1.25 : 0.8);
+            Window.UpdateLayout();
+            Zooms.Add(Step.Elapsed.TotalMilliseconds);
+        }
+
+        Window.Editor.LoadProject(Saved);
+        Pump(500);
+        return (Scrolls.Average(), Zooms.Average());
     }
 
     private static double DragStep(MainWindow Window)

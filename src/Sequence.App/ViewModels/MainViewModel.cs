@@ -198,6 +198,7 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(PlayheadX));
                 OnPropertyChanged(nameof(TimelineWidth));
                 OnPropertyChanged(nameof(ZoomLevel));
+                UpdateVisible(true);
                 OnPropertyChanged(nameof(RangeStartX));
                 OnPropertyChanged(nameof(RangeWidth));
             }
@@ -1113,6 +1114,8 @@ public sealed class MainViewModel : ObservableObject
 
     public void UpdateRuler(double Offset, double Width)
     {
+        (ViewOffset, ViewWidth) = (Offset, Width);
+        UpdateVisible(false);
         double Step = RulerSteps.FirstOrDefault(Candidate => Candidate * PixelsPerSecond >= 110, RulerSteps[^1]);
         double Start = Offset / PixelsPerSecond;
         double End = (Offset + Width) / PixelsPerSecond;
@@ -1235,6 +1238,63 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(RangeWidth));
     }
 
+    private double ViewOffset;
+    private double ViewWidth = 2000;
+    private (double From, double To) VisibleBand = (1, 0);
+
+    public void UpdateVisible(bool Force)
+    {
+        double Start = ViewOffset / PixelsPerSecond;
+        double End = (ViewOffset + Math.Max(ViewWidth, 200)) / PixelsPerSecond;
+        if (!Force && Start >= VisibleBand.From && End <= VisibleBand.To)
+        {
+            return;
+        }
+
+        double Margin = End - Start;
+        VisibleBand = (Math.Max(0, Start - Margin), End + Margin);
+        foreach (Track Track in Project.Tracks)
+        {
+            TimelineClip[] Clips = TimelineIndex.TryGetValue(Track, out TimelineClip[]? Sorted) ? Sorted : [];
+            HashSet<TimelineClip> Wanted = [];
+            int Low = 0;
+            int High = Clips.Length;
+            while (Low < High)
+            {
+                int Middle = (Low + High) / 2;
+                if (Clips[Middle].Start < VisibleBand.From)
+                {
+                    Low = Middle + 1;
+                }
+                else
+                {
+                    High = Middle;
+                }
+            }
+
+            for (int Index = Math.Max(0, Low - 1); Index < Clips.Length && Clips[Index].Start <= VisibleBand.To; Index++)
+            {
+                if (Clips[Index].End >= VisibleBand.From)
+                {
+                    Wanted.Add(Clips[Index]);
+                }
+            }
+
+            for (int Index = Track.VisibleClips.Count - 1; Index >= 0; Index--)
+            {
+                if (!Wanted.Remove(Track.VisibleClips[Index]))
+                {
+                    Track.VisibleClips.RemoveAt(Index);
+                }
+            }
+
+            foreach (TimelineClip Clip in Wanted)
+            {
+                Track.VisibleClips.Add(Clip);
+            }
+        }
+    }
+
     private void RebuildTimelineIndex()
     {
         TimelineIndex.Clear();
@@ -1245,6 +1305,7 @@ public sealed class MainViewModel : ObservableObject
 
         DurationValue = TimelineIndex.Values.SelectMany(Clips => Clips).Select(Clip => Clip.End).DefaultIfEmpty(0).Max();
         OnPropertyChanged(nameof(DurationSeconds));
+        UpdateVisible(true);
     }
 
     private void Travel(List<string> From, List<string> To, string Message)

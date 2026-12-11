@@ -1,6 +1,8 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -43,6 +45,8 @@ public static class Program
         };
         Window.Show();
         Pump(300);
+        CheckCommands(Window);
+        CheckDiscord();
         Render(Window, Path.ChangeExtension(Arguments[0], ".library.png"));
         Window.ShowEditor();
 
@@ -88,6 +92,100 @@ public static class Program
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();
+    }
+
+    private static void CheckCommands(MainWindow Window)
+    {
+        List<string> Missing = [];
+        foreach (MenuItem Item in Window.EditorMenu.Items.OfType<MenuItem>().SelectMany(Descendants))
+        {
+            if (Item.Items.Count == 0 && Item.Tag is not string && Item.Header is string Header && Item.IsEnabled && Item.ItemsSource is null && Item.Name.Length == 0 && Item.Parent is MenuItem { Name: not "ThemeMenu" })
+            {
+                Missing.Add(Header);
+            }
+            else if (Item.Tag is string Id && Window.Commands.Find(Id) is null && Item.Parent is MenuItem { Name: not "ThemeMenu" })
+            {
+                Missing.Add(Id);
+            }
+        }
+
+        Check(Missing.Count == 0, $"Every menu action should be a command, these aren't: {string.Join(", ", Missing)}");
+        string Folder = Path.Combine(Path.GetTempPath(), $"SequenceKeys-{Guid.NewGuid():N}");
+        try
+        {
+            CommandTable Table = new(Window.Commands.Commands, Folder);
+            EditorCommand Split = Table.Find("split")!;
+            EditorCommand Duplicate = Table.Find("duplicate")!;
+            Chord CtrlB = Chord.Parse("Ctrl+B")!.Value;
+            Check(Table.Owner(CtrlB) == Split, "Ctrl+B should split by default");
+            Check(Table.Bind(Duplicate, CtrlB) == Split && Table.Owner(CtrlB) == Duplicate && !Split.Bindings.Contains(CtrlB), "Binding a taken key should report and move it");
+            Check(new CommandTable(Window.Commands.Commands, Folder).Owner(CtrlB) == Duplicate, "Shortcuts should be saved for the next session");
+            Table.UsePreset("Premiere Pro");
+            Check(Table.Owner(Chord.Parse("Ctrl+K")!.Value) == Split && Table.Owner(CtrlB) is null, "The Premiere preset should move split to Ctrl+K");
+            Check(Chord.Parse("Ctrl+Shift+=") == new Chord(Key.OemPlus, ModifierKeys.Control | ModifierKeys.Shift) && Chord.Parse("Shift+Del")!.Value.ToString() == "Shift+Del", "Shortcut names should round-trip");
+            Check(CommandPaletteWindow.Match(Table.Commands, "rip del").First().Id == "ripple-delete", "The palette should find ripple delete from part of its name");
+            Table.UsePreset("Sequence");
+        }
+        finally
+        {
+            Directory.Delete(Folder, true);
+            Window.Commands.UsePreset(Window.Commands.Preset);
+        }
+
+        static IEnumerable<MenuItem> Descendants(MenuItem Item) => Item.Items.OfType<MenuItem>().SelectMany(Descendants).Prepend(Item);
+    }
+
+    private static void CheckDiscord()
+    {
+        string Prefix = $"sequence-test-{Guid.NewGuid():N}-";
+        using DiscordPresence Closed = new("123", Prefix);
+        System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+        Wait(Closed.SetEnabledAsync(true));
+        Wait(Closed.ShowAsync("Editing a project", "Cutting"));
+        Check(!Closed.IsConnected && Clock.ElapsedMilliseconds < 3000, $"Discord being closed shouldn't cause errors or long waits, it took {Clock.ElapsedMilliseconds} ms");
+
+        List<int> Opcodes = [];
+        using System.IO.Pipes.NamedPipeServerStream Server = new($"{Prefix}0", System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+        Task Listener = Task.Run(async () =>
+        {
+            await Server.WaitForConnectionAsync();
+            byte[] Header = new byte[8];
+            while (true)
+            {
+                try
+                {
+                    await Server.ReadExactlyAsync(Header);
+                }
+                catch (EndOfStreamException)
+                {
+                    return;
+                }
+
+                int Length = BitConverter.ToInt32(Header, 4);
+                await Server.ReadExactlyAsync(new byte[Length]);
+                lock (Opcodes)
+                {
+                    Opcodes.Add(BitConverter.ToInt32(Header, 0));
+                }
+
+                if (BitConverter.ToInt32(Header, 0) == 0)
+                {
+                    byte[] Ready = System.Text.Encoding.UTF8.GetBytes("{\"evt\":\"READY\"}");
+                    await Server.WriteAsync(BitConverter.GetBytes(1).Concat(BitConverter.GetBytes(Ready.Length)).Concat(Ready).ToArray());
+                }
+            }
+        });
+        using DiscordPresence Open = new("123", Prefix);
+        Wait(Open.ShowAsync("Editing a project", "Cutting"));
+        Wait(Open.SetEnabledAsync(true));
+        Check(Open.IsConnected, "Turning Discord on should connect");
+        Wait(Open.SetEnabledAsync(false));
+        Check(!Open.IsConnected, "Turning Discord off should disconnect");
+        Listener.Wait(2000);
+        lock (Opcodes)
+        {
+            Check(Opcodes.SequenceEqual([0, 1, 1]), $"Discord should get a handshake, the activity and a clear, got {string.Join(",", Opcodes)}");
+        }
     }
 
     private static void CheckLivePreview(MainWindow Window)

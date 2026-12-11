@@ -49,58 +49,61 @@
                             Click="CheckUpdatesClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <Menu x:Name="EditorMenu" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <MenuItem Header="_File">
-                            <MenuItem Header="All projects" Click="HomeClick" />
-                            <MenuItem Header="New project…" InputGestureText="Ctrl+N" Click="NewClick" />
-                            <MenuItem Header="Open…" InputGestureText="Ctrl+O" Click="OpenClick" />
-                            <MenuItem Header="Save" InputGestureText="Ctrl+S" Click="SaveClick" />
-                            <MenuItem Header="Save as…" InputGestureText="Ctrl+Shift+S" Click="SaveAsClick" />
+                            <MenuItem Tag="home" Header="All projects" Click="HomeClick" />
+                            <MenuItem Tag="new" Header="New project…" Click="NewClick" />
+                            <MenuItem Tag="open" Header="Open…" Click="OpenClick" />
+                            <MenuItem Tag="save" Header="Save" Click="SaveClick" />
+                            <MenuItem Tag="save-as" Header="Save as…" Click="SaveAsClick" />
                             <Separator />
-                            <MenuItem Header="Import media…" InputGestureText="Ctrl+I" Click="ImportClick" />
-                            <MenuItem Header="Relink selected media…" Click="RelinkMediaClick" />
-                            <MenuItem Header="Remove unused media" Click="RemoveUnusedMediaClick" />
-                            <MenuItem Header="Export…" InputGestureText="Ctrl+M" Click="ExportClick" />
-                            <MenuItem Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
-                            <MenuItem Header="Export selected clip…" Click="ExportClipClick" IsEnabled="{Binding HasSelection}" />
-                            <MenuItem Header="Render queue…" Click="RenderQueueClick" />
+                            <MenuItem Tag="import" Header="Import media…" Click="ImportClick" />
+                            <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />
+                            <MenuItem Tag="remove-unused" Header="Remove unused media" Click="RemoveUnusedMediaClick" />
+                            <MenuItem Tag="export" Header="Export…" Click="ExportClick" />
+                            <MenuItem Tag="export-range" Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
+                            <MenuItem Tag="export-clip" Header="Export selected clip…" Click="ExportClipClick" IsEnabled="{Binding HasSelection}" />
+                            <MenuItem Tag="render-queue" Header="Render queue…" Click="RenderQueueClick" />
                             <Separator />
-                            <MenuItem Header="Project settings…" Click="ProjectSettingsClick" />
+                            <MenuItem Tag="project-settings" Header="Project settings…" Click="ProjectSettingsClick" />
                             <Separator />
-                            <MenuItem Header="Exit" Click="CloseWindowClick" />
+                            <MenuItem Tag="exit" Header="Exit" Click="CloseWindowClick" />
                         </MenuItem>
                         <MenuItem Header="_Edit">
-                            <MenuItem Header="Undo" InputGestureText="Ctrl+Z" Click="UndoClick" IsEnabled="{Binding CanUndo}" />
-                            <MenuItem Header="Redo" InputGestureText="Ctrl+Shift+Z" Click="RedoClick" IsEnabled="{Binding CanRedo}" />
+                            <MenuItem Tag="undo" Header="Undo" Click="UndoClick" IsEnabled="{Binding CanUndo}" />
+                            <MenuItem Tag="redo" Header="Redo" Click="RedoClick" IsEnabled="{Binding CanRedo}" />
                             <Separator />
-                            <MenuItem Header="Split at playhead" InputGestureText="Ctrl+B" Click="SplitClick" />
-                            <MenuItem Header="Duplicate" InputGestureText="Ctrl+D" Click="DuplicateClick" />
-                            <MenuItem Header="Apply dissolve" InputGestureText="Shift+D" Click="ApplyTransitionClick" />
-                            <MenuItem Header="Apply audio crossfade" InputGestureText="Ctrl+Shift+D" Click="ApplyAudioCrossfadeClick" />
-                            <MenuItem Header="Delete" InputGestureText="Del" Click="DeleteClick" />
-                            <MenuItem Header="Ripple delete" InputGestureText="Shift+Del" Click="RippleDeleteClick" />
-                            <MenuItem Header="Unlink audio and video" Click="UnlinkClick" />
+                            <MenuItem Tag="split" Header="Split at playhead" Click="SplitClick" />
+                            <MenuItem Tag="duplicate" Header="Duplicate" Click="DuplicateClick" />
+                            <MenuItem Tag="dissolve" Header="Apply dissolve" Click="ApplyTransitionClick" />
+                            <MenuItem Tag="crossfade" Header="Apply audio crossfade" Click="ApplyAudioCrossfadeClick" />
+                            <MenuItem Tag="delete" Header="Delete" Click="DeleteClick" />
+                            <MenuItem Tag="ripple-delete" Header="Ripple delete" Click="RippleDeleteClick" />
+                            <MenuItem Tag="unlink" Header="Unlink audio and video" Click="UnlinkClick" />
+                            <Separator />
+                            <MenuItem Tag="palette" Header="Command palette…" Click="CommandClick" />
+                            <MenuItem Tag="shortcuts" Header="Keyboard shortcuts…" Click="CommandClick" />
                         </MenuItem>
                         <MenuItem Header="_Timeline">
-                            <MenuItem Header="Add text" InputGestureText="Ctrl+T" Click="AddTextClick" />
-                            <MenuItem Header="Add video track" Click="AddVideoTrackClick" />
-                            <MenuItem Header="Add audio track" Click="AddAudioTrackClick" />
+                            <MenuItem Tag="add-text" Header="Add text" Click="AddTextClick" />
+                            <MenuItem Tag="add-video-track" Header="Add video track" Click="AddVideoTrackClick" />
+                            <MenuItem Tag="add-audio-track" Header="Add audio track" Click="AddAudioTrackClick" />
                             <Separator />
-                            <MenuItem Header="Change format…" Click="FormatClick" />
+                            <MenuItem Tag="format" Header="Change format…" Click="FormatClick" />
                             <Separator />
-                            <MenuItem Header="Add marker" InputGestureText="M" Click="AddMarkerClick" />
-                            <MenuItem Header="Previous marker" Click="PreviousMarkerClick" />
-                            <MenuItem Header="Next marker" InputGestureText="Shift+M" Click="NextMarkerClick" />
-                            <MenuItem Header="Remove marker at playhead" Click="DeleteMarkerClick" />
+                            <MenuItem Tag="add-marker" Header="Add marker" Click="AddMarkerClick" />
+                            <MenuItem Tag="previous-marker" Header="Previous marker" Click="PreviousMarkerClick" />
+                            <MenuItem Tag="next-marker" Header="Next marker" Click="NextMarkerClick" />
+                            <MenuItem Tag="delete-marker" Header="Remove marker at playhead" Click="DeleteMarkerClick" />
                             <Separator />
-                            <MenuItem Header="Set range in" InputGestureText="I" Click="SetRangeInClick" />
-                            <MenuItem Header="Set range out" InputGestureText="O" Click="SetRangeOutClick" />
-                            <MenuItem Header="Clear range" InputGestureText="Alt+X" Click="ClearRangeClick" />
+                            <MenuItem Tag="range-in" Header="Set range in" Click="SetRangeInClick" />
+                            <MenuItem Tag="range-out" Header="Set range out" Click="SetRangeOutClick" />
+                            <MenuItem Tag="clear-range" Header="Clear range" Click="ClearRangeClick" />
                             <Separator />
-                            <MenuItem Header="Snapping" InputGestureText="N" IsCheckable="True" IsChecked="{Binding SnapEnabled}" />
-                            <MenuItem Header="Zoom to fit" InputGestureText="Shift+Z" Click="ZoomFitClick" />
+                            <MenuItem Tag="snapping" Header="Snapping" IsCheckable="True" IsChecked="{Binding SnapEnabled}" />
+                            <MenuItem Tag="zoom-fit" Header="Zoom to fit" Click="ZoomFitClick" />
                         </MenuItem>
                         <MenuItem Header="_View" SubmenuOpened="ViewMenuOpened">
-                            <MenuItem Header="Mixer" IsCheckable="True" IsChecked="{Binding ShowMixer}" />
-                            <MenuItem Header="Safe zones" IsCheckable="True" IsChecked="{Binding Project.ShowSafeAreas}" />
+                            <MenuItem Tag="mixer" Header="Mixer" IsCheckable="True" IsChecked="{Binding ShowMixer}" />
+                            <MenuItem Tag="safe-zones" Header="Safe zones" IsCheckable="True" IsChecked="{Binding Project.ShowSafeAreas}" />
                             <Separator />
                             <MenuItem x:Name="ThemeMenu" Header="Theme">
                                 <MenuItem Header="Dark" Tag="Dark" Click="ThemeClick" />
@@ -128,13 +131,13 @@
                                 </MenuItem.ItemContainerStyle>
                             </MenuItem>
                             <Separator />
-                            <MenuItem Header="Manage plugins…" Click="ManagePluginsClick" />
+                            <MenuItem Tag="plugins" Header="Manage plugins…" Click="ManagePluginsClick" />
                         </MenuItem>
                         <MenuItem Header="_Help" SubmenuOpened="HelpMenuOpened">
-                            <MenuItem Header="Check for updates…" InputGestureText="Ctrl+U" Click="CheckUpdatesClick" />
+                            <MenuItem Tag="updates" Header="Check for updates…" Click="CheckUpdatesClick" />
                             <MenuItem x:Name="AutomaticUpdatesMenu" Header="Check automatically" IsCheckable="True" Click="AutomaticUpdatesClick" />
                             <Separator />
-                            <MenuItem Header="View releases on GitHub" Click="ViewReleasesClick" />
+                            <MenuItem Tag="releases" Header="View releases on GitHub" Click="ViewReleasesClick" />
                             <MenuItem x:Name="VersionMenu" IsEnabled="False" />
                         </MenuItem>
                     </Menu>

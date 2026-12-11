@@ -307,7 +307,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border x:Name="Lane" Height="{Binding Height}" Background="{DynamicResource TrackBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-                                <ItemsControl ItemsSource="{Binding Clips}" Margin="0,2" ItemTemplate="{StaticResource ClipTemplate}">
+                                <ItemsControl ItemsSource="{Binding VisibleClips}" Margin="0,2" ItemTemplate="{StaticResource ClipTemplate}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <Canvas />
