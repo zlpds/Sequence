@@ -400,7 +400,34 @@ internal static class EngineChecks
         Check(Process.ExitCode == 0, Errors);
     }
 
-    internal static void Step(string Name) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {Name}");
+    private static (string Name, DateTime Since) Current;
+    private static Timer? Watchdog;
+
+    internal static void Step(string Name)
+    {
+        Current = (Name, DateTime.Now);
+        Console.WriteLine($"{DateTime.Now:HH:mm:ss} {Name}");
+        Watchdog ??= new Timer(_ =>
+        {
+            if (DateTime.Now - Current.Since < TimeSpan.FromSeconds(60))
+            {
+                return;
+            }
+
+            object? Slots = typeof(MediaImportService).GetField("ProbeWorkers", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null);
+            Console.WriteLine($"  still on {Current.Name} after {(DateTime.Now - Current.Since).TotalSeconds:0}s, free import slots {(Slots as SemaphoreSlim)?.CurrentCount}");
+            foreach (Process Tool in Process.GetProcesses().Where(Item => Item.ProcessName is "ffmpeg" or "ffprobe"))
+            {
+                try
+                {
+                    Console.WriteLine($"  {Tool.ProcessName} {Tool.Id} started {Tool.StartTime:HH:mm:ss} cpu {Tool.TotalProcessorTime.TotalSeconds:0.0}s priority {Tool.PriorityClass}");
+                }
+                catch (Exception Error) when (Error is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                }
+            }
+        }, null, 60_000, 60_000);
+    }
 
     private static void Check(bool Condition, string Message)
     {
