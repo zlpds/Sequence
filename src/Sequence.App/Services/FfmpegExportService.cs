@@ -123,6 +123,7 @@ public sealed partial class FfmpegExportService
         };
 
         Process.Start();
+        Scheduler.Lower(Process, ProcessPriorityClass.BelowNormal);
         Process.BeginErrorReadLine();
         try
         {

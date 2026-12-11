@@ -17,6 +17,7 @@ public partial class App : Application
         }
 
         ThemeService.LoadSaved();
+        _ = Task.Run(() => Engine.ProxyService.Trim(Engine.EngineSettings.Current.CacheDiskBytes));
         MainWindow = new MainWindow();
         MainWindow.Show();
     }

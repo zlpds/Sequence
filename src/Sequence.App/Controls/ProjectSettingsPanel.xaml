@@ -1,7 +1,8 @@
 <UserControl x:Class="Sequence.App.Controls.ProjectSettingsPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:engine="clr-namespace:Sequence.App.Engine">
     <UserControl.Resources>
         <x:Array x:Key="FrameRates" Type="sys:Double">
             <sys:Double>23.976</sys:Double>
@@ -32,6 +33,12 @@
             <sys:String>Intel Quick Sync</sys:String>
             <sys:String>AMD AMF</sys:String>
             <sys:String>CPU (libx264)</sys:String>
+        </x:Array>
+        <x:Array x:Key="PreviewQualities" Type="sys:String">
+            <sys:String>Auto</sys:String>
+            <sys:String>Full</sys:String>
+            <sys:String>Half</sys:String>
+            <sys:String>Quarter</sys:String>
         </x:Array>
         <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
             <Setter Property="Margin" Value="0,10,0,4" />
@@ -74,6 +81,13 @@
             <ComboBox ItemsSource="{StaticResource SampleRates}" SelectedItem="{Binding AudioSampleRate}" />
             <TextBlock Text="Channels" Style="{StaticResource Label}" />
             <ComboBox ItemsSource="{StaticResource Channels}" SelectedItem="{Binding ChannelLayout}" />
+
+            <TextBlock Text="Playback" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
+            <TextBlock Text="Preview quality" Style="{StaticResource Label}" />
+            <ComboBox ItemsSource="{StaticResource PreviewQualities}" SelectedItem="{Binding PreviewQuality}" />
+            <TextBlock Text="Auto matches the viewer's size and steps down if the computer falls behind. Export always renders at full quality." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            <CheckBox Content="Use proxies for large videos" IsChecked="{Binding UseProxies}" Margin="0,12,0,0" />
+            <TextBlock Text="Makes small copies of videos taller than 540 pixels in the background, so scrubbing and playback stay smooth. Export uses the originals." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
         </StackPanel>
 
         <StackPanel Grid.Column="2">
@@ -88,6 +102,14 @@
             <TextBlock Text="Render threads" Style="{StaticResource Label}" />
             <TextBox Text="{Binding RenderThreads, UpdateSourceTrigger=LostFocus}" />
             <TextBlock Text="0 lets FFmpeg use every core." Style="{StaticResource Hint}" Margin="0,6,0,0" />
+
+            <TextBlock Text="This computer" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
+            <CheckBox Content="Hardware video decoding" IsChecked="{Binding HardwareDecoding, Source={x:Static engine:EngineSettings.Current}}" Margin="0,8,0,0" />
+            <TextBlock Text="Frame memory (MB)" Style="{StaticResource Label}" />
+            <TextBox Text="{Binding FrameMemoryMegabytes, Source={x:Static engine:EngineSettings.Current}, UpdateSourceTrigger=LostFocus}" />
+            <TextBlock Text="Disk space for proxies and audio copies (GB)" Style="{StaticResource Label}" />
+            <TextBox Text="{Binding CacheDiskGigabytes, Source={x:Static engine:EngineSettings.Current}, UpdateSourceTrigger=LostFocus}" />
+            <TextBlock Text="These apply to every project on this computer. The oldest copies are removed first when the disk limit is reached." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
         </StackPanel>
     </Grid>
 </UserControl>

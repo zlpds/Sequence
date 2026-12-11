@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
+using Sequence.App.Engine;
 using Sequence.App.Models;
 
 namespace Sequence.App.Services;
@@ -34,7 +35,7 @@ public sealed class MediaImportService
 
     private static readonly string ThumbnailFolder = Path.Combine(Config.DataFolder, "Thumbnails");
 
-    private static readonly string AudioFolder = Path.Combine(Config.DataFolder, "Audio");
+    internal static readonly string AudioFolder = Path.Combine(Config.DataFolder, "Audio");
 
     public IReadOnlyList<MediaAsset> ChooseFiles()
     {
@@ -312,9 +313,11 @@ public sealed class MediaImportService
     private static async Task<float[]> ReadPeaksAsync(string FileName, IEnumerable<string> Arguments, int SamplesPerPeak)
     {
         ProcessStartInfo StartInfo = StartInfoFor(FileName, Arguments);
+        using IDisposable Turn = await Scheduler.BackgroundAsync();
         try
         {
             using Process Process = Process.Start(StartInfo)!;
+            Scheduler.Lower(Process, ProcessPriorityClass.Idle);
             Task ErrorDrain = Process.StandardError.ReadToEndAsync();
             Stream Output = Process.StandardOutput.BaseStream;
             byte[] Buffer = new byte[32 * 1024];
@@ -371,20 +374,21 @@ public sealed class MediaImportService
         }
     }
 
-    private static string CachePathFor(string FilePath, string Folder, string Extension)
+    internal static string CachePathFor(string FilePath, string Folder, string Extension)
     {
         string Stamp = File.Exists(FilePath) ? File.GetLastWriteTimeUtc(FilePath).Ticks.ToString(CultureInfo.InvariantCulture) : "";
         byte[] Hash = SHA1.HashData(Encoding.UTF8.GetBytes(FilePath.ToLowerInvariant() + Stamp));
         return Path.Combine(Folder, $"{Convert.ToHexString(Hash)}{Extension}");
     }
 
-    private static async Task<byte[]> RunAsync(string FileName, IEnumerable<string> Arguments)
+    internal static async Task<byte[]> RunAsync(string FileName, IEnumerable<string> Arguments)
     {
         ProcessStartInfo StartInfo = StartInfoFor(FileName, Arguments);
-
+        using IDisposable Turn = await Scheduler.BackgroundAsync();
         try
         {
             using Process Process = Process.Start(StartInfo)!;
+            Scheduler.Lower(Process, ProcessPriorityClass.Idle);
             using MemoryStream Output = new();
             Task ErrorDrain = Process.StandardError.ReadToEndAsync();
             await Process.StandardOutput.BaseStream.CopyToAsync(Output);

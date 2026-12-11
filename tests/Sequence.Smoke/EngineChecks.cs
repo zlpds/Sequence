@@ -53,6 +53,36 @@ internal static class EngineChecks
 
         await CheckPreviewMatchesExport(Folder);
         await CheckScrubbing(Ffmpeg, Folder);
+        await CheckProxies(Folder);
+    }
+
+    private static async Task CheckProxies(string Folder)
+    {
+        MediaAsset Large = await Probe(Path.Combine(Folder, "h264.mp4"));
+        Check(ProxyService.Wants(Large) && !ProxyService.Wants(await Probe(Path.Combine(Folder, "vfr.mp4"))), "Only videos taller than the proxy size should get proxies");
+        ProxyService.Request([Large]);
+        Stopwatch Waited = Stopwatch.StartNew();
+        while (ProxyService.Find(Large.FilePath) is null && Waited.Elapsed.TotalSeconds < 60)
+        {
+            await Task.Delay(100);
+        }
+
+        string? ProxyPath = ProxyService.Find(Large.FilePath);
+        Check(ProxyPath is not null && (await Probe(ProxyPath)).Height == Sequence.App.Config.ProxyHeight, "A proxy should be made in the background at the proxy height");
+        File.Delete(ProxyPath!);
+
+        string Cache = Path.Combine(Folder, "cache");
+        Directory.CreateDirectory(Cache);
+        for (int Index = 0; Index < 3; Index++)
+        {
+            string FilePath = Path.Combine(Cache, $"{Index}.bin");
+            File.WriteAllBytes(FilePath, new byte[1000]);
+            File.SetLastWriteTimeUtc(FilePath, DateTime.UtcNow.AddHours(Index - 3));
+            File.SetLastAccessTimeUtc(FilePath, DateTime.UtcNow.AddHours(Index - 3));
+        }
+
+        ProxyService.Trim(2000, Cache);
+        Check(!File.Exists(Path.Combine(Cache, "0.bin")) && File.Exists(Path.Combine(Cache, "2.bin")), "The disk budget should remove the oldest copies first");
     }
 
     private static async Task CheckPreviewMatchesExport(string Folder)

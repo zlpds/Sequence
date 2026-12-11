@@ -139,6 +139,19 @@ internal sealed class FrameServer : IDisposable
         }
     }
 
+    public void Reset()
+    {
+        lock (Sync)
+        {
+            foreach (Lane Lane in Lanes.ToList())
+            {
+                Close(Lane);
+            }
+        }
+
+        Clear();
+    }
+
     public void Clear()
     {
         lock (Sync)

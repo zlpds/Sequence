@@ -280,7 +280,9 @@ public partial class MainWindow : Window
     public bool ShowProjectSettings(bool ForExport)
     {
         Engine.Pause();
-        return new ProjectSettingsWindow(ViewModel, ForExport) { Owner = this }.ShowDialog() == true;
+        bool Confirmed = new ProjectSettingsWindow(ViewModel, ForExport) { Owner = this }.ShowDialog() == true;
+        Engine.ApplySettings();
+        return Confirmed;
     }
 
     private async void WindowLoaded(object Sender, RoutedEventArgs Event)

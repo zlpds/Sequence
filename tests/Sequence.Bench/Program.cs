@@ -67,6 +67,8 @@ public static class Program
             Results[$"{Name}LongestFreezeMs"] = Median(Runs.Select(Run => Run.Freeze));
         }
 
+        Results["importPlaybackLongestFreezeMs"] = ImportWhilePlaying(Window, Engine, Shown, Value(Arguments, "--ffmpeg") ?? "ffmpeg");
+
         if (Engine.HasVideo)
         {
             foreach ((string Name, double From, double Step) in new[] { ("Forward", ClipSeconds + 10, 0.04), ("Backward", ClipSeconds + 11, -0.04) })
@@ -111,6 +113,59 @@ public static class Program
         CompositionTarget.Rendering -= Record;
         Engine.Pause();
         return Samples;
+    }
+
+    private static double ImportWhilePlaying(MainWindow Window, PlaybackEngine Engine, Func<double> Shown, string Ffmpeg)
+    {
+        string Folder = Path.Combine(Path.GetTempPath(), "SequenceBench", $"import-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Folder);
+        string Source = Path.Combine(Folder, "source.mp4");
+        Encode(Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=10", "-f", "lavfi", "-i", "sine=frequency=330:duration=10",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", Source]);
+        List<string> Copies = Enumerable.Range(0, 50).Select(Index => Path.Combine(Folder, $"clip{Index:00}.mp4")).ToList();
+        foreach (string Copy in Copies)
+        {
+            File.Copy(Source, Copy);
+        }
+
+        IReadOnlyList<MediaAsset> Assets = MediaImportService.CreateAssets(Copies);
+        Task Import = Window.Editor.ImportAsync(Assets);
+        List<(double Wall, double Playhead, double Shown)> Samples = Play(Window, Engine, Shown, ClipSeconds + 5, 4500);
+        Wait(Import);
+        foreach (MediaAsset Asset in Assets)
+        {
+            Window.Editor.Project.Assets.Remove(Asset);
+        }
+
+        Pump(500);
+        foreach (string Leftover in Copies.SelectMany(Copy => new[] { MediaImportService.ThumbnailFor(Copy), MediaImportService.CachePathFor(Copy, MediaImportService.AudioFolder, ".m4a"), Copy }).Append(Source))
+        {
+            try
+            {
+                File.Delete(Leftover);
+            }
+            catch (IOException)
+            {
+            }
+        }
+        return LongestFreeze(Samples.Where(Sample => Sample.Wall > 300).ToList());
+    }
+
+    private static void Encode(string Ffmpeg, IEnumerable<string> Arguments)
+    {
+        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+        foreach (string Argument in Arguments)
+        {
+            Start.ArgumentList.Add(Argument);
+        }
+
+        using Process Encoder = Process.Start(Start)!;
+        string Errors = Encoder.StandardError.ReadToEnd();
+        Encoder.WaitForExit();
+        if (Encoder.ExitCode != 0)
+        {
+            throw new InvalidOperationException(Errors);
+        }
     }
 
     private static double LongestFreeze(List<(double Wall, double Playhead, double Shown)> Samples)

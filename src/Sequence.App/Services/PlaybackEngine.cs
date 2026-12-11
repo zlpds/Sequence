@@ -59,6 +59,11 @@ public sealed class PlaybackEngine : IDisposable
     private bool AudioSeekPending;
     private bool WaitingForVideo;
     private bool LastComplete = true;
+    private bool UsingProxies;
+    private ProjectState? ProxyProject;
+    private int ProxyAssets;
+    private int AutoDrop;
+    private double RenderMilliseconds;
 
     public PlaybackEngine(MainViewModel ViewModel, Image? Screen)
     {
@@ -70,9 +75,21 @@ public sealed class PlaybackEngine : IDisposable
             return;
         }
 
-        Frames = new FrameServer(Config.FrameCacheMegabytes * 1024L * 1024, ThreadPriority.AboveNormal);
+        Frames = new FrameServer(EngineSettings.Current.FrameMemoryBytes, ThreadPriority.AboveNormal)
+        {
+            AllowHardware = EngineSettings.Current.HardwareDecoding,
+            MapPath = FilePath => UsingProxies ? ProxyService.Find(FilePath) ?? FilePath : FilePath
+        };
         Frames.FrameArrived += () => FrameWaiting = true;
         Frames.FrameArrived += QueueRender;
+        ProxyService.Ready += () => Ui.BeginInvoke(() =>
+        {
+            if (UsingProxies)
+            {
+                Frames.Reset();
+                Refresh();
+            }
+        });
         Compositor = new Compositor(Frames) { TextImage = TextImage };
         Surface = new ViewerSurface();
         Screen.Source = Surface.Image;
@@ -110,6 +127,7 @@ public sealed class PlaybackEngine : IDisposable
         LastPlayhead = ViewModel.PlayheadSeconds;
         AudioSeekPending |= Restarted;
         ViewModel.IsPlaying = true;
+        Scheduler.Playing = true;
         UseFrameClock(true);
         WaitForVideo();
     }
@@ -122,12 +140,31 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         ViewModel.IsPlaying = false;
+        Scheduler.Playing = false;
         UseFrameClock(false);
         WaitingForVideo = false;
         ViewModel.PlayheadSeconds = Math.Min(ViewModel.DurationSeconds, Clock.Pause());
         StopVoices();
         LastPlayhead = ViewModel.PlayheadSeconds;
         LastSignature = 0;
+    }
+
+    public void ApplySettings()
+    {
+        if (Frames is null)
+        {
+            return;
+        }
+
+        Frames.Budget = EngineSettings.Current.FrameMemoryBytes;
+        if (Frames.AllowHardware != EngineSettings.Current.HardwareDecoding)
+        {
+            Frames.AllowHardware = EngineSettings.Current.HardwareDecoding;
+            Frames.Reset();
+        }
+
+        AutoDrop = 0;
+        Refresh();
     }
 
     public void Refresh()
@@ -220,6 +257,11 @@ public sealed class PlaybackEngine : IDisposable
         LastPlayhead = ViewModel.PlayheadSeconds;
         ViewModel.UpdateViewer();
         RenderVideo();
+        if (WaitingForVideo && ViewModel.IsPlaying && LastComplete)
+        {
+            StartClock();
+        }
+
         if (!WaitingForVideo)
         {
             SyncAudio();
@@ -258,6 +300,7 @@ public sealed class PlaybackEngine : IDisposable
         ProjectState Project = ViewModel.Project;
         double Time = ViewModel.PlayheadSeconds;
         bool Playing = ViewModel.IsPlaying;
+        UpdateProxies(Project);
         List<Layer> Layers = RenderPlan.At(Project, Time);
         List<Demand> Demands = Compositor.Demands(Project, Layers, Playing ? Config.PlaybackLookaheadSeconds : 0);
         if (Playing || WaitingForVideo)
@@ -275,8 +318,18 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         FrameWaiting = false;
+        long Started = Stopwatch.GetTimestamp();
         bool Complete = Surface.Present(Width, Height, Target => Compositor.Render(Project, Layers, Target, Width, Height, (Clip, SourceTime) => Frames.Find(Clip.FilePath, SourceTime)));
         LastComplete = Complete;
+        if (Playing && Complete)
+        {
+            RenderMilliseconds = RenderMilliseconds * 0.9 + Stopwatch.GetElapsedTime(Started).TotalMilliseconds * 0.1;
+            if (RenderMilliseconds > Config.PreviewRenderBudgetMilliseconds && AutoDrop < 2)
+            {
+                AutoDrop++;
+                RenderMilliseconds = 0;
+            }
+        }
         if (Complete)
         {
             LastSignature = Current;
@@ -308,7 +361,30 @@ public sealed class PlaybackEngine : IDisposable
 
         double Shown = Screen.TransformToAncestor(Source.RootVisual).TransformBounds(new Rect(Screen.RenderSize)).Width * Source.CompositionTarget.TransformToDevice.M11;
         double Needed = Shown / Math.Max(1, Project.CanvasWidth);
-        return Needed > 0.5 ? 1 : Needed > 0.25 ? 0.5 : 0.25;
+        double Scale = Needed > 0.5 ? 1 : Needed > 0.25 ? 0.5 : 0.25;
+        return Math.Max(0.25, Scale / (1 << AutoDrop));
+    }
+
+    private void UpdateProxies(ProjectState Project)
+    {
+        if (Frames is null || Project.UseProxies == UsingProxies && Project == ProxyProject && (!UsingProxies || Project.Assets.Count == ProxyAssets))
+        {
+            return;
+        }
+
+        bool Changed = Project.UseProxies != UsingProxies || Project != ProxyProject;
+        (UsingProxies, ProxyProject, ProxyAssets) = (Project.UseProxies, Project, Project.Assets.Count);
+        if (UsingProxies)
+        {
+            ProxyService.Request(Project.Assets);
+        }
+
+        if (Changed)
+        {
+            AutoDrop = 0;
+            Frames.Reset();
+            LastSignature = 0;
+        }
     }
 
     private int Signature(List<Layer> Layers, int Width, int Height)

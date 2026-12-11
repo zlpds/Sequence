@@ -18,6 +18,7 @@ public partial class ProjectSettingsWindow : Window
         this.Project = Project;
         DataContext = Project;
         ExportSection.Visibility = Visibility.Collapsed;
+        Closed += (_, _) => Engine.EngineSettings.Current.Save();
     }
 
     public ProjectSettingsWindow(MainViewModel ViewModel, bool ForExport) : this(ViewModel.Project)
