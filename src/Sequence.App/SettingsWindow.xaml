@@ -1,0 +1,72 @@
+<Window x:Class="Sequence.App.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:app="clr-namespace:Sequence.App"
+        xmlns:engine="clr-namespace:Sequence.App.Engine"
+        Title="Settings"
+        Style="{StaticResource AppWindow}"
+        Width="560"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+            <Setter Property="Margin" Value="0,10,0,4" />
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
+        <StackPanel>
+            <DockPanel Height="40" Background="{DynamicResource PanelHeaderBrush}" LastChildFill="False">
+                <TextBlock Text="Settings" Style="{StaticResource PanelTitle}" Margin="16,0" />
+                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" IsCancel="True" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+            </DockPanel>
+
+            <Grid Margin="20,14,20,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="28" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Look" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                    <TextBlock Text="Theme" Style="{StaticResource Label}" />
+                    <ComboBox x:Name="Theme" ItemsSource="{x:Static app:Config.Themes}" SelectionChanged="ThemeChanged" />
+
+                    <TextBlock Text="Keys" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
+                    <Button Content="Keyboard shortcuts…" HorizontalAlignment="Left" Margin="0,10,0,0" Click="ShortcutsClick" />
+                    <TextBlock Text="Rebind any command, or start from the Premiere Pro or DaVinci Resolve layout." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+
+                    <TextBlock Text="Updates" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
+                    <CheckBox x:Name="AutomaticUpdates" Content="Check for updates when Sequence starts" Margin="0,10,0,0" Click="AutomaticUpdatesClick" />
+                    <StackPanel Visibility="{Binding Source={x:Static engine:EngineSettings.DiscordAvailable}, Converter={StaticResource BooleanToVisibility}}">
+                        <TextBlock Text="Discord" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
+                        <CheckBox x:Name="Discord" Content="Show what I'm doing in Discord" IsChecked="{Binding DiscordPresence, Source={x:Static engine:EngineSettings.Current}}" Margin="0,10,0,0" />
+                        <CheckBox Content="Include the project name" IsChecked="{Binding DiscordShowProject, Source={x:Static engine:EngineSettings.Current}}" Margin="22,6,0,0"
+                                  IsEnabled="{Binding IsChecked, ElementName=Discord}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="This computer" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                    <CheckBox Content="Hardware video decoding" IsChecked="{Binding HardwareDecoding, Source={x:Static engine:EngineSettings.Current}}" Margin="0,10,0,0" />
+                    <TextBlock Text="Frame memory (MB)" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding FrameMemoryMegabytes, Source={x:Static engine:EngineSettings.Current}, UpdateSourceTrigger=LostFocus}" />
+                    <TextBlock Text="Disk space for proxies and audio copies (GB)" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding CacheDiskGigabytes, Source={x:Static engine:EngineSettings.Current}, UpdateSourceTrigger=LostFocus}" />
+                    <TextBlock Text="The oldest copies are removed first when the disk limit is reached." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+
+            <DockPanel Margin="20,22,20,18" LastChildFill="False">
+                <Button DockPanel.Dock="Right" Content="Done" Style="{StaticResource AccentButton}" Padding="20,0" IsDefault="True" Click="DoneClick" />
+                <TextBlock Text="These apply to every project on this computer." Style="{StaticResource Hint}" VerticalAlignment="Center" />
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -1,0 +1,35 @@
+using System.Windows;
+using System.Windows.Controls;
+using Sequence.App.Services;
+
+namespace Sequence.App;
+
+public partial class SettingsWindow : Window
+{
+    private readonly UpdateService Updates;
+    private readonly CommandTable Commands;
+
+    public SettingsWindow(UpdateService Updates, CommandTable Commands)
+    {
+        InitializeComponent();
+        this.Updates = Updates;
+        this.Commands = Commands;
+        Theme.SelectedItem = ThemeService.Current;
+        AutomaticUpdates.IsChecked = Updates.CheckAutomatically;
+        Closed += (_, _) => Engine.EngineSettings.Current.Save();
+    }
+
+    private void ThemeChanged(object Sender, SelectionChangedEventArgs Event)
+    {
+        if (IsLoaded && Theme.SelectedItem is string Name)
+        {
+            ThemeService.Apply(Name);
+        }
+    }
+
+    private void AutomaticUpdatesClick(object Sender, RoutedEventArgs Event) => Updates.SetCheckAutomatically(AutomaticUpdates.IsChecked == true);
+
+    private void ShortcutsClick(object Sender, RoutedEventArgs Event) => new KeyboardShortcutsWindow(Commands) { Owner = this }.ShowDialog();
+
+    private void DoneClick(object Sender, RoutedEventArgs Event) => Close();
+}

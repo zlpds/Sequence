@@ -310,6 +310,13 @@ public partial class MainWindow : Window
         return Confirmed;
     }
 
+    public void ShowSettings()
+    {
+        new SettingsWindow(UpdateService, Commands) { Owner = this }.ShowDialog();
+        Engine.ApplySettings();
+        _ = Presence.SetEnabledAsync(Sequence.App.Engine.EngineSettings.Current.DiscordPresence);
+    }
+
     private void UpdatePresence()
     {
         if (!Sequence.App.Engine.EngineSettings.Current.DiscordPresence)
@@ -964,6 +971,7 @@ public partial class MainWindow : Window
             Make("export-clip", "Export selected clip", "File", () => Export(ExportScope.Clip), []),
             Make("render-queue", "Render queue", "File", () => RenderQueueClick(this, None), [], Anywhere: true),
             Make("project-settings", "Project settings", "File", () => ShowProjectSettings(false), []),
+            Make("settings", "Settings", "General", ShowSettings, ["Ctrl+,"], Anywhere: true),
             Make("updates", "Check for updates", "Help", () => _ = CheckForUpdatesAsync(true), ["Ctrl+U"], Anywhere: true),
             Make("plugins", "Manage plugins", "Plugins", () => ManagePluginsClick(this, None), [], Anywhere: true),
             Make("undo", "Undo", "Edit", ViewModel.Undo, ["Ctrl+Z"]),

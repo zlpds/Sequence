@@ -45,6 +45,8 @@
                           Fill="{DynamicResource AccentBrush}" Height="15" Stretch="Uniform" Margin="0,0,10,0" />
                     <Button x:Name="HomeButton" Content="&#xE80F;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="All projects" AutomationProperties.Name="All projects"
                             Click="HomeClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <Button Content="&#xE713;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings"
+                            Tag="settings" Click="CommandClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <Button Content="&#xE895;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="Check for updates (Ctrl+U)" AutomationProperties.Name="Check for updates"
                             Click="CheckUpdatesClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <Menu x:Name="EditorMenu" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
@@ -68,6 +70,7 @@
                             <MenuItem Tag="render-queue" Header="Render queue…" Click="RenderQueueClick" />
                             <Separator />
                             <MenuItem Tag="project-settings" Header="Project settings…" Click="ProjectSettingsClick" />
+                            <MenuItem Tag="settings" Header="Settings…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="exit" Header="Exit" Click="CloseWindowClick" />
                         </MenuItem>
@@ -167,7 +170,7 @@
                              FontWeight="SemiBold"
                              ToolTip="Project name"
                              shell:WindowChrome.IsHitTestVisibleInChrome="True" />
-                    <Button Content="&#xE713;" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="12" ToolTip="Project settings" AutomationProperties.Name="Project settings"
+                    <Button Content="&#xE9E9;" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="12" ToolTip="Project settings" AutomationProperties.Name="Project settings"
                             Click="ProjectSettingsClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <TextBlock Text="{Binding Project.FormatLabel}" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
                 </StackPanel>

@@ -96,7 +96,7 @@
                                     </Grid>
                                 </Border>
                                 <DockPanel Grid.Row="1" Margin="12,9,6,10">
-                                    <Button DockPanel.Dock="Right" Content="&#xE713;" Style="{StaticResource IconButton}" VerticalAlignment="Center"
+                                    <Button DockPanel.Dock="Right" Content="&#xE9E9;" Style="{StaticResource IconButton}" VerticalAlignment="Center"
                                             ToolTip="Project settings" AutomationProperties.Name="Project settings" Click="SettingsClick" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />

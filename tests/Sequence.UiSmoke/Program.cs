@@ -47,6 +47,11 @@ public static class Program
         Pump(300);
         CheckCommands(Window);
         CheckDiscord();
+        if (Window.Commands.Find("settings") is not { Anywhere: true, CanRun: null })
+        {
+            throw new InvalidOperationException("Settings should open from the projects screen");
+        }
+
         Render(Window, Path.ChangeExtension(Arguments[0], ".library.png"));
         Window.ShowEditor();
 
@@ -82,6 +87,7 @@ public static class Program
         Render(new FormatWindow(Editor), Path.ChangeExtension(Arguments[0], ".format.png"));
         Render(new ProjectSettingsWindow(Editor, true), Path.ChangeExtension(Arguments[0], ".export.png"));
         Render(new ProjectSettingsWindow(Editor, false), Path.ChangeExtension(Arguments[0], ".settings.png"));
+        Render(new SettingsWindow(new UpdateService(), Window.Commands), Path.ChangeExtension(Arguments[0], ".app-settings.png"));
         Render(new NewProjectWindow(), Path.ChangeExtension(Arguments[0], ".new.png"));
         Render(new PluginsWindow(new PluginService(Path.GetTempPath()), Path.GetTempPath()), Path.ChangeExtension(Arguments[0], ".plugins.png"));
         RenderQueue Sample = new(Path.Combine(Path.GetTempPath(), $"SequenceQueueShot-{Guid.NewGuid():N}"));
