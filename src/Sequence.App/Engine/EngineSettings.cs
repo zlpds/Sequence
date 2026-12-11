@@ -12,8 +12,8 @@ public sealed class EngineSettings
     public bool CompatibilityMode { get; set; }
     public int FrameMemoryMegabytes { get; set; } = Config.FrameCacheMegabytes;
     public int CacheDiskGigabytes { get; set; } = Config.CacheDiskGigabytes;
-    public bool DiscordPresence { get; set; }
-    public bool DiscordShowProject { get; set; }
+    public bool DiscordPresence { get; set; } = true;
+    public bool DiscordShowProject { get; set; } = true;
 
     public static bool DiscordAvailable => Config.DiscordApplicationId.Length > 0;
 

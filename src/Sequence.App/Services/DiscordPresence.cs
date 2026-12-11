@@ -12,7 +12,7 @@ public sealed class DiscordPresence : IDisposable
     private readonly SemaphoreSlim Gate = new(1, 1);
     private readonly long Started = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     private NamedPipeClientStream? Pipe;
-    private (string Details, string State)? Wanted;
+    private (string Details, string State, string Image)? Wanted;
     private DateTime NextAttempt = DateTime.MinValue;
     private bool Enabled;
 
@@ -32,9 +32,9 @@ public sealed class DiscordPresence : IDisposable
         return Enabled ? SendAsync() : DisconnectAsync();
     }
 
-    public Task ShowAsync(string Details, string State)
+    public Task ShowAsync(string Details, string State, string Image = "editing")
     {
-        Wanted = (Details, State);
+        Wanted = (Details, State, Image);
         return Enabled ? SendAsync() : Task.CompletedTask;
     }
 
@@ -62,7 +62,13 @@ public sealed class DiscordPresence : IDisposable
                 args = new
                 {
                     pid = Environment.ProcessId,
-                    activity = new { details = Activity.Details, state = Activity.State, timestamps = new { start = Started } }
+                    activity = new
+                    {
+                        details = Activity.Details,
+                        state = Activity.State,
+                        timestamps = new { start = Started },
+                        assets = new { large_image = "sequence", large_text = $"Sequence {UpdateService.CurrentVersionText}", small_image = Activity.Image, small_text = Activity.State }
+                    }
                 }
             };
             await WriteAsync(1, Payload);

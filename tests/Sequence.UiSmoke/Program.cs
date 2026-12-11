@@ -164,6 +164,7 @@ public static class Program
         Check(!Closed.IsConnected && Clock.ElapsedMilliseconds < 3000, $"Discord being closed shouldn't cause errors or long waits, it took {Clock.ElapsedMilliseconds} ms");
 
         List<int> Opcodes = [];
+        List<string> Bodies = [];
         using System.IO.Pipes.NamedPipeServerStream Server = new($"{Prefix}0", System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
         Task Listener = Task.Run(async () =>
         {
@@ -180,11 +181,12 @@ public static class Program
                     return;
                 }
 
-                int Length = BitConverter.ToInt32(Header, 4);
-                await Server.ReadExactlyAsync(new byte[Length]);
+                byte[] Body = new byte[BitConverter.ToInt32(Header, 4)];
+                await Server.ReadExactlyAsync(Body);
                 lock (Opcodes)
                 {
                     Opcodes.Add(BitConverter.ToInt32(Header, 0));
+                    Bodies.Add(System.Text.Encoding.UTF8.GetString(Body));
                 }
 
                 if (BitConverter.ToInt32(Header, 0) == 0)
@@ -195,7 +197,7 @@ public static class Program
             }
         });
         using DiscordPresence Open = new("123", Prefix);
-        Wait(Open.ShowAsync("Editing a project", "Cutting"));
+        Wait(Open.ShowAsync("Editing a project", "Cutting", "editing"));
         Wait(Open.SetEnabledAsync(true));
         Check(Open.IsConnected, "Turning Discord on should connect");
         Wait(Open.SetEnabledAsync(false));
@@ -204,6 +206,7 @@ public static class Program
         lock (Opcodes)
         {
             Check(Opcodes.SequenceEqual([0, 1, 1]), $"Discord should get a handshake, the activity and a clear, got {string.Join(",", Opcodes)}");
+            Check(Bodies[1].Contains("\"large_image\":\"sequence\"") && Bodies[1].Contains("\"small_image\":\"editing\""), $"The activity should name its art, got {Bodies[1]}");
         }
     }
 

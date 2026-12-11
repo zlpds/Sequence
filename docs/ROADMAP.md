@@ -41,7 +41,7 @@ Stage 5  Sound              P6 (can start alongside Stage 2, see below)
 Stage 6  Opening up         P11, P10.3-4, P9.4-5, P12.4
 ```
 
-**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. It's done: project format versioning, the benchmark (P12.1), the fixture set, CI and unit-style checks for timeline edits and the export graph (P12.2), the profiling routine (P12.3), the drawn timeline (P2.1: 10,000 clips across 20 tracks scroll in 1.9 ms and zoom in 3.9 ms per step), the command table, palette and rebindable shortcuts (P3.2), and Discord Rich Presence (P3.1), which uses Sequence's own Discord application and stays off until it's switched on in Settings.
+**Stage 1** is cheap, independent work that pays off right away and gives us the measurements Stage 2 needs. It's done: project format versioning, the benchmark (P12.1), the fixture set, CI and unit-style checks for timeline edits and the export graph (P12.2), the profiling routine (P12.3), the drawn timeline (P2.1: 10,000 clips across 20 tracks scroll in 1.9 ms and zoom in 3.9 ms per step), the command table, palette and rebindable shortcuts (P3.2), and Discord Rich Presence (P3.1), which uses Sequence's own Discord application and is on by default, with the project name; both can be turned off in Settings. The art for the Discord application is in [discord](discord).
 
 **Stage 2** is the critical path. Masks, color grading, motion graphics, real-time effects and true preview-to-export matching (P5, P7, P4, P10.5) all need a compositor that preview and export share. Building effects on the current split engines means building them twice.
 
@@ -125,7 +125,7 @@ Today: every action is a command with rebindable shortcuts (Sequence, Premiere P
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
-| 1 | Discord Rich Presence | Talk to Discord over its local IPC pipe, no SDK needed. Shows "Editing", "Exporting 43%" or idle, with elapsed time. Off by default; project names stay hidden unless switched on | Toggling it in settings connects and disconnects cleanly, and having Discord closed causes no errors or delays |
+| 1 | Discord Rich Presence | Talk to Discord over its local IPC pipe, no SDK needed. Shows "Editing", "Exporting 43%" or idle, with elapsed time. On by default with the project name, both switchable in Settings | Toggling it in settings connects and disconnects cleanly, and having Discord closed causes no errors or delays |
 | 2 | Shortcuts, command search, macros | Move every action into a command table; shortcuts read from that table and save per user; add a command palette (Ctrl+Shift+P); presets for Premiere and Resolve layouts | Every menu action is reachable from the palette and rebindable, and conflicts are reported when you bind |
 | 3 | Inspector | Edit shared properties across a multi-selection; type expressions such as `+10` or `*2` into number fields; right-click to reset | Changing one field on 20 selected clips is one undo step |
 | 4 | Viewer manipulation | Transform handles for position, scale and rotation; alignment guides to frame edges, centre and other layers; anchor points | Handles match the exported result to the pixel at 100% zoom |
