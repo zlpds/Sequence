@@ -4,6 +4,7 @@ using Vortice.Direct3D11;
 using static Flyleaf.FFmpeg.Raw;
 using ID3D11Device = Vortice.Direct3D11.ID3D11Device;
 using ID3D11DeviceContext = Vortice.Direct3D11.ID3D11DeviceContext;
+using ID3D11Texture2D = Vortice.Direct3D11.ID3D11Texture2D;
 
 namespace Sequence.App.Engine;
 
@@ -18,6 +19,9 @@ internal static unsafe class Gpu
     public static ID3D11Device Device { get; private set; } = null!;
     public static ID3D11DeviceContext Context { get; private set; } = null!;
     public static AVBufferRef* HardwareDevice { get; private set; }
+    public static AVBufferRef* SeparateHardwareDevice { get; private set; }
+    public static ID3D11Device? DecodeDevice { get; private set; }
+    public static ID3D11DeviceContext? DecodeContext { get; private set; }
     public static bool IsReady { get; private set; }
     public static bool IsHardware { get; private set; }
     public static bool IsSoftware => IsReady && !IsHardware;
@@ -91,7 +95,13 @@ internal static unsafe class Gpu
                     }
 
                     IsHardware = Driver == DriverType.Hardware;
-                    HardwareDevice = Flags.HasFlag(DeviceCreationFlags.VideoSupport) ? CreateHardwareDevice(Device, Context) : null;
+                    if (Flags.HasFlag(DeviceCreationFlags.VideoSupport))
+                    {
+                        HardwareDevice = CreateHardwareDevice(Device, Context);
+                        (DecodeDevice, DecodeContext) = CreateDecodeDevice(Flags);
+                        SeparateHardwareDevice = DecodeDevice is null ? null : CreateHardwareDevice(DecodeDevice, DecodeContext!);
+                    }
+
                     IsReady = true;
                     break;
                 }
@@ -128,6 +138,33 @@ internal static unsafe class Gpu
 
     public static bool SupportsP010 => P010Value ??= Device.CheckFormatSupport(Vortice.DXGI.Format.P010) is var Support
         && Support.HasFlag(FormatSupport.Texture2D) && Support.HasFlag(FormatSupport.ShaderSample);
+
+    private static (ID3D11Device?, ID3D11DeviceContext?) CreateDecodeDevice(DeviceCreationFlags Flags)
+    {
+        try
+        {
+            using Vortice.DXGI.IDXGIDevice Graphics = Device.QueryInterface<Vortice.DXGI.IDXGIDevice>();
+            using Vortice.DXGI.IDXGIAdapter Adapter = Graphics.GetAdapter();
+            if (D3D11.D3D11CreateDevice(Adapter, DriverType.Unknown, Flags, Levels, out ID3D11Device? Decoder).Failure || Decoder is null)
+            {
+                return (null, null);
+            }
+
+            using (ID3D11Multithread Multithread = Decoder.QueryInterface<ID3D11Multithread>())
+            {
+                Multithread.SetMultithreadProtected(true);
+            }
+
+            using ID3D11Texture2D Probe = Decoder.CreateTexture2D(new Texture2DDescription(Vortice.DXGI.Format.NV12, 64, 64, 1, 1, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, 1, 0, ResourceOptionFlags.Shared));
+            using Vortice.DXGI.IDXGIResource Shared = Probe.QueryInterface<Vortice.DXGI.IDXGIResource>();
+            using ID3D11Texture2D Opened = Device.OpenSharedResource<ID3D11Texture2D>(Shared.SharedHandle);
+            return (Decoder, Decoder.ImmediateContext);
+        }
+        catch (SharpGen.Runtime.SharpGenException)
+        {
+            return (null, null);
+        }
+    }
 
     internal static AVBufferRef* CreateHardwareDevice(ID3D11Device Device, ID3D11DeviceContext Context)
     {

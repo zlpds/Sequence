@@ -147,10 +147,10 @@ internal sealed class Scopes : IDisposable
     public Scopes()
     {
         ID3D11Device Device = Gpu.Device;
-        ScatterShader = Device.CreateVertexShader(Compiler.Compile(Code, "Scatter", "Scopes.hlsl", "vs_4_0").ToArray());
-        SplatShader = Device.CreatePixelShader(Compiler.Compile(Code, "Splat", "Scopes.hlsl", "ps_4_0").ToArray());
-        PlaceShader = Device.CreateVertexShader(Compiler.Compile(Code, "Place", "Scopes.hlsl", "vs_4_0").ToArray());
-        ShowShader = Device.CreatePixelShader(Compiler.Compile(Code, "Show", "Scopes.hlsl", "ps_4_0").ToArray());
+        ScatterShader = Device.CreateVertexShader(ShaderCache.Compile(Code, "Scatter", "Scopes.hlsl", "vs_4_0"));
+        SplatShader = Device.CreatePixelShader(ShaderCache.Compile(Code, "Splat", "Scopes.hlsl", "ps_4_0"));
+        PlaceShader = Device.CreateVertexShader(ShaderCache.Compile(Code, "Place", "Scopes.hlsl", "vs_4_0"));
+        ShowShader = Device.CreatePixelShader(ShaderCache.Compile(Code, "Show", "Scopes.hlsl", "ps_4_0"));
         Constants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<Settings>(), BindFlags.ConstantBuffer, ResourceUsage.Default));
         Additive = Device.CreateBlendState(new BlendDescription(Blend.One, Blend.One));
         Opaque = Device.CreateBlendState(BlendDescription.Opaque);

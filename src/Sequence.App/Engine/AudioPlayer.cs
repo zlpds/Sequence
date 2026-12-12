@@ -10,15 +10,17 @@ internal sealed unsafe class AudioPlayer : IDisposable
 {
     private const int BlockFrames = 480;
     private const int Queued = 4;
+    private const int Ring = Queued * 2;
     private readonly IXAudio2 Device;
     private readonly IXAudio2MasteringVoice Master;
     private readonly IXAudio2SourceVoice Voice;
-    private readonly nint[] Buffers = new nint[Queued];
+    private readonly nint[] Buffers = new nint[Ring];
     private readonly float[] Block = new float[BlockFrames * AudioMixer.Channels];
-    private readonly AutoResetEvent Drained = new(false);
+    private readonly AutoResetEvent Wake = new(false);
     private readonly object Gate = new();
-    private Thread? Feeder;
+    private readonly Thread Feeder;
     private volatile bool Running;
+    private volatile bool Closed;
     private int Slot;
     private double Position;
     private double Step = 1;
@@ -34,10 +36,13 @@ internal sealed unsafe class AudioPlayer : IDisposable
         Device = XAudio2.XAudio2Create();
         Master = Device.CreateMasteringVoice(AudioMixer.Channels, AudioMixer.Rate);
         Voice = Device.CreateSourceVoice(WaveFormat.CreateIeeeFloatWaveFormat(AudioMixer.Rate, AudioMixer.Channels), false);
-        for (int Index = 0; Index < Queued; Index++)
+        for (int Index = 0; Index < Ring; Index++)
         {
             Buffers[Index] = Marshal.AllocHGlobal(Block.Length * sizeof(float));
         }
+
+        Feeder = new Thread(Feed) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "Sequence audio" };
+        Feeder.Start();
     }
 
     public AudioMixer Mixer { get; }
@@ -58,52 +63,74 @@ internal sealed unsafe class AudioPlayer : IDisposable
 
     public void Play(double At, double Rate)
     {
-        Stop();
-        Mixer.Reset();
-        if (Mixer.Loudness != 0)
+        lock (Gate)
         {
-            MediaCore.LoudnessFree(Mixer.Loudness);
+            Running = false;
+            Voice.Stop();
+            Voice.FlushSourceBuffers();
+            Mixer.Reset();
+            if (Mixer.Loudness != 0)
+            {
+                MediaCore.LoudnessFree(Mixer.Loudness);
+            }
+
+            Mixer.Loudness = MediaCore.LoudnessNew(AudioMixer.Rate, AudioMixer.Channels);
+            (Position, Step, StartTime, StartSamples) = (At, Rate, At, Voice.State.SamplesPlayed);
+            Running = true;
         }
 
-        Mixer.Loudness = MediaCore.LoudnessNew(AudioMixer.Rate, AudioMixer.Channels);
-        (Position, Step, StartTime, StartSamples) = (At, Rate, At, Voice.State.SamplesPlayed);
-        Running = true;
-        Feeder = new Thread(Feed) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "Sequence audio" };
-        Feeder.Start();
         Voice.Start();
+        Wake.Set();
     }
 
     public void Stop()
     {
-        if (!Running && Feeder is null)
+        if (!Running)
         {
             return;
         }
 
-        Running = false;
-        Drained.Set();
-        Feeder?.Join();
-        Feeder = null;
+        lock (Gate)
+        {
+            Running = false;
+        }
+
         Voice.Stop();
         Voice.FlushSourceBuffers();
-        for (int Wait = 0; Wait < 50 && Voice.State.BuffersQueued > 0; Wait++)
-        {
-            Thread.Sleep(1);
-        }
     }
 
     private void Feed()
     {
-        while (Running)
+        while (!Closed)
         {
             while (Running && Voice.State.BuffersQueued < Queued)
             {
                 lock (Gate)
                 {
+                    if (!Running)
+                    {
+                        break;
+                    }
+
                     Mixer.Render(Position, Block, BlockFrames, Step);
+                    Position += BlockFrames * Step / AudioMixer.Rate;
+                    Marshal.Copy(Block, 0, Buffers[Slot], Block.Length);
+                    Voice.SubmitSourceBuffer(new AudioBuffer(Buffers[Slot], (uint)(Block.Length * sizeof(float)), BufferFlags.None));
+                    Slot = (Slot + 1) % Ring;
+                    if (++Fed % 2 == 0)
+                    {
+                        Peaks = new Dictionary<Track, double>(Mixer.Peaks);
+                        BusPeaks = new Dictionary<Guid, double>(Mixer.BusPeaks);
+                        MasterPeak = Mixer.MasterPeak;
+                    }
+
+                    if (Fed % 10 == 0 && Mixer.Loudness != 0)
+                    {
+                        Momentary = MediaCore.LoudnessRead(Mixer.Loudness, 1);
+                        ShortTerm = MediaCore.LoudnessRead(Mixer.Loudness, 2);
+                    }
                 }
 
-                Position += BlockFrames * Step / AudioMixer.Rate;
                 lock (Tap)
                 {
                     for (int Frame = 0; Frame < BlockFrames; Frame++)
@@ -112,21 +139,9 @@ internal sealed unsafe class AudioPlayer : IDisposable
                         TapCursor = (TapCursor + 1) % Tap.Length;
                     }
                 }
-
-                Marshal.Copy(Block, 0, Buffers[Slot], Block.Length);
-                Voice.SubmitSourceBuffer(new AudioBuffer(Buffers[Slot], (uint)(Block.Length * sizeof(float)), BufferFlags.None));
-                Slot = (Slot + 1) % Queued;
-                Peaks = new Dictionary<Track, double>(Mixer.Peaks);
-                BusPeaks = new Dictionary<Guid, double>(Mixer.BusPeaks);
-                MasterPeak = Mixer.MasterPeak;
-                if (++Fed % 10 == 0 && Mixer.Loudness != 0)
-                {
-                    Momentary = MediaCore.LoudnessRead(Mixer.Loudness, 1);
-                    ShortTerm = MediaCore.LoudnessRead(Mixer.Loudness, 2);
-                }
             }
 
-            Drained.WaitOne(3);
+            Wake.WaitOne(Running ? 3 : Timeout.Infinite);
         }
     }
 
@@ -154,6 +169,9 @@ internal sealed unsafe class AudioPlayer : IDisposable
     public void Dispose()
     {
         Stop();
+        Closed = true;
+        Wake.Set();
+        Feeder.Join(1000);
         Voice.DestroyVoice();
         Voice.Dispose();
         Master.DestroyVoice();

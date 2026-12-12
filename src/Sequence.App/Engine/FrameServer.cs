@@ -37,6 +37,7 @@ internal sealed class FrameServer : IDisposable
 
     public long Budget { get; set; }
     public bool AllowHardware { get; set; } = true;
+    public bool Separate { get; init; }
     public long Decoded { get; private set; }
     public long Seeks { get; private set; }
     public long CachedBytes { get { lock (Sync) { return Bytes; } } }
@@ -66,10 +67,25 @@ internal sealed class FrameServer : IDisposable
         }
     }
 
+    public double WantLockMilliseconds { get; private set; }
+
+    public (string Site, double Milliseconds) LongestHold { get; set; }
+
+    private void Note(string Site, long Since)
+    {
+        double Held = System.Diagnostics.Stopwatch.GetElapsedTime(Since).TotalMilliseconds;
+        if (Held > LongestHold.Milliseconds)
+        {
+            LongestHold = (Site, Held);
+        }
+    }
+
     public void Want(IReadOnlyList<Demand> Demands)
     {
+        long Asked = System.Diagnostics.Stopwatch.GetTimestamp();
         lock (Sync)
         {
+            WantLockMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(Asked).TotalMilliseconds;
             HashSet<Lane> Claimed = [];
             foreach (Demand Demand in Demands)
             {
@@ -196,7 +212,10 @@ internal sealed class FrameServer : IDisposable
 
         foreach (Lane Lane in Closing)
         {
-            Lane.Worker.Join(2000);
+            if ((Lane.Worker.ThreadState & ThreadState.Unstarted) == 0)
+            {
+                Lane.Worker.Join(2000);
+            }
         }
 
         Clear();
@@ -262,7 +281,7 @@ internal sealed class FrameServer : IDisposable
         Lane Lane = new() { FilePath = FilePath, Worker = null! };
         Lane.Worker = new Thread(() => Run(Lane)) { IsBackground = true, Priority = Priority, Name = $"Decoder {Path.GetFileName(FilePath)}" };
         Lanes.Add(Lane);
-        Lane.Worker.Start();
+        ThreadPool.UnsafeQueueUserWorkItem(Worker => Worker.Start(), Lane.Worker, false);
         return Lane;
     }
 
@@ -298,7 +317,9 @@ internal sealed class FrameServer : IDisposable
                 {
                     lock (Sync)
                     {
+                        long Held = System.Diagnostics.Stopwatch.GetTimestamp();
                         Missing = FirstMissing(Lane.FilePath, Math.Min(Target, Horizon), Math.Max(Target, Horizon), Horizon < Target);
+                        Note("missing", Held);
                     }
                 }
 
@@ -344,7 +365,7 @@ internal sealed class FrameServer : IDisposable
     {
         try
         {
-            Lane.Decoder ??= SourceDecoder.Open(MapPath?.Invoke(Lane.FilePath) ?? Lane.FilePath, AllowHardware && !Lane.Software);
+            Lane.Decoder ??= SourceDecoder.Open(MapPath?.Invoke(Lane.FilePath) ?? Lane.FilePath, AllowHardware && !Lane.Software, Separate);
         }
         catch (Exception Error)
         {
@@ -368,7 +389,7 @@ internal sealed class FrameServer : IDisposable
 
         while (true)
         {
-            GpuFrame? Frame = Decoder.Read();
+            GpuFrame? Frame = Decoder.Read(Horizon > Missing + GpuFrame.Tolerance ? Missing : double.NegativeInfinity);
             lock (Sync)
             {
                 if (Frame is null)
@@ -383,8 +404,10 @@ internal sealed class FrameServer : IDisposable
                     return Decoder.Position > double.NegativeInfinity;
                 }
 
+                long Held = System.Diagnostics.Stopwatch.GetTimestamp();
                 Decoded++;
                 Store(Lane.FilePath, Frame);
+                Note("store", Held);
                 Monitor.PulseAll(Sync);
                 if (Lane.Generation != Generation)
                 {
@@ -431,20 +454,29 @@ internal sealed class FrameServer : IDisposable
         }
     }
 
+    private readonly List<(long Used, string FilePath, long Key, GpuFrame Frame)> Victims = [];
+
     private void Evict()
     {
-        List<(double From, double To)> Protected = Lanes
-            .Where(Lane => !double.IsNaN(Lane.Target))
-            .Select(Lane => (Math.Min(Lane.Target, Lane.Horizon) - 0.25, Math.Max(Lane.Target, Lane.Horizon) + 0.1))
-            .ToList();
-        List<(string FilePath, long Key, GpuFrame Frame)> Candidates = Cache
-            .SelectMany(Entry => Entry.Value.Select(Item => (Entry.Key, Item.Key, Item.Value)))
-            .Where(Item => !Protected.Any(Range => Item.Value.Time >= Range.From && Item.Value.Time <= Range.To))
-            .OrderBy(Item => Item.Value.LastUsed)
-            .ToList();
-        foreach ((string FilePath, long FrameKey, GpuFrame Frame) in Candidates)
+        Victims.Clear();
+        foreach ((string FilePath, SortedList<long, GpuFrame> Frames) in Cache)
         {
-            if (Bytes <= Budget * 9 / 10)
+            IList<GpuFrame> Values = Frames.Values;
+            IList<long> Keys = Frames.Keys;
+            for (int Index = 0; Index < Values.Count; Index++)
+            {
+                if (!Protected(FilePath, Values[Index].Time))
+                {
+                    Victims.Add((Values[Index].LastUsed, FilePath, Keys[Index], Values[Index]));
+                }
+            }
+        }
+
+        Victims.Sort(static (Left, Right) => Left.Used.CompareTo(Right.Used));
+        long Goal = Budget * 85 / 100;
+        foreach ((_, string FilePath, long FrameKey, GpuFrame Frame) in Victims)
+        {
+            if (Bytes <= Goal)
             {
                 break;
             }
@@ -453,6 +485,22 @@ internal sealed class FrameServer : IDisposable
             Bytes -= Frame.Bytes;
             Doomed.Add(Frame);
         }
+
+        Victims.Clear();
+    }
+
+    private bool Protected(string FilePath, double Time)
+    {
+        foreach (Lane Lane in Lanes)
+        {
+            if (!double.IsNaN(Lane.Target) && Lane.FilePath.Equals(FilePath, StringComparison.OrdinalIgnoreCase)
+                && Time >= Math.Min(Lane.Target, Lane.Horizon) - 0.25 && Time <= Math.Max(Lane.Target, Lane.Horizon) + 0.1)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void Release()
@@ -469,11 +517,14 @@ internal sealed class FrameServer : IDisposable
             Doomed.Clear();
         }
 
-        lock (Gpu.Gate)
+        for (int Start = 0; Start < Frames.Count; Start += 8)
         {
-            foreach (GpuFrame Frame in Frames)
+            lock (Gpu.Gate)
             {
-                Frame.Dispose();
+                for (int Index = Start; Index < Math.Min(Frames.Count, Start + 8); Index++)
+                {
+                    Frames[Index].Dispose();
+                }
             }
         }
     }

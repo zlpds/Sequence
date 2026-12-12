@@ -23,8 +23,11 @@ internal sealed unsafe class SourceDecoder : IDisposable
     private bool Draining;
     private bool AtStart;
 
-    private SourceDecoder(string FilePath, bool AllowHardware)
+    private readonly bool Separate;
+
+    private SourceDecoder(string FilePath, bool AllowHardware, bool Separate)
     {
+        this.Separate = Separate && Gpu.SeparateHardwareDevice != null;
         this.FilePath = FilePath;
         FormatCallback = PickFormat;
         AVFormatContext* Opened = null;
@@ -54,9 +57,9 @@ internal sealed unsafe class SourceDecoder : IDisposable
         Codec = avcodec_alloc_context3(Decoder);
         avcodec_parameters_to_context(Codec, Stream->codecpar);
         Codec->pkt_timebase = TimeBase;
-        if (AllowHardware && Gpu.HardwareDevice != null)
+        if (AllowHardware && (this.Separate ? Gpu.SeparateHardwareDevice : Gpu.HardwareDevice) is var Hardware && Hardware != null)
         {
-            Codec->hw_device_ctx = av_buffer_ref(Gpu.HardwareDevice);
+            Codec->hw_device_ctx = av_buffer_ref(Hardware);
             Codec->get_format = FormatCallback;
             Codec->extra_hw_frames = 4;
             Codec->thread_count = 1;
@@ -84,7 +87,7 @@ internal sealed unsafe class SourceDecoder : IDisposable
     public bool Ended { get; private set; }
     public double Position { get; private set; } = double.NegativeInfinity;
 
-    public static SourceDecoder Open(string FilePath, bool AllowHardware) => new(FilePath, AllowHardware);
+    public static SourceDecoder Open(string FilePath, bool AllowHardware, bool Separate = false) => new(FilePath, AllowHardware, Separate);
 
     public void Seek(double Seconds)
     {
@@ -97,14 +100,14 @@ internal sealed unsafe class SourceDecoder : IDisposable
         Position = double.NegativeInfinity;
     }
 
-    public GpuFrame? Read()
+    public GpuFrame? Read(double SkipBefore = double.NegativeInfinity)
     {
         while (true)
         {
             int Result = avcodec_receive_frame(Codec, Frame);
             if (Result == 0)
             {
-                GpuFrame? Converted = Convert();
+                GpuFrame? Converted = Convert(SkipBefore);
                 av_frame_unref(Frame);
                 if (Converted is not null)
                 {
@@ -152,6 +155,8 @@ internal sealed unsafe class SourceDecoder : IDisposable
 
         Upload?.Dispose();
         Upload = null;
+        Copied?.Dispose();
+        Copied = null;
         fixed (AVFrame** Pointer = &Frame)
         {
             av_frame_free(Pointer);
@@ -173,7 +178,7 @@ internal sealed unsafe class SourceDecoder : IDisposable
         }
     }
 
-    private GpuFrame? Convert()
+    private GpuFrame? Convert(double SkipBefore)
     {
         long Pts = Frame->best_effort_timestamp != AV_NOPTS_VALUE ? Frame->best_effort_timestamp : Frame->pts;
         if (Pts == AV_NOPTS_VALUE)
@@ -183,6 +188,12 @@ internal sealed unsafe class SourceDecoder : IDisposable
 
         double Time = (Pts - StartTime) * (double)TimeBase.Num / TimeBase.Den;
         double Duration = Frame->duration > 0 ? Frame->duration * (double)TimeBase.Num / TimeBase.Den : FrameSeconds;
+        if (!AtStart && Time + Duration < SkipBefore - GpuFrame.Tolerance)
+        {
+            Position = Time;
+            return null;
+        }
+
         int Width = Frame->width;
         int Height = Frame->height;
         int EvenWidth = (Width + 1) & ~1;
@@ -195,8 +206,7 @@ internal sealed unsafe class SourceDecoder : IDisposable
             D3D11Texture Decoded = new((nint)Frame->data[0]);
             Format Layout = Decoded.Description.Format;
             Bits = Layout == Vortice.DXGI.Format.P010 ? 10 : 8;
-            Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(Layout, (uint)EvenWidth, (uint)EvenHeight, 1, 1, BindFlags.ShaderResource));
-            Gpu.Context.CopySubresourceRegion(Texture, 0, 0, 0, 0, Decoded, (uint)(nint)Frame->data[1], new Vortice.Mathematics.Box(0, 0, 0, EvenWidth, EvenHeight, 1));
+            Texture = Separate ? Share(Gpu.DecodeDevice!, Gpu.DecodeContext!, Decoded, Layout, EvenWidth, EvenHeight) : Copy(Decoded, Layout, EvenWidth, EvenHeight);
         }
         else
         {
@@ -223,6 +233,31 @@ internal sealed unsafe class SourceDecoder : IDisposable
         Position = Time;
         return Result;
     }
+
+    private D3D11Texture Copy(D3D11Texture Decoded, Format Layout, int Width, int Height)
+    {
+        D3D11Texture Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(Layout, (uint)Width, (uint)Height, 1, 1, BindFlags.ShaderResource));
+        Gpu.Context.CopySubresourceRegion(Texture, 0, 0, 0, 0, Decoded, (uint)(nint)Frame->data[1], new Vortice.Mathematics.Box(0, 0, 0, Width, Height, 1));
+        return Texture;
+    }
+
+    private D3D11Texture Share(Vortice.Direct3D11.ID3D11Device Device, Vortice.Direct3D11.ID3D11DeviceContext Context, D3D11Texture Decoded, Format Layout, int Width, int Height)
+    {
+        using D3D11Texture Local = Device.CreateTexture2D(new Texture2DDescription(Layout, (uint)Width, (uint)Height, 1, 1, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, 1, 0, ResourceOptionFlags.Shared));
+        Copied ??= Device.CreateQuery(new QueryDescription(QueryType.Event));
+        Context.CopySubresourceRegion(Local, 0, 0, 0, 0, Decoded, (uint)(nint)Frame->data[1], new Vortice.Mathematics.Box(0, 0, 0, Width, Height, 1));
+        Context.End(Copied);
+        Context.Flush();
+        while (!Context.IsDataAvailable(Copied))
+        {
+            Thread.Yield();
+        }
+
+        using IDXGIResource Resource = Local.QueryInterface<IDXGIResource>();
+        return Gpu.Device.OpenSharedResource<D3D11Texture>(Resource.SharedHandle);
+    }
+
+    private ID3D11Query? Copied;
 
     private D3D11Texture UploadSoftware(int Width, int Height, bool Deep)
     {

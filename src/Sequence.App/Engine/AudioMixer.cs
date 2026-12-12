@@ -204,10 +204,12 @@ internal sealed class AudioMixer : IDisposable
             }
 
             Array.Clear(TrackBuffer, 0, Length);
-            List<TimelineClip> Ordered = Track.Clips.OrderBy(Clip => Clip.Start).ToList();
-            for (int Index = 0; Index < Ordered.Count; Index++)
+            TrackOrder Order = Track.Order();
+            double Until = Start + Frames * Math.Abs(Step) / Rate;
+            double From = Step < 0 ? Start - Frames * Math.Abs(Step) / Rate : Start;
+            for (int Index = Order.FirstActive(From); Index < Order.Clips.Length && Order.Clips[Index].Start <= Math.Max(Start, Until); Index++)
             {
-                MixClip(Scene, Track, Ordered, Index, Start, Frames, Step, AnySolo);
+                MixClip(Scene, Track, Order.Clips, Index, Start, Frames, Step, AnySolo);
             }
 
             Array.Copy(TrackBuffer, DryBuffer, Length);
@@ -287,7 +289,7 @@ internal sealed class AudioMixer : IDisposable
         return Buffer;
     }
 
-    private unsafe void MixClip(ProjectState Scene, Track Track, List<TimelineClip> Ordered, int Index, double Start, int Frames, double Step, bool AnySolo)
+    private unsafe void MixClip(ProjectState Scene, Track Track, IReadOnlyList<TimelineClip> Ordered, int Index, double Start, int Frames, double Step, bool AnySolo)
     {
         TimelineClip Clip = Ordered[Index];
         if (Clip.IsFrozen || Clip.Asset is { HasAudio: false })
@@ -428,7 +430,7 @@ internal sealed class AudioMixer : IDisposable
         double VolumeFirst = Clip.ValueAt("Volume", First, Clip.Volume);
         double VolumeLast = Clip.ValueAt("Volume", Last, Clip.Volume);
         double Speed = Frames > 1 ? (SourceLast - SourceFirst) / Math.Max(1e-9, Last - First) : Clip.Speed;
-        bool Stretched = Clip.PreservePitch && Step == 1 && !Clip.Reverse && Speed > 0 && Math.Abs(Speed - 1) > 1e-3 && !Clip.Animation.Any(Key => Key.Property == "Time");
+        bool Stretched = Clip.PreservePitch && Step == 1 && !Clip.Reverse && Speed > 0 && Math.Abs(Speed - 1) > 1e-3 && Clip.KeysFor("Time").Length == 0;
         if (Stretched)
         {
             if (Voice.Stretch == 0)
@@ -470,7 +472,7 @@ internal sealed class AudioMixer : IDisposable
     private static unsafe int Collect(TimelineClip Clip, double Local, EffectSlot* Slots)
     {
         int Count = 0;
-        bool Animated(string Property) => Clip.Animation.Any(Key => Key.Property == Property);
+        bool Animated(string Property) => Clip.KeysFor(Property).Length > 0;
         double Value(string Property, double Static) => Clip.ValueAt(Property, Local, Static);
         if (Clip.LowEq != 0 || Clip.MidEq != 0 || Clip.HighEq != 0 || Animated("LowEq") || Animated("MidEq") || Animated("HighEq"))
         {

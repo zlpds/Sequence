@@ -513,7 +513,56 @@ public sealed class Track : ObservableObject
     private double MeterValue;
 
     public TrackKind Kind { get; set; }
-    public ObservableCollection<TimelineClip> Clips { get; set; } = [];
+
+    public ObservableCollection<TimelineClip> Clips
+    {
+        get => ClipsValue;
+        set
+        {
+            if (OrderHooked)
+            {
+                ClipsValue.CollectionChanged -= ClipsChanged;
+                OrderHooked = false;
+            }
+
+            ClipsValue = value;
+            TimelineEpoch.Bump();
+        }
+    }
+
+    private ObservableCollection<TimelineClip> ClipsValue = [];
+    private bool OrderHooked;
+    private TrackOrder? OrderValue;
+
+    private static void ClipsChanged(object? Sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs Event) => TimelineEpoch.Bump();
+
+    public TrackOrder Order()
+    {
+        if (!OrderHooked)
+        {
+            ClipsValue.CollectionChanged += ClipsChanged;
+            OrderHooked = true;
+        }
+
+        int Now = TimelineEpoch.Value;
+        if (OrderValue is { } Cached && Cached.Epoch == Now)
+        {
+            return Cached;
+        }
+
+        TimelineClip[] Sorted = [.. ClipsValue.OrderBy(Clip => Clip.Start)];
+        double[] Reach = new double[Sorted.Length];
+        double Furthest = double.NegativeInfinity;
+        double Longest = 0;
+        for (int Index = 0; Index < Sorted.Length; Index++)
+        {
+            Furthest = Math.Max(Furthest, Sorted[Index].End);
+            Reach[Index] = Furthest;
+            Longest = Math.Max(Longest, Math.Max(Sorted[Index].TransitionSeconds, Sorted[Index].CrossfadeSeconds));
+        }
+
+        return OrderValue = new TrackOrder(Now, Sorted, Reach, Longest);
+    }
 
     public ObservableCollection<TrackSend> Sends { get; set; } = [];
 
@@ -638,6 +687,16 @@ public sealed class TimelineMarker : ObservableObject
 
 public sealed class TimelineClip : ObservableObject
 {
+    protected override void OnPropertyChanged(string? PropertyName = null)
+    {
+        if (PropertyName is nameof(Start) or nameof(InPoint) or nameof(OutPoint) or nameof(Speed) or nameof(HoldSeconds) or nameof(Transition) or nameof(TransitionSeconds) or nameof(CrossfadeSeconds))
+        {
+            TimelineEpoch.Bump();
+        }
+
+        base.OnPropertyChanged(PropertyName);
+    }
+
     private string NameValue = "Clip";
     private double StartValue;
     private double InPointValue;
@@ -937,7 +996,41 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref ZoomValue, Math.Clamp(value, Config.MinimumZoom, Config.MaximumZoom));
     }
 
-    public ObservableCollection<PropertyKeyframe> Animation { get; set; } = [];
+    public ObservableCollection<PropertyKeyframe> Animation
+    {
+        get => AnimationValue;
+        set
+        {
+            if (KeysHooked)
+            {
+                AnimationValue.CollectionChanged -= ForgetKeys;
+                KeysHooked = false;
+            }
+
+            AnimationValue = value;
+            KeyCache = null;
+        }
+    }
+
+    private ObservableCollection<PropertyKeyframe> AnimationValue = [];
+    private Dictionary<string, PropertyKeyframe[]>? KeyCache;
+    private bool KeysHooked;
+
+    private void ForgetKeys(object? Sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs Event) => KeyCache = null;
+
+    public PropertyKeyframe[] KeysFor(string Property)
+    {
+        if (!KeysHooked)
+        {
+            AnimationValue.CollectionChanged += ForgetKeys;
+            KeysHooked = true;
+        }
+
+        Dictionary<string, PropertyKeyframe[]> Cache = KeyCache ??= AnimationValue
+            .GroupBy(Key => Key.Property)
+            .ToDictionary(Group => Group.Key, Group => Group.OrderBy(Key => Key.Time).ToArray());
+        return Cache.TryGetValue(Property, out PropertyKeyframe[]? Keys) ? Keys : [];
+    }
 
     public ObservableCollection<ClipEffect> Effects { get; set; } = [];
 
@@ -1166,7 +1259,7 @@ public sealed class TimelineClip : ObservableObject
         : string.Join(" ", new[] { Speed != 1 ? $"{Speed * 100:0.#}%" : "", Reverse ? "reversed" : "", Animation.Any(Key => Key.Property == "Speed") ? "ramp" : "", Effects.Count > 0 ? "fx" : "", Masks.Count > 0 ? "mask" : "" }.Where(Part => Part.Length > 0));
 
     [JsonIgnore]
-    public bool IsRetimed => Speed != 1 || Reverse || IsFrozen || Animation.Any(Key => Key.Property is "Speed" or "Time");
+    public bool IsRetimed => Speed != 1 || Reverse || IsFrozen || KeysFor("Speed").Length > 0 || KeysFor("Time").Length > 0;
 
     public double SourceTimeAt(double Local)
     {
@@ -1175,13 +1268,13 @@ public sealed class TimelineClip : ObservableObject
             return InPoint;
         }
 
-        List<PropertyKeyframe> Remap = Animation.Where(Key => Key.Property == "Time").OrderBy(Key => Key.Time).ToList();
-        if (Remap.Count > 0)
+        PropertyKeyframe[] Remap = KeysFor("Time");
+        if (Remap.Length > 0)
         {
             return Math.Clamp(Curves.Interpolate(Remap, Local), InPoint, OutPoint);
         }
 
-        double Progress = Animation.Any(Key => Key.Property == "Speed") ? SpeedProfile(Local) : Local * Speed;
+        double Progress = KeysFor("Speed").Length > 0 ? SpeedProfile(Local) : Local * Speed;
         return Reverse ? OutPoint - Progress : InPoint + Progress;
     }
 
@@ -1257,10 +1350,9 @@ public sealed class TimelineClip : ObservableObject
     public double ValueAt(string Property, double Local, double Fallback)
     {
         double Value = Fallback;
-        if (Animation.Count > 0)
+        if (AnimationValue.Count > 0 && KeysFor(Property) is { Length: > 0 } Keys)
         {
-            List<PropertyKeyframe> Keys = Animation.Where(Key => Key.Property == Property).OrderBy(Key => Key.Time).ToList();
-            Value = Keys.Count == 0 ? Fallback : Curves.Interpolate(Keys, Local);
+            Value = Curves.Interpolate(Keys, Local);
         }
 
         return Expressions.Count > 0 && Expressions.TryGetValue(Property, out string? Code) ? Formula.Evaluate(Code, this, Property, Local, Value) : Value;
@@ -1311,7 +1403,7 @@ public sealed class TimelineClip : ObservableObject
 
     private double SpeedProfile(double Local)
     {
-        List<PropertyKeyframe> Keys = Animation.Where(Key => Key.Property == "Speed").OrderBy(Key => Key.Time).ToList();
+        PropertyKeyframe[] Keys = KeysFor("Speed");
         double Total = Curves.Integral(Keys, Duration);
         double Span = OutPoint - InPoint;
         return Total <= 0 ? 0 : Curves.Integral(Keys, Math.Clamp(Local, 0, Duration)) * Span / Total;
@@ -1949,6 +2041,38 @@ public static class Timecode
     }
 }
 
+public static class TimelineEpoch
+{
+    private static int ValueField;
+
+    public static int Value => Volatile.Read(ref ValueField);
+
+    public static void Bump() => Interlocked.Increment(ref ValueField);
+}
+
+public sealed record TrackOrder(int Epoch, TimelineClip[] Clips, double[] Reach, double Tail)
+{
+    public int FirstActive(double Time)
+    {
+        int Low = 0;
+        int High = Clips.Length;
+        while (Low < High)
+        {
+            int Middle = (Low + High) / 2;
+            if (Reach[Middle] + Tail < Time)
+            {
+                Low = Middle + 1;
+            }
+            else
+            {
+                High = Middle;
+            }
+        }
+
+        return Math.Max(0, Low - 1);
+    }
+}
+
 public abstract class ObservableObject : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -1965,7 +2089,7 @@ public abstract class ObservableObject : INotifyPropertyChanged
         return true;
     }
 
-    protected void OnPropertyChanged([CallerMemberName] string? PropertyName = null)
+    protected virtual void OnPropertyChanged([CallerMemberName] string? PropertyName = null)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(PropertyName));
     }

@@ -31,6 +31,7 @@ public sealed class ClipLane : FrameworkElement
     private static readonly Pen Edge = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)), 1.5));
     private static readonly Pen Outline = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)), 1));
     private Pen? Chosen;
+    private Pen? Envelope;
     private bool Pending;
 
     public static double RenderMilliseconds { get; private set; }
@@ -58,7 +59,14 @@ public sealed class ClipLane : FrameworkElement
 
     private void DrawEnvelope(DrawingContext Context, TimelineClip Clip, Rect Body)
     {
-        Pen Line = new(Find("AccentBrush"), 1.2);
+        Pen Line = Envelope ??= Frozen(new Pen(Find("AccentBrush"), 1.2));
+        if (!Clip.Expressions.ContainsKey("Volume") && !Clip.Animation.Any(Key => Key.Property == "Volume"))
+        {
+            double Level = EnvelopeY(Body, Clip.Volume);
+            Context.DrawLine(Line, new Point(Body.X, Level), new Point(Body.Right, Level));
+            return;
+        }
+
         double Step = Math.Max(2, Body.Width / 400);
         StreamGeometry Shape = new();
         using (StreamGeometryContext Draw = Shape.Open())
@@ -91,6 +99,7 @@ public sealed class ClipLane : FrameworkElement
 
         Palette.Clear();
         Chosen = null;
+        Envelope = null;
 
         double Scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         foreach (TimelineClip Clip in Track.Clips)
@@ -318,21 +327,34 @@ public sealed class ClipLane : FrameworkElement
         return Value;
     }
 
+    private readonly HashSet<TimelineClip> Watched = [];
+
     private void Attach(Track? Old, Track? New)
     {
         if (Old is not null)
         {
             Old.Clips.CollectionChanged -= ClipsChanged;
-            foreach (TimelineClip Clip in Old.Clips)
-            {
-                Clip.PropertyChanged -= ClipChanged;
-            }
         }
 
         if (New is not null)
         {
             New.Clips.CollectionChanged += ClipsChanged;
-            foreach (TimelineClip Clip in New.Clips)
+        }
+
+        Rewatch(New);
+    }
+
+    private void Rewatch(Track? Current)
+    {
+        foreach (TimelineClip Clip in Watched)
+        {
+            Clip.PropertyChanged -= ClipChanged;
+        }
+
+        Watched.Clear();
+        foreach (TimelineClip Clip in Current?.Clips ?? [])
+        {
+            if (Watched.Add(Clip))
             {
                 Clip.PropertyChanged += ClipChanged;
             }
@@ -341,14 +363,27 @@ public sealed class ClipLane : FrameworkElement
 
     private void ClipsChanged(object? Sender, NotifyCollectionChangedEventArgs Event)
     {
-        foreach (TimelineClip Clip in Event.OldItems?.OfType<TimelineClip>() ?? [])
+        if (Event.Action == NotifyCollectionChangedAction.Reset)
         {
-            Clip.PropertyChanged -= ClipChanged;
+            Rewatch(Track);
         }
-
-        foreach (TimelineClip Clip in Event.NewItems?.OfType<TimelineClip>() ?? [])
+        else
         {
-            Clip.PropertyChanged += ClipChanged;
+            foreach (TimelineClip Clip in Event.OldItems?.OfType<TimelineClip>() ?? [])
+            {
+                if (Watched.Remove(Clip))
+                {
+                    Clip.PropertyChanged -= ClipChanged;
+                }
+            }
+
+            foreach (TimelineClip Clip in Event.NewItems?.OfType<TimelineClip>() ?? [])
+            {
+                if (Watched.Add(Clip))
+                {
+                    Clip.PropertyChanged += ClipChanged;
+                }
+            }
         }
 
         Redraw();

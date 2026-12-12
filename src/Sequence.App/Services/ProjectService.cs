@@ -260,6 +260,8 @@ public sealed class ProjectService
 
     public static string Serialize(ProjectState Project) => JsonSerializer.Serialize(Project, JsonOptions);
 
+    public static string Snapshot(ProjectState Project) => JsonSerializer.Serialize(Project, ProjectJson.Default.ProjectState);
+
     public static ProjectState Flatten(ProjectState Project)
     {
         if (!Project.AllClips.Any(Clip => Clip.Kind == MediaKind.Sequence))
@@ -396,7 +398,7 @@ public sealed class ProjectService
 
     public static ProjectState Deserialize(string Json)
     {
-        ProjectState Project = JsonSerializer.Deserialize<ProjectState>(Json, JsonOptions) ?? throw new InvalidDataException("This project file is empty.");
+        ProjectState Project = JsonSerializer.Deserialize(Json, ProjectJson.Default.ProjectState) ?? throw new InvalidDataException("This project file is empty.");
         if (Project.FormatVersionRead > Config.ProjectFormatVersion)
         {
             throw new InvalidDataException("This project was saved by a newer version of Sequence. Update Sequence to open it.");
@@ -428,3 +430,7 @@ public sealed class ProjectService
         }
     }
 }
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(ProjectState))]
+internal sealed partial class ProjectJson : JsonSerializerContext;

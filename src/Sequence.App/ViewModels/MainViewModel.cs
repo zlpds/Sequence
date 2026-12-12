@@ -1217,7 +1217,7 @@ public sealed partial class MainViewModel : ObservableObject
             ViewerRect = Layout;
         }
 
-        if (!ActiveTexts.SequenceEqual(Texts))
+        if (!IsPlaying && !ActiveTexts.SequenceEqual(Texts))
         {
             ActiveTexts.Clear();
             foreach (TimelineClip Text in Texts)
@@ -1238,7 +1238,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void BeginGesture()
     {
-        GestureState ??= ProjectService.Serialize(Project);
+        GestureState ??= ProjectService.Snapshot(Project);
     }
 
     public void EndGesture()
@@ -1251,7 +1251,7 @@ public sealed partial class MainViewModel : ObservableObject
         string Before = GestureState;
         GestureState = null;
         NotifyTimelineChanged();
-        if (Before == ProjectService.Serialize(Project))
+        if (Before == ProjectService.Snapshot(Project))
         {
             return;
         }
@@ -1333,7 +1333,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        To.Add(ProjectService.Serialize(Project));
+        To.Add(ProjectService.Snapshot(Project));
         string State = From[^1];
         From.RemoveAt(From.Count - 1);
 
@@ -1344,7 +1344,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     internal void ApplyEdit(Action Edit)
     {
-        string Before = ProjectService.Serialize(Project);
+        string Before = ProjectService.Snapshot(Project);
         BeginGesture();
         try
         {
@@ -1386,6 +1386,12 @@ public sealed partial class MainViewModel : ObservableObject
         Guid? Selected = SelectedClip?.Id;
         Dictionary<Guid, MediaAsset> Previous = Project.Assets.ToDictionary(Asset => Asset.Id);
         ProjectState Restored = ProjectService.Deserialize(State);
+        if (RestoreInPlace(Restored))
+        {
+            SelectedClip = Project.AllClips.FirstOrDefault(Clip => Clip.Id == Selected);
+            return;
+        }
+
         foreach (MediaAsset Asset in Restored.Assets)
         {
             if (Previous.TryGetValue(Asset.Id, out MediaAsset? Known))
@@ -1397,6 +1403,65 @@ public sealed partial class MainViewModel : ObservableObject
 
         Project = Restored;
         SelectedClip = Restored.AllClips.FirstOrDefault(Clip => Clip.Id == Selected);
+    }
+
+    private bool RestoreInPlace(ProjectState Restored)
+    {
+        ProjectState Live = Project;
+        if (Restored.Tracks.Count != Live.Tracks.Count
+            || Restored.Tracks.Where((Track, Index) => Track.Kind != Live.Tracks[Index].Kind).Any()
+            || !Restored.Assets.Select(Asset => Asset.Id).SequenceEqual(Live.Assets.Select(Asset => Asset.Id)))
+        {
+            return false;
+        }
+
+        Dictionary<Guid, MediaAsset> Assets = Live.Assets.ToDictionary(Asset => Asset.Id);
+        foreach (TimelineClip Clip in Restored.EveryClip)
+        {
+            Clip.Asset = Assets.GetValueOrDefault(Clip.AssetId);
+        }
+
+        SelectionSet.Clear();
+        CopyInto(Restored, Live, nameof(ProjectState.Assets), nameof(ProjectState.Tracks));
+        for (int Index = 0; Index < Live.Tracks.Count; Index++)
+        {
+            CopyInto(Restored.Tracks[Index], Live.Tracks[Index]);
+        }
+
+        RebuildTimelineIndex();
+        NotifyTimelineChanged();
+        NotifyTracksChanged();
+        NotifyRangeChanged();
+        OnPropertyChanged(nameof(Timelines));
+        OnPropertyChanged(nameof(IsNested));
+        return true;
+    }
+
+    private static void CopyInto(object From, object To, params string[] Skipped)
+    {
+        foreach (System.Reflection.PropertyInfo Property in From.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        {
+            if (!Property.CanRead || !Property.CanWrite || Property.GetIndexParameters().Length > 0 || Skipped.Contains(Property.Name)
+                || Property.IsDefined(typeof(System.Text.Json.Serialization.JsonIgnoreAttribute), true))
+            {
+                continue;
+            }
+
+            object? Value = Property.GetValue(From);
+            if (Property.PropertyType.IsGenericType && Property.PropertyType.GetGenericTypeDefinition() == typeof(ObservableCollection<>)
+                && Property.GetValue(To) is System.Collections.IList Target && Value is System.Collections.IList Items)
+            {
+                Target.Clear();
+                foreach (object? Item in Items)
+                {
+                    Target.Add(Item);
+                }
+            }
+            else
+            {
+                Property.SetValue(To, Value);
+            }
+        }
     }
 
     private IEnumerable<Track> VideoTracks => Project.Tracks.Where(Track => Track.Kind == TrackKind.Video).Reverse();

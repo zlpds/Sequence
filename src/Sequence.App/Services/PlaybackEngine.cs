@@ -19,7 +19,7 @@ public sealed class PlaybackEngine : IDisposable
     private int SoundVersion = -1;
     private ProjectState? SoundSource;
     private Dictionary<Track, Track> SoundTracks = [];
-    private readonly Dictionary<TimelineClip, (string Key, GpuFrame? Frame)> Texts = [];
+    private readonly Dictionary<TimelineClip, (string Key, Task<GpuFrame?> Pending, GpuFrame? Shown)> Texts = [];
     private readonly DispatcherTimer IdleTimer;
     private readonly Dispatcher Ui = Dispatcher.CurrentDispatcher;
     private readonly Image? Screen;
@@ -49,6 +49,20 @@ public sealed class PlaybackEngine : IDisposable
     }
 
     public event Action? FramePresented;
+
+    internal readonly record struct SlowTick(double Playhead, double Poll, double Plan, double Want, double Compose, double Fetch, double Audio, int Collections, double Lock, double Total);
+
+    internal List<SlowTick> SlowTicks { get; } = [];
+
+    internal List<(double Playhead, string Reason)> Misses { get; } = [];
+
+    internal List<double> GpuTimes { get; } = [];
+
+    private double PlanMilliseconds;
+    private double ComposeMilliseconds;
+    private double FetchMilliseconds;
+    private double WantMilliseconds;
+    private (int Width, int Height) Reserved;
 
     private Scopes? Scope;
     private ViewerSurface? ScopeSurface;
@@ -119,6 +133,7 @@ public sealed class PlaybackEngine : IDisposable
         Frames = new FrameServer(EngineSettings.Current.FrameMemoryBytes, ThreadPriority.AboveNormal)
         {
             AllowHardware = EngineSettings.Current.HardwareDecoding,
+            Separate = true,
             MapPath = FilePath => UsingProxies ? ProxyService.Find(FilePath) ?? FilePath : FilePath
         };
         Frames.FrameArrived += () => FrameWaiting = true;
@@ -132,6 +147,9 @@ public sealed class PlaybackEngine : IDisposable
             }
         });
         Compositor = new Compositor(Frames) { TextImage = TextImage, Display = true };
+        Compositor Warming = Compositor;
+        _ = Task.Run(Warming.Warm);
+        Prepare();
         Surface = new ViewerSurface();
         if (Gpu.Notice is { } Notice)
         {
@@ -252,9 +270,10 @@ public sealed class PlaybackEngine : IDisposable
         IdleTimer.Stop();
         Sound?.Dispose();
         Frames?.Dispose();
-        foreach ((_, GpuFrame? Frame) in Texts.Values)
+        foreach ((_, Task<GpuFrame?> Pending, GpuFrame? Shown) in Texts.Values)
         {
-            Frame?.Dispose();
+            Shown?.Dispose();
+            Pending.ContinueWith(Done => Done.Result?.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
         }
 
         Compositor?.Dispose();
@@ -264,6 +283,8 @@ public sealed class PlaybackEngine : IDisposable
 
     private void Render(object? Sender, EventArgs Event) => Tick();
 
+    private Task<ProjectState>? SceneBuilding;
+    private (int Version, ProjectState Project) SceneFor;
     private ProjectState? SourceCache;
     private MediaAsset? SourceCacheAsset;
 
@@ -329,6 +350,7 @@ public sealed class PlaybackEngine : IDisposable
 
     private void UseFrameClock(bool PerFrame)
     {
+        System.Runtime.GCSettings.LatencyMode = PerFrame ? System.Runtime.GCLatencyMode.SustainedLowLatency : System.Runtime.GCLatencyMode.Interactive;
         CompositionTarget.Rendering -= Render;
         IdleTimer.IsEnabled = !PerFrame;
         if (PerFrame)
@@ -339,6 +361,17 @@ public sealed class PlaybackEngine : IDisposable
 
     private void Tick()
     {
+        long TickStarted = Stopwatch.GetTimestamp();
+        (PlanMilliseconds, ComposeMilliseconds, FetchMilliseconds, WantMilliseconds) = (0, 0, 0, 0);
+        int CollectionsBefore = GC.CollectionCount(0);
+        if (Surface is not null)
+        {
+            Surface.LockMilliseconds = 0;
+            Surface.Poll();
+        }
+
+        ScopeSurface?.Poll();
+        double Polled = Stopwatch.GetElapsedTime(TickStarted).TotalMilliseconds;
         if (Math.Abs(ViewModel.ViewerTime - LastPlayhead) > 1e-6)
         {
             AudioSeekPending = true;
@@ -381,6 +414,7 @@ public sealed class PlaybackEngine : IDisposable
             StartClock();
         }
 
+        long AudioStarted = Stopwatch.GetTimestamp();
         if (!WaitingForVideo)
         {
             SyncAudio();
@@ -389,6 +423,12 @@ public sealed class PlaybackEngine : IDisposable
         if (ViewModel.IsPlaying && !WaitingForVideo)
         {
             AudioSeekPending = false;
+        }
+
+        double Total = Stopwatch.GetElapsedTime(TickStarted).TotalMilliseconds;
+        if (Total > Config.SlowTickMilliseconds && SlowTicks.Count < 256)
+        {
+            SlowTicks.Add(new SlowTick(ViewModel.ViewerTime, Polled, PlanMilliseconds, WantMilliseconds, ComposeMilliseconds, FetchMilliseconds, Stopwatch.GetElapsedTime(AudioStarted).TotalMilliseconds, GC.CollectionCount(0) - CollectionsBefore, Surface?.LockMilliseconds ?? 0, Total));
         }
     }
 
@@ -419,35 +459,86 @@ public sealed class PlaybackEngine : IDisposable
 
         double Time = ViewModel.ViewerTime;
         bool Playing = ViewModel.IsPlaying;
+        long PlanStarted = Stopwatch.GetTimestamp();
         UpdateProxies(Project);
         List<Layer> Layers = RenderPlan.At(Project, Time);
         List<Demand> Demands = Compositor.Demands(Project, Layers, Playing ? Config.PlaybackLookaheadSeconds * Clock.Rate : 0);
+        Compositor.ImageLimit = Math.Max(Project.CanvasWidth, Project.CanvasHeight);
         if (Playing || WaitingForVideo)
         {
-            Demands.AddRange(RenderPlan.Upcoming(Project, Time, Config.PlaybackWarmupLeadSeconds)
-                .Select(Clip => new Demand(Clip.FilePath, Clip.InPoint, Config.PlaybackWarmupSeconds)));
+            foreach (TimelineClip Coming in RenderPlan.Upcoming(Project, Time, Config.PlaybackWarmupLeadSeconds))
+            {
+                switch (Coming.Kind)
+                {
+                    case MediaKind.Video:
+                        Demands.Add(new Demand(Coming.FilePath, Coming.InPoint, Config.PlaybackWarmupSeconds));
+                        break;
+                    case MediaKind.Image:
+                        Compositor.Warm(Coming.FilePath);
+                        break;
+                    case MediaKind.Text:
+                        TextTask(Coming);
+                        break;
+                }
+            }
         }
 
+        long WantStarted = Stopwatch.GetTimestamp();
         Frames.Want(Demands);
+        WantMilliseconds = Stopwatch.GetElapsedTime(WantStarted).TotalMilliseconds;
+        if (WantMilliseconds > 5 && Misses.Count < 512)
+        {
+            Misses.Add((Time, $"want lock {Frames.WantLockMilliseconds:F1} of {WantMilliseconds:F1} ms, {Demands.Count} demands"));
+        }
         (int Width, int Height) = TargetSize(Project);
+        if (Reserved != (Width, Height))
+        {
+            Reserved = (Width, Height);
+            Compositor Pooling = Compositor;
+            _ = Task.Run(() => Pooling.Reserve(Width, Height, Config.ReservedSurfaces));
+        }
+
+        PlanMilliseconds = Stopwatch.GetElapsedTime(PlanStarted).TotalMilliseconds;
         int Current = Signature(Layers, Width, Height);
         if (Current == LastSignature && !FrameWaiting)
         {
             return;
         }
 
+        if (Surface.Busy)
+        {
+            if (Playing && Misses.Count < 512)
+            {
+                Misses.Add((Time, "busy"));
+            }
+
+            return;
+        }
+
         FrameWaiting = false;
         long Started = Stopwatch.GetTimestamp();
-        bool Complete = Surface.Present(Width, Height, Target => Compositor.Render(Project, Layers, Target, Width, Height, (Clip, SourceTime) => Frames.Find(Clip.FilePath, SourceTime)));
+        bool Complete = Surface.Present(Width, Height, Target => Compositor.Render(Project, Layers, Target, Width, Height, Fetch));
+        ComposeMilliseconds = Stopwatch.GetElapsedTime(Started).TotalMilliseconds;
         if (Screen is not null && Screen.Source != Surface.Source)
         {
             Screen.Source = Surface.Source;
         }
 
         LastComplete = Complete;
+        if (!Complete && Playing && Misses.Count < 512)
+        {
+            Misses.Add((Time, $"incomplete {string.Join(",", Layers.Where(Layer => Layer.Clip.Kind == MediaKind.Video && Frames.Find(Layer.Clip.FilePath, Layer.SourceTime) is null).Select(Layer => $"{Path.GetFileName(Layer.Clip.FilePath)}@{Layer.SourceTime:F2}"))}"));
+        }
+
         if (Playing && Complete)
         {
-            RenderMilliseconds = RenderMilliseconds * 0.9 + Stopwatch.GetElapsedTime(Started).TotalMilliseconds * 0.1;
+            GpuTimes.Add(Surface.GpuMilliseconds);
+            if (GpuTimes.Count > 4096)
+            {
+                GpuTimes.RemoveRange(0, 2048);
+            }
+
+            RenderMilliseconds = RenderMilliseconds * 0.9 + Math.Max(Stopwatch.GetElapsedTime(Started).TotalMilliseconds, Surface.GpuMilliseconds) * 0.1;
             if (RenderMilliseconds > Config.PreviewRenderBudgetMilliseconds && AutoDrop < 2)
             {
                 AutoDrop++;
@@ -461,6 +552,14 @@ public sealed class PlaybackEngine : IDisposable
             DrawScopes();
             FramePresented?.Invoke();
         }
+    }
+
+    private GpuFrame? Fetch(TimelineClip Clip, double SourceTime)
+    {
+        long Started = Stopwatch.GetTimestamp();
+        GpuFrame? Frame = Frames!.Find(Clip.FilePath, SourceTime);
+        FetchMilliseconds += Stopwatch.GetElapsedTime(Started).TotalMilliseconds;
+        return Frame;
     }
 
     private (int Width, int Height) TargetSize(ProjectState Project)
@@ -532,16 +631,47 @@ public sealed class PlaybackEngine : IDisposable
 
     private GpuFrame? TextImage(TimelineClip Clip)
     {
-        string Key = ImageLoader.TextKey(Clip);
-        if (Texts.TryGetValue(Clip, out (string Key, GpuFrame? Frame) Cached) && Cached.Key == Key)
+        Task<GpuFrame?> Pending = TextTask(Clip);
+        (string Key, _, GpuFrame? Shown) = Texts[Clip];
+        if (Pending.IsCompleted || Shown is null)
         {
-            return Cached.Frame;
+            GpuFrame? Ready = Pending.GetAwaiter().GetResult();
+            if (Ready != Shown)
+            {
+                Shown?.Dispose();
+                Texts[Clip] = (Key, Pending, Ready);
+            }
+
+            return Ready;
         }
 
-        Cached.Frame?.Dispose();
-        GpuFrame? Frame = ImageLoader.Text(Clip);
-        Texts[Clip] = (Key, Frame);
-        return Frame;
+        return Shown;
+    }
+
+    private Task<GpuFrame?> TextTask(TimelineClip Clip)
+    {
+        string Key = ImageLoader.TextKey(Clip);
+        if (Texts.TryGetValue(Clip, out (string Key, Task<GpuFrame?> Pending, GpuFrame? Shown) Cached) && Cached.Key == Key)
+        {
+            return Cached.Pending;
+        }
+
+        Task<GpuFrame?> Pending = ImageLoader.TextAsync(Clip);
+        Pending.ContinueWith(_ => Refresh(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
+        if (Cached.Pending is { } Abandoned)
+        {
+            GpuFrame? Kept = Cached.Shown;
+            Abandoned.ContinueWith(Done =>
+            {
+                if (Done.Result != Kept)
+                {
+                    Done.Result?.Dispose();
+                }
+            }, TaskContinuationOptions.OnlyOnRanToCompletion);
+        }
+
+        Texts[Clip] = (Key, Pending, Cached.Shown);
+        return Pending;
     }
 
     private void SyncAudio()
@@ -567,7 +697,20 @@ public sealed class PlaybackEngine : IDisposable
 
         if (SoundVersion != ViewModel.TimelineVersion || SoundSource != Project)
         {
-            ProjectState Scene = ProjectService.Relink(ProjectService.Deserialize(ProjectService.Serialize(Project)));
+            if (SceneBuilding is null || SceneFor != (ViewModel.TimelineVersion, Project))
+            {
+                string Snapshot = ProjectService.Snapshot(Project);
+                SceneFor = (ViewModel.TimelineVersion, Project);
+                SceneBuilding = Task.Run(() => ProjectService.Relink(ProjectService.Deserialize(Snapshot)));
+            }
+
+            if (!SceneBuilding.IsCompleted && Player.Mixer.Project.Tracks.Count > 0 && SoundSource == Project)
+            {
+                return;
+            }
+
+            ProjectState Scene = SceneBuilding.GetAwaiter().GetResult();
+            SceneBuilding = null;
             Dictionary<Track, Track> Map = [];
             for (int Index = 0; Index < Scene.Tracks.Count; Index++)
             {
@@ -605,6 +748,17 @@ public sealed class PlaybackEngine : IDisposable
         ViewModel.LoudnessDetail = Player.Momentary > -70 ? $"{Player.Momentary:0.0} LUFS right now, {Player.ShortTerm:0.0} over the last 3 seconds" : "Loudness of what's playing, in LUFS";
     }
 
+    private Task<AudioPlayer>? SoundStarting;
+
+    public void Prepare() => SoundStarting ??= Task.Run(() =>
+    {
+        ProjectService.Relink(ProjectService.Deserialize(ProjectService.Snapshot(new ProjectState())));
+        AudioPlayer Player = new(new AudioMixer(new ProjectState()));
+        Player.Play(0, 1);
+        Player.Stop();
+        return Player;
+    });
+
     private AudioPlayer? EnsureSound()
     {
         if (Sound is not null || SoundFailed)
@@ -612,9 +766,10 @@ public sealed class PlaybackEngine : IDisposable
             return Sound;
         }
 
+        Prepare();
         try
         {
-            Sound = new AudioPlayer(new AudioMixer(new ProjectState()));
+            Sound = SoundStarting!.GetAwaiter().GetResult();
         }
         catch (Exception Error) when (Error is SharpGen.Runtime.SharpGenException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {

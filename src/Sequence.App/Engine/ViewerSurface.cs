@@ -15,11 +15,17 @@ namespace Sequence.App.Engine;
 internal sealed class ViewerSurface : IDisposable
 {
     private static IDirect3DDevice9Ex? Device9;
-    private ID3D11Texture2D? Texture;
-    private ID3D11RenderTargetView? Target;
-    private IDirect3DSurface9? Shared;
+    private readonly ID3D11Texture2D?[] Textures = new ID3D11Texture2D?[2];
+    private readonly ID3D11RenderTargetView?[] Targets = new ID3D11RenderTargetView?[2];
+    private readonly ID3D11ShaderResourceView?[] Views = new ID3D11ShaderResourceView?[2];
+    private readonly IDirect3DSurface9?[] Shared = new IDirect3DSurface9?[2];
+    private readonly ID3D11Query?[] Fences = new ID3D11Query?[2];
+    private readonly ID3D11Query?[] Spans = new ID3D11Query?[2];
+    private readonly ID3D11Query?[] Starts = new ID3D11Query?[2];
+    private readonly ID3D11Query?[] Ends = new ID3D11Query?[2];
     private IDirect3DSurface9? Back;
-    private ID3D11Query? Fence;
+    private int Drawn = -1;
+    private int Waiting = -1;
 
     public ViewerSurface()
     {
@@ -27,7 +33,6 @@ internal sealed class ViewerSurface : IDisposable
     }
 
     public D3DImage Image { get; } = new();
-    private ID3D11ShaderResourceView? View;
     private ID3D11Texture2D? Staging;
     private WriteableBitmap? Copy;
 
@@ -35,51 +40,105 @@ internal sealed class ViewerSurface : IDisposable
 
     public ImageSource Source => (ImageSource?)Copy ?? Image;
 
-    public ID3D11ShaderResourceView? Picture => Texture is null ? null : View ??= Gpu.Device.CreateShaderResourceView(Texture);
+    public ID3D11ShaderResourceView? Picture => Drawn < 0 || Textures[Drawn] is not { } Texture ? null : Views[Drawn] ??= Gpu.Device.CreateShaderResourceView(Texture);
     public int Width { get; private set; }
     public int Height { get; private set; }
     public long Presented { get; private set; }
 
+    public double LockMilliseconds { get; set; }
+
+    public double GpuMilliseconds { get; private set; }
+
+    public bool Busy => Waiting >= 0 && !Poll();
+
     public bool Present(int NewWidth, int NewHeight, Func<ID3D11RenderTargetView, bool> Draw)
     {
-        if (NewWidth != Width || NewHeight != Height || Texture is null)
+        if (NewWidth != Width || NewHeight != Height || Textures[0] is null)
         {
             Rebuild(NewWidth, NewHeight);
         }
 
-        if (!Draw(Target!))
+        int Next = Copying ? 0 : (Drawn + 1) % 2;
+        lock (Gpu.Gate)
+        {
+            Spans[Next] ??= Gpu.Device.CreateQuery(new QueryDescription(QueryType.TimestampDisjoint));
+            Starts[Next] ??= Gpu.Device.CreateQuery(new QueryDescription(QueryType.Timestamp));
+            Ends[Next] ??= Gpu.Device.CreateQuery(new QueryDescription(QueryType.Timestamp));
+            Gpu.Context.Begin(Spans[Next]!);
+            Gpu.Context.End(Starts[Next]!);
+        }
+
+        bool Drew = Draw(Targets[Next]!);
+        lock (Gpu.Gate)
+        {
+            Gpu.Context.End(Ends[Next]!);
+            Gpu.Context.End(Spans[Next]!);
+            if (!Drew)
+            {
+                return false;
+            }
+
+            Fences[Next] ??= Gpu.Device.CreateQuery(new QueryDescription(QueryType.Event));
+            Gpu.Context.End(Fences[Next]!);
+            Gpu.Context.Flush();
+        }
+
+        (Drawn, Waiting) = (Next, Next);
+        Poll(Copying ? double.PositiveInfinity : Config.PresentSpinMilliseconds);
+        return true;
+    }
+
+    public bool Poll(double SpinMilliseconds = 0)
+    {
+        if (Waiting < 0)
         {
             return false;
         }
 
-        lock (Gpu.Gate)
+        long Started = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
         {
-            Fence ??= Gpu.Device.CreateQuery(new QueryDescription(QueryType.Event));
-            Gpu.Context.End(Fence);
-            Gpu.Context.Flush();
-        }
+            bool Done;
+            lock (Gpu.Gate)
+            {
+                Done = Gpu.Context.IsDataAvailable(Fences[Waiting]!);
+            }
 
-        while (!Gpu.Context.IsDataAvailable(Fence))
-        {
+            if (Done)
+            {
+                break;
+            }
+
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(Started).TotalMilliseconds >= SpinMilliseconds)
+            {
+                return false;
+            }
+
             Thread.Yield();
         }
 
+        int Ready = Waiting;
+        Measure(Ready);
         if (Copying)
         {
-            CopyOut();
-            Presented++;
-            return true;
+            CopyOut(Ready);
         }
-
-        if (!Image.IsFrontBufferAvailable || !Image.TryLock(new Duration(TimeSpan.FromMilliseconds(50))))
+        else
         {
-            return true;
+            long Locking = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (!Image.IsFrontBufferAvailable || !Image.TryLock(new Duration(TimeSpan.FromMilliseconds(50))))
+            {
+                return false;
+            }
+
+            LockMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(Locking).TotalMilliseconds;
+            Vortice.Direct3D9.Rect Area = new(0, 0, Width, Height);
+            Device9!.StretchRect(Shared[Ready]!, Area, Back!, Area, TextureFilter.None);
+            Image.AddDirtyRect(new Int32Rect(0, 0, Width, Height));
+            Image.Unlock();
         }
 
-        Vortice.Direct3D9.Rect Area = new(0, 0, Width, Height);
-        Device9!.StretchRect(Shared!, Area, Back!, Area, TextureFilter.None);
-        Image.AddDirtyRect(new Int32Rect(0, 0, Width, Height));
-        Image.Unlock();
+        Waiting = -1;
         Presented++;
         return true;
     }
@@ -87,6 +146,27 @@ internal sealed class ViewerSurface : IDisposable
     public void Dispose()
     {
         Release();
+    }
+
+    private unsafe void Measure(int Slot)
+    {
+        QueryDataTimestampDisjoint Timing;
+        ulong Start;
+        ulong End;
+        lock (Gpu.Gate)
+        {
+            if (Gpu.Context.GetData(Spans[Slot]!, (nint)(&Timing), (uint)sizeof(QueryDataTimestampDisjoint), AsyncGetDataFlags.DoNotFlush).Failure
+                || Gpu.Context.GetData(Starts[Slot]!, (nint)(&Start), sizeof(ulong), AsyncGetDataFlags.DoNotFlush).Code != 0
+                || Gpu.Context.GetData(Ends[Slot]!, (nint)(&End), sizeof(ulong), AsyncGetDataFlags.DoNotFlush).Code != 0)
+            {
+                return;
+            }
+        }
+
+        if (!Timing.Disjoint && Timing.Frequency > 0 && End >= Start)
+        {
+            GpuMilliseconds = (End - Start) * 1000.0 / Timing.Frequency;
+        }
     }
 
     private void Rebuild(int NewWidth, int NewHeight)
@@ -99,13 +179,17 @@ internal sealed class ViewerSurface : IDisposable
             try
             {
                 Device9 ??= CreateDevice9();
-                Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1,
-                    BindFlags.RenderTarget | BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, 1, 0, ResourceOptionFlags.Shared));
-                Target = Gpu.Device.CreateRenderTargetView(Texture);
-                using IDXGIResource Resource = Texture.QueryInterface<IDXGIResource>();
-                nint Handle = Resource.SharedHandle;
-                using IDirect3DTexture9 Texture9 = Device9.CreateTexture((uint)Width, (uint)Height, 1, Vortice.Direct3D9.Usage.RenderTarget, Vortice.Direct3D9.Format.A8R8G8B8, Pool.Default, ref Handle);
-                Shared = Texture9.GetSurfaceLevel(0);
+                for (int Index = 0; Index < 2; Index++)
+                {
+                    Textures[Index] = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1,
+                        BindFlags.RenderTarget | BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, 1, 0, ResourceOptionFlags.Shared));
+                    Targets[Index] = Gpu.Device.CreateRenderTargetView(Textures[Index]!);
+                    using IDXGIResource Resource = Textures[Index]!.QueryInterface<IDXGIResource>();
+                    nint Handle = Resource.SharedHandle;
+                    using IDirect3DTexture9 Texture9 = Device9.CreateTexture((uint)Width, (uint)Height, 1, Vortice.Direct3D9.Usage.RenderTarget, Vortice.Direct3D9.Format.A8R8G8B8, Pool.Default, ref Handle);
+                    Shared[Index] = Texture9.GetSurfaceLevel(0);
+                }
+
                 Back = Device9.CreateRenderTarget((uint)Width, (uint)Height, Vortice.Direct3D9.Format.A8R8G8B8, MultisampleType.None, 0, false);
                 Attach();
                 return;
@@ -117,18 +201,18 @@ internal sealed class ViewerSurface : IDisposable
             }
         }
 
-        Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
-        Target = Gpu.Device.CreateRenderTargetView(Texture);
+        Textures[0] = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+        Targets[0] = Gpu.Device.CreateRenderTargetView(Textures[0]!);
         Staging = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
         Copy = new WriteableBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32, null);
     }
 
-    private unsafe void CopyOut()
+    private unsafe void CopyOut(int Slot)
     {
         Gpu.CountReadback();
         lock (Gpu.Gate)
         {
-            Gpu.Context.CopyResource(Staging!, Texture!);
+            Gpu.Context.CopyResource(Staging!, Textures[Slot]!);
             MappedSubresource Mapped = Gpu.Context.Map(Staging!, 0, MapMode.Read);
             try
             {
@@ -162,16 +246,25 @@ internal sealed class ViewerSurface : IDisposable
 
     private void Release()
     {
-        View?.Dispose();
-        View = null;
+        for (int Index = 0; Index < 2; Index++)
+        {
+            Views[Index]?.Dispose();
+            Targets[Index]?.Dispose();
+            Textures[Index]?.Dispose();
+            Shared[Index]?.Dispose();
+            Fences[Index]?.Dispose();
+            Spans[Index]?.Dispose();
+            Starts[Index]?.Dispose();
+            Ends[Index]?.Dispose();
+            (Views[Index], Targets[Index], Textures[Index], Shared[Index], Fences[Index]) = (null, null, null, null, null);
+            (Spans[Index], Starts[Index], Ends[Index]) = (null, null, null);
+        }
+
         Staging?.Dispose();
         Staging = null;
-        Target?.Dispose();
-        Texture?.Dispose();
-        Shared?.Dispose();
         Back?.Dispose();
-        Fence?.Dispose();
-        (Target, Texture, Shared, Back, Fence) = (null, null, null, null, null);
+        Back = null;
+        (Drawn, Waiting) = (-1, -1);
     }
 
     private static IDirect3DDevice9Ex CreateDevice9()

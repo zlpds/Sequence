@@ -410,12 +410,39 @@ internal sealed partial class Compositor
     {
         foreach (string Entry in new[] { "Display", "Plain", "Over", "Blur", "Bright", "AddMix", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Grade", "Lut", "Key", "Mask", "Shape", "Matte", "Blend" })
         {
-            LookShaders[Entry] = Device.CreatePixelShader(Compiler.Compile(LookSource, Entry, "Looks.hlsl", "ps_4_0").ToArray());
+            LookShaders[Entry] = Device.CreatePixelShader(ShaderCache.Compile(LookSource, Entry, "Looks.hlsl", "ps_4_0"));
         }
 
         Additive = Device.CreateBlendState(new BlendDescription(Vortice.Direct3D11.Blend.One, Vortice.Direct3D11.Blend.One));
         EffectConstants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<EffectValues>(), BindFlags.ConstantBuffer, ResourceUsage.Default));
         ShapeConstants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<ShapeValues>(), BindFlags.ConstantBuffer, ResourceUsage.Default));
+    }
+
+    public void Warm()
+    {
+        using ID3D11Texture2D Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(SurfaceFormat, 16, 16, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+        using ID3D11RenderTargetView Target = Gpu.Device.CreateRenderTargetView(Texture);
+        using ID3D11Texture2D Source = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.R8G8B8A8_UNorm, 16, 16, 1, 1, BindFlags.ShaderResource));
+        using ID3D11ShaderResourceView View = Gpu.Device.CreateShaderResourceView(Source);
+        foreach (ID3D11PixelShader Shader in LookShaders.Values.Concat([YuvShader, RgbShader, BlurShader, LumaShader, ChromaShader]))
+        {
+            lock (Gpu.Gate)
+            {
+                ID3D11DeviceContext Context = Gpu.Context;
+                Prepare();
+                Context.PSSetConstantBuffer(1, EffectConstants);
+                Context.PSSetConstantBuffer(2, ShapeConstants);
+                Context.OMSetRenderTargets(Target);
+                Context.RSSetViewport(new Viewport(0, 0, 16, 16));
+                Context.OMSetBlendState(Opaque);
+                Context.PSSetShader(Shader);
+                Context.PSSetShaderResources(0, [View, View]);
+                Context.Draw(4, 0);
+                Context.OMSetRenderTargets((ID3D11RenderTargetView)null!);
+                Context.PSSetShaderResources(0, [null!, null!]);
+                Context.Flush();
+            }
+        }
     }
 
     private void ReleaseLooks()
@@ -460,6 +487,38 @@ internal sealed partial class Compositor
         BackdropView?.Dispose();
         BackdropTexture?.Dispose();
         (BackdropView, BackdropTexture) = (null, null);
+    }
+
+    public void Reserve(int Width, int Height, int Count)
+    {
+        List<Surface> Made = [];
+        for (int Index = 0; Index < Count; Index++)
+        {
+            ID3D11Texture2D Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(SurfaceFormat, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+            Made.Add(new Surface(Texture, Gpu.Device.CreateRenderTargetView(Texture), Gpu.Device.CreateShaderResourceView(Texture)));
+        }
+
+        lock (Gpu.Gate)
+        {
+            if (PoolSize != (Width, Height) && Rented.Count == 0)
+            {
+                ReleasePool();
+                PoolSize = (Width, Height);
+            }
+
+            foreach (Surface Item in Made)
+            {
+                if (PoolSize == (Width, Height) && Pool.Count + Rented.Count < Count)
+                {
+                    Gpu.Context.ClearRenderTargetView(Item.Target, new Color4(0, 0, 0, 0));
+                    Pool.Add(Item);
+                }
+                else
+                {
+                    Item.Dispose();
+                }
+            }
+        }
     }
 
     private Surface Rent()
@@ -945,7 +1004,7 @@ internal sealed partial class Compositor
             try
             {
                 string Wrapped = ColorFunctions + LookHeader + "\n#line 1 \"" + Definition.Kind + "\"\n" + Code + "\nfloat4 PluginMain(Vertex In) : SV_Target { return Effect(UvOf(In), Here(In)); }\n";
-                Shader = Gpu.Device.CreatePixelShader(Compiler.Compile(Wrapped, "PluginMain", $"{Definition.Kind}.hlsl", "ps_4_0").ToArray());
+                Shader = Gpu.Device.CreatePixelShader(ShaderCache.Compile(Wrapped, "PluginMain", $"{Definition.Kind}.hlsl", "ps_4_0"));
             }
             catch (Exception Error) when (Error is SharpGen.Runtime.SharpGenException or InvalidOperationException)
             {

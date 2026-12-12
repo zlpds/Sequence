@@ -102,11 +102,17 @@ internal static class RenderPlan
         {
             int TrackStart = Layers.Count;
             bool WantsMatte = false;
-            List<TimelineClip> Clips = Track.Clips.OrderBy(Clip => Clip.Start).ToList();
-            for (int Index = 0; Index < Clips.Count; Index++)
+            TrackOrder Order = Track.Order();
+            TimelineClip[] Clips = Order.Clips;
+            for (int Index = Order.FirstActive(Time); Index < Clips.Length; Index++)
             {
                 TimelineClip Clip = Clips[Index];
                 double Local = Time - Clip.Start;
+                if (Local < 0)
+                {
+                    break;
+                }
+
                 if (Clip.Kind == MediaKind.Text)
                 {
                     if (Local >= 0 && Time < Clip.End)
@@ -360,7 +366,7 @@ internal static class RenderPlan
         return Project.Tracks
             .Where(Track => Track.Kind == TrackKind.Video && !Track.Mute)
             .SelectMany(Track => Track.Clips)
-            .Where(Clip => Clip.Kind == MediaKind.Video && Clip.Start > Time && Clip.Start <= Time + Within);
+            .Where(Clip => Clip.Kind is MediaKind.Video or MediaKind.Image or MediaKind.Text && Clip.Start > Time && Clip.Start <= Time + Within);
     }
 
     public static (double Tail, double FadeIn) TransitionTiming(IReadOnlyList<TimelineClip> Clips, int Index)

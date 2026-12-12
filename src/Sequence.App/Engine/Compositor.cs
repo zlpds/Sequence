@@ -180,7 +180,7 @@ internal sealed partial class Compositor : IDisposable
     private readonly ID3D11BlendState Opaque;
     private readonly ID3D11RasterizerState Rasterizer;
     private readonly FrameServer Frames;
-    private readonly Dictionary<string, GpuFrame?> Images = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Task<GpuFrame?>>> Images = new(StringComparer.OrdinalIgnoreCase);
     private readonly ID3D11Texture2D?[] BlurTextures = new ID3D11Texture2D?[2];
     private readonly ID3D11RenderTargetView?[] BlurTargets = new ID3D11RenderTargetView?[2];
     private readonly ID3D11ShaderResourceView?[] BlurViews = new ID3D11ShaderResourceView?[2];
@@ -422,9 +422,9 @@ internal sealed partial class Compositor : IDisposable
     {
         lock (Gpu.Gate)
         {
-            foreach (GpuFrame? Image in Images.Values)
+            foreach (Lazy<Task<GpuFrame?>> Image in Images.Values.Where(Image => Image.IsValueCreated))
             {
-                Image?.Dispose();
+                Image.Value.ContinueWith(Done => Done.Result?.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
             }
 
             Images.Clear();
@@ -572,16 +572,17 @@ internal sealed partial class Compositor : IDisposable
         BlurSize = default;
     }
 
-    private GpuFrame? Image(string FilePath)
-    {
-        if (!Images.TryGetValue(FilePath, out GpuFrame? Frame))
-        {
-            Frame = ImageLoader.Load(FilePath);
-            Images[FilePath] = Frame;
-        }
+    public int ImageLimit { get; set; }
 
-        return Frame;
+    public void Warm(string FilePath) => _ = Loading(FilePath);
+
+    private Task<GpuFrame?> Loading(string FilePath)
+    {
+        int Limit = ImageLimit;
+        return Images.GetOrAdd($"{Limit}|{FilePath}", _ => new Lazy<Task<GpuFrame?>>(() => Task.Run(() => ImageLoader.Load(FilePath, Limit)))).Value;
     }
+
+    private GpuFrame? Image(string FilePath) => Loading(FilePath).GetAwaiter().GetResult();
 
     private static Rect Scale(Rect Value, double ScaleX, double ScaleY) => new(Value.X * ScaleX, Value.Y * ScaleY, Value.Width * ScaleX, Value.Height * ScaleY);
 
@@ -592,5 +593,5 @@ internal sealed partial class Compositor : IDisposable
         using ID3D11Texture2D Target = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, 16, 16, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
     }
 
-    private static byte[] Compile(string Entry, string Profile) => Compiler.Compile(Source, Entry, "Compositor.hlsl", Profile).ToArray();
+    private static byte[] Compile(string Entry, string Profile) => ShaderCache.Compile(Source, Entry, "Compositor.hlsl", Profile);
 }
