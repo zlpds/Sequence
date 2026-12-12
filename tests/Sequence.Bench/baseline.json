@@ -24,6 +24,8 @@
     "exportLayersSeconds": 4.8499757,
     "exportSmartSeconds": 4.668875,
     "scroll10kStepMs": 2.65,
-    "zoom10kStepMs": 3.94
+    "zoom10kStepMs": 3.94,
+    "editActionMs": 71.88,
+    "lookFrameMs": 27.31
   }
 }

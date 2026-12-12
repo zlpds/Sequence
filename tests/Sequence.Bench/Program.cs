@@ -9,7 +9,9 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Sequence.App;
 using Sequence.App.Models;
+using Sequence.App.Engine;
 using Sequence.App.Services;
+using Sequence.App.ViewModels;
 
 namespace Sequence.Bench;
 
@@ -82,12 +84,14 @@ public static class Program
 
         Results["scrollStepMs"] = ScrollStep(Window, Assets[0]);
         Results["dragStepMs"] = DragStep(Window);
+        Results["editActionMs"] = EditAction(Window);
         (Results["scroll10kStepMs"], Results["zoom10kStepMs"]) = LargeTimeline(Window, Assets[0]);
         Results["idleCpuPercent"] = IdleCpu();
         typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
         Window.Close();
         (Results["exportCutsSeconds"], Results["exportLayersSeconds"]) = ExportTimes(Assets[0]);
         Results["exportSmartSeconds"] = SmartExportTime(Assets[0]);
+        Results["lookFrameMs"] = LookFrame();
         Application.Shutdown();
 
         File.WriteAllText(Output, JsonSerializer.Serialize(new { Player, Gpu = Sequence.App.Engine.Gpu.IsHardware ? "Hardware" : "WARP", Machine = Environment.MachineName, Cores = Environment.ProcessorCount, Date = DateTime.Now, Results }, new JsonSerializerOptions { WriteIndented = true }));
@@ -252,6 +256,58 @@ public static class Program
         }
 
         return Steps.Average();
+    }
+
+    private static double EditAction(MainWindow Window)
+    {
+        MainViewModel Editor = Window.Editor;
+        List<double> Steps = [];
+        for (int Index = 0; Index < 40; Index++)
+        {
+            TimelineClip Target = Editor.Project.Tracks[0].Clips[Index * 7 % Editor.Project.Tracks[0].Clips.Count];
+            Editor.SelectedClip = Target;
+            Editor.PlayheadSeconds = Target.Start + Target.Duration / 2;
+            Window.UpdateLayout();
+            foreach (Action Edit in new Action[] { () => Editor.Split(), () => Editor.DeleteSelected(true), Editor.DuplicateSelected })
+            {
+                Stopwatch Step = Stopwatch.StartNew();
+                Edit();
+                Window.UpdateLayout();
+                Steps.Add(Step.Elapsed.TotalMilliseconds);
+                Step.Restart();
+                Editor.Undo();
+                Window.UpdateLayout();
+                Steps.Add(Step.Elapsed.TotalMilliseconds);
+            }
+        }
+
+        return Steps.Order().ElementAt(Steps.Count * 95 / 100);
+    }
+
+    private static double LookFrame()
+    {
+        ProjectState Project = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 30 };
+        TimelineClip Card = new() { Kind = MediaKind.Shape, OutPoint = 10, Shape = new ShapeStyle { Width = 1920, Height = 1080, Fill = "#4DD6FF" } };
+        foreach (string Kind in new[] { "Color", "Blur", "Glow", "Sharpen", "Grain", "Vignette" })
+        {
+            Card.Effects.Add(new ClipEffect { Kind = Kind });
+        }
+
+        Card.Masks.Add(new ClipMask { Points = ClipMask.Ellipse(0.5, 0.5, 0.4, 0.4), Feather = 40 });
+        TimelineClip Over = new() { Kind = MediaKind.Shape, OutPoint = 10, Blend = BlendMode.Screen, Shape = new ShapeStyle { Width = 900, Height = 500, Fill = "#FF5A5F" } };
+        Over.Effects.Add(new ClipEffect { Kind = "Blur" });
+        Project.Tracks[0].Clips.Add(Card);
+        Project.Tracks.Insert(0, new Track { Name = "V2", Kind = TrackKind.Video });
+        Project.Tracks[0].Clips.Add(Over);
+        using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>());
+        Renderer.RenderOne(0);
+        Stopwatch Timer = Stopwatch.StartNew();
+        for (int Frame = 1; Frame <= 60; Frame++)
+        {
+            Renderer.RenderOne(Frame / 30.0);
+        }
+
+        return Timer.Elapsed.TotalMilliseconds / 60;
     }
 
     private static (double Scroll, double Zoom) LargeTimeline(MainWindow Window, MediaAsset Asset)
