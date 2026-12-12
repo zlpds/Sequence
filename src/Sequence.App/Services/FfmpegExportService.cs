@@ -218,6 +218,7 @@ public sealed partial class FfmpegExportService
             || Video.OffsetY != 0
             || Video.Animation.Count != 0
             || Video.Keyframes.Count != 0
+            || Video.HasLook
             || Video.Transition != TransitionKind.None
             || Video.FadeInSeconds != 0
             || Video.FadeOutSeconds != 0)

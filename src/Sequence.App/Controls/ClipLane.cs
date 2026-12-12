@@ -83,6 +83,7 @@ public sealed class ClipLane : FrameworkElement
             MediaKind.Text => "TextClipBrush",
             MediaKind.Sequence => "CompoundClipBrush",
             MediaKind.Adjustment => "AdjustmentClipBrush",
+            MediaKind.Shape => "ShapeClipBrush",
             _ => "VideoClipBrush"
         });
         Pen Border = Clip.IsSelected ? Chosen ??= Frozen(new Pen(Find("AccentBrush"), 1.5)) : Edge;
@@ -154,7 +155,7 @@ public sealed class ClipLane : FrameworkElement
             Context.Pop();
         }
 
-        string Badge = Clip.Speed != 1 || Clip.Reverse || Clip.IsFrozen || Clip.Animation.Count > 0 ? Clip.Badge : "";
+        string Badge = Clip.Speed != 1 || Clip.Reverse || Clip.IsFrozen || Clip.Animation.Count > 0 || Clip.HasLook ? Clip.Badge : "";
         if (Badge.Length > 0 && NameWidth + 60 < Area.Right - X)
         {
             Put(Context, Label(Badge, Ink, 10, Scale, false).Picture, X + NameWidth + 6, Area.Y + 2);

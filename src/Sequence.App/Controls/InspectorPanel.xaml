@@ -20,6 +20,27 @@
             <Setter Property="HorizontalAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <DataTemplate x:Key="ParameterRow">
+            <Grid Margin="0,3" Tag="{Binding Key}" ContextMenu="{StaticResource FieldMenu}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="60" />
+                    <ColumnDefinition Width="22" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                <Slider Grid.Column="1" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding Value}" AutomationProperties.Name="{Binding Label}"
+                        Visibility="{Binding IsSlider, Converter={StaticResource BooleanToVisibility}}" />
+                <CheckBox Grid.Column="1" Grid.ColumnSpan="2" Content="On" IsChecked="{Binding IsOn}" AutomationProperties.Name="{Binding Label}"
+                          Visibility="{Binding IsToggle, Converter={StaticResource BooleanToVisibility}}" />
+                <TextBox Grid.Column="2" Text="{Binding Text, Mode=OneWay}" Tag="{Binding Key}" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11"
+                         HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus"
+                         Visibility="{Binding IsSlider, Converter={StaticResource BooleanToVisibility}}" ToolTip="Type a value, or +10, -5, *2 or /2" />
+                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="{Binding Key}"
+                        Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." AutomationProperties.Name="Keyframe"
+                        Visibility="{Binding IsSlider, Converter={StaticResource BooleanToVisibility}}" />
+            </Grid>
+        </DataTemplate>
         <Style x:Key="Section" TargetType="Border">
             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
             <Setter Property="BorderThickness" Value="0,1,0,0" />
@@ -51,7 +72,7 @@
                 </StackPanel>
 
                 <StackPanel Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}">
-                    <Border Style="{StaticResource Section}">
+                    <Border Style="{StaticResource Section}" Visibility="{Binding IsFramedSelected, Converter={StaticResource BooleanToVisibility}}">
                         <StackPanel>
                             <TextBlock Text="Frame" Style="{StaticResource SectionTitle}" />
                             <Border Style="{StaticResource SegmentGroup}" HorizontalAlignment="Stretch">
@@ -111,7 +132,10 @@
                                 <Button Content="Remove" Margin="2,0" ToolTip="Remove the keyframe under the playhead" Click="RemoveKeyframeClick" />
                                 <Button Content="Clear" Margin="4,0,0,0" ToolTip="Remove every keyframe on this clip" Click="ClearKeyframesClick" />
                             </UniformGrid>
-                            <Button Content="Reset framing" Margin="0,8,0,0" HorizontalAlignment="Left" Click="ResetFramingClick" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="Reset framing" Click="ResetFramingClick" />
+                                <Button Content="Stabilize" Margin="6,0,0,0" Click="StabilizeClick" ToolTip="Track the shake in this clip and counter it with position and rotation keyframes" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -348,6 +372,260 @@
                             <Button Content="Bottom" Tag="0.8" Margin="4,0,0,0" Click="TextPlacementClick" />
                         </UniformGrid>
                         <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="You can also drag text around in the viewer. Trim the clip on the timeline to change how long it stays up." />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Section}" Visibility="{Binding IsShapeSelected, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Shape" Style="{StaticResource SectionTitle}" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Fill" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="ShapeFillClick" AutomationProperties.Name="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Fill alpha" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.Shape.FillOpacity}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Shape.FillOpacity, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Stroke" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="ShapeStrokeClick" AutomationProperties.Name="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Stroke" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="40" Value="{Binding SelectedClip.Shape.StrokeWidth}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Shape.StrokeWidth, StringFormat={}{0:0} px}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Width" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="4" Maximum="4000" Value="{Binding SelectedClip.Shape.Width}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Shape.Width, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Height" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="4" Maximum="4000" Value="{Binding SelectedClip.Shape.Height}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Shape.Height, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <TextBlock Text="Paths" Style="{StaticResource FieldLabel}" Margin="0,10,0,4" />
+                        <ItemsControl ItemsSource="{Binding SelectedClip.Shape.Paths}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="72" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Kind}" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding DataContext.PathOperations, RelativeSource={RelativeSource AncestorType=UserControl}}" SelectedItem="{Binding Operation}" AutomationProperties.Name="How this path combines with the ones above" />
+                                        <Button Grid.Column="2" Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding}" Click="RemoveShapePathClick" ToolTip="Remove this path" AutomationProperties.Name="Remove path" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <UniformGrid Rows="1" Margin="0,6,0,0">
+                            <Button Content="Add rectangle" Margin="0,0,3,0" Tag="Rectangle" Click="AddShapePathClick" ToolTip="Combine a rectangle with this shape" />
+                            <Button Content="Add ellipse" Margin="3,0,0,0" Tag="Ellipse" Click="AddShapePathClick" ToolTip="Combine an ellipse with this shape" />
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Section}" Visibility="{Binding CanHaveLook, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Compositing" Style="{StaticResource SectionTitle}" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Blend" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding BlendModes}" SelectedItem="{Binding SelectedClip.Blend}" AutomationProperties.Name="Blend mode">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Matte" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding MatteModes}" SelectedItem="{Binding SelectedClip.Matte}" AutomationProperties.Name="Track matte">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="A matte uses the track above as a stencil and hides that track." />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Section}" Visibility="{Binding CanHaveLook, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                        <DockPanel LastChildFill="False">
+                            <TextBlock Text="Effects" Style="{StaticResource SectionTitle}" />
+                            <Button DockPanel.Dock="Right" Content="Add effect" Margin="0,10,0,0" Click="AddEffectClick" ToolTip="Add an effect to the end of this clip's stack">
+                                <Button.ContextMenu>
+                                    <ContextMenu ItemsSource="{Binding PlacementTarget.DataContext.EffectChoices, RelativeSource={RelativeSource Self}}">
+                                        <ContextMenu.ItemContainerStyle>
+                                            <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                <Setter Property="Header" Value="{Binding Name}" />
+                                                <Setter Property="ToolTip" Value="{Binding Description}" />
+                                                <Setter Property="Tag" Value="{Binding Kind}" />
+                                                <EventSetter Event="Click" Handler="EffectChoiceClick" />
+                                            </Style>
+                                        </ContextMenu.ItemContainerStyle>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Hint}" Text="Effects run top to bottom. Every slider can be keyframed." />
+                        <ItemsControl ItemsSource="{Binding EffectViews}" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4,8,8" Margin="0,4">
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="True">
+                                                <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" ToolTip="Turn this effect on or off" AutomationProperties.Name="Effect on" />
+                                                <Button DockPanel.Dock="Right" Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Effect}" Click="RemoveEffectClick" ToolTip="Remove" AutomationProperties.Name="Remove effect" />
+                                                <Button DockPanel.Dock="Right" Content="&#xE70D;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Effect}" Click="EffectDownClick" ToolTip="Move down" AutomationProperties.Name="Move effect down" />
+                                                <Button DockPanel.Dock="Right" Content="&#xE70E;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Effect}" Click="EffectUpClick" ToolTip="Move up" AutomationProperties.Name="Move effect up" />
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,0" ToolTip="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <StackPanel Visibility="{Binding IsLut, Converter={StaticResource BooleanToVisibility}}" Margin="0,4,0,2">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Content="Choose…" Tag="{Binding Effect}" Click="ChooseLutClick" ToolTip="Pick a 3D .cube file" />
+                                                    <TextBlock Text="{Binding LutName}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Basic}" ItemTemplate="{StaticResource ParameterRow}" />
+                                            <Expander Header="Lift, gamma and gain" Margin="0,6,0,0" Visibility="{Binding IsColor, Converter={StaticResource BooleanToVisibility}}">
+                                                <ItemsControl ItemsSource="{Binding Balance}" ItemTemplate="{StaticResource ParameterRow}" />
+                                            </Expander>
+                                            <Expander Header="Curves" Margin="0,6,0,0" Visibility="{Binding IsColor, Converter={StaticResource BooleanToVisibility}}">
+                                                <StackPanel Margin="0,4,0,0">
+                                                    <Border Style="{StaticResource SegmentGroup}" HorizontalAlignment="Stretch" Margin="0,0,0,6">
+                                                        <UniformGrid Rows="1">
+                                                            <RadioButton Content="Master" Style="{StaticResource Segment}" IsChecked="{Binding CurveChannel, Converter={StaticResource Equals}, ConverterParameter=Master}" />
+                                                            <RadioButton Content="Red" Style="{StaticResource Segment}" IsChecked="{Binding CurveChannel, Converter={StaticResource Equals}, ConverterParameter=Red}" />
+                                                            <RadioButton Content="Green" Style="{StaticResource Segment}" IsChecked="{Binding CurveChannel, Converter={StaticResource Equals}, ConverterParameter=Green}" />
+                                                            <RadioButton Content="Blue" Style="{StaticResource Segment}" IsChecked="{Binding CurveChannel, Converter={StaticResource Equals}, ConverterParameter=Blue}" />
+                                                        </UniformGrid>
+                                                    </Border>
+                                                    <local:CurveEditor Grade="{Binding Effect}" Channel="{Binding CurveChannel}" AutomationProperties.Name="Curve" />
+                                                </StackPanel>
+                                            </Expander>
+                                            <StackPanel Visibility="{Binding ShowQualifier, Converter={StaticResource BooleanToVisibility}}" Margin="0,4,0,0">
+                                                <TextBlock Text="Only change" Style="{StaticResource FieldLabel}" Margin="0,4,0,2" />
+                                                <ItemsControl ItemsSource="{Binding Qualifier}" ItemTemplate="{StaticResource ParameterRow}" />
+                                            </StackPanel>
+                                            <CheckBox Content="Only inside effect masks" IsChecked="{Binding LimitToMask}" Margin="0,6,0,0" Visibility="{Binding CanLimit, Converter={StaticResource BooleanToVisibility}}"
+                                                      ToolTip="Limit this effect to the masks marked for effects" />
+                                            <Button Content="Save grade as LUT…" HorizontalAlignment="Left" Margin="0,8,0,0" Tag="{Binding Effect}" Click="SaveLutClick"
+                                                    Visibility="{Binding IsColor, Converter={StaticResource BooleanToVisibility}}" ToolTip="Write this grade, and any grades above it, to a .cube file" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Section}" Visibility="{Binding CanHaveLook, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Masks" Style="{StaticResource SectionTitle}" />
+                        <ItemsControl ItemsSource="{Binding MaskViews}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4,8,8" Margin="0,4">
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="True">
+                                                <Button DockPanel.Dock="Right" Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Mask}" Click="RemoveMaskClick" ToolTip="Remove" AutomationProperties.Name="Remove mask" />
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <Grid Margin="0,4,0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="72" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Mode" Style="{StaticResource FieldLabel}" />
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding DataContext.MaskModes, RelativeSource={RelativeSource AncestorType=UserControl}}" SelectedItem="{Binding Mode}" AutomationProperties.Name="Mask mode" />
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding Parameters}" ItemTemplate="{StaticResource ParameterRow}" />
+                                            <UniformGrid Rows="1" Margin="0,4,0,0">
+                                                <CheckBox Content="Invert" IsChecked="{Binding Invert}" />
+                                                <CheckBox Content="For effects only" IsChecked="{Binding ForEffects}" ToolTip="Leave the clip whole and let effects limit themselves to this mask" />
+                                            </UniformGrid>
+                                            <DockPanel Margin="0,6,0,0">
+                                                <Button DockPanel.Dock="Right" Content="Track" Tag="{Binding Mask}" Click="TrackMaskClick" Margin="4,0,0,0" ToolTip="Follow the picture under the mask's centre from the playhead to the end of the clip" />
+                                                <Button DockPanel.Dock="Right" Content="Key shape" Tag="{Binding Mask}" Click="KeyMaskClick" ToolTip="Keyframe the mask's current shape at the playhead for rotoscoping" />
+                                                <TextBlock Text="{Binding KeyLabel}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <UniformGrid Rows="1" Margin="0,4,0,0">
+                            <Button Content="Rectangle" Margin="0,0,3,0" Tag="Rectangle" Click="AddMaskClick" ToolTip="Add a rectangle mask" />
+                            <Button Content="Ellipse" Margin="3,0,0,0" Tag="Ellipse" Click="AddMaskClick" ToolTip="Add an ellipse mask" />
+                        </UniformGrid>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Drag a mask's points in the viewer. Alt-click a point to toggle a smooth curve." />
                     </StackPanel>
                 </Border>
 

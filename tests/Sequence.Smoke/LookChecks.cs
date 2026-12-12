@@ -1,0 +1,205 @@
+using System.Diagnostics;
+using Sequence.App.Engine;
+using Sequence.App.Models;
+using Sequence.App.Services;
+
+internal static class LookChecks
+{
+    private const int Width = 320;
+    private const int Height = 180;
+
+    public static async Task RunAsync(string Ffmpeg, string Folder)
+    {
+        string Gray = Path.Combine(Folder, "gray.png");
+        string White = Path.Combine(Folder, "white.png");
+        string Split = Path.Combine(Folder, "split.png");
+        string Bars = Path.Combine(Folder, "bars.png");
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"color=c=0x808080:s={Width}x{Height}", "-frames:v", "1", Gray);
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"color=c=white:s={Width}x{Height}", "-frames:v", "1", White);
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"color=c=0xE02020:s={Width / 2}x{Height}", "-f", "lavfi", "-i", $"color=c=0x20C020:s={Width / 2}x{Height}", "-filter_complex", "hstack", "-frames:v", "1", Split);
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"testsrc2=s={Width}x{Height}", "-frames:v", "1", Bars);
+
+        byte[] Plain = Render(Still(Gray));
+        Check(Near(At(Plain, 160, 90), (128, 128, 128), 3), $"A plain gray still should render gray, got {At(Plain, 160, 90)}");
+
+        Check(Near(At(Render(Still(Gray, Effect("Color", ("Exposure", 0.5)))), 160, 90), (181, 181, 181), 5), "Exposure +0.5 should brighten by about 41%");
+        Check(Near(At(Render(Still(Gray, Effect("Color", ("Saturation", 0)))), 160, 90), (128, 128, 128), 3), "Desaturating gray should leave it gray");
+
+        TimelineClip Masked = Still(Gray);
+        Masked.Masks.Add(new ClipMask { Points = ClipMask.Rectangle(0.25, 0.25, 0.75, 0.75), Feather = 0 });
+        byte[] Cut = Render(Masked);
+        Check(Near(At(Cut, 160, 90), (128, 128, 128), 3) && Near(At(Cut, 10, 10), (0, 0, 0), 2), "A rectangle mask should keep the middle and cut the corners");
+        Masked.Masks[0].Invert = true;
+        byte[] Inverted = Render(Masked);
+        Check(Near(At(Inverted, 160, 90), (0, 0, 0), 2) && Near(At(Inverted, 10, 10), (128, 128, 128), 3), "An inverted mask should cut the middle");
+        Masked.Masks[0].Invert = false;
+        Masked.Masks[0].Feather = 60;
+        byte[] Feathered = Render(Masked);
+        int Edge = At(Feathered, 80, 90).R;
+        Check(Edge is > 30 and < 100, $"A feathered mask edge should be half way, got {Edge}");
+
+        Check(Near(At(Render(Stack(Still(Gray), Still(White, Blend: BlendMode.Multiply))), 160, 90), (128, 128, 128), 3), "Multiplying by white should change nothing");
+        Check(Near(At(Render(Stack(Still(Gray), Still(Gray, Blend: BlendMode.Screen))), 160, 90), (192, 192, 192), 4), "Screening gray over gray should reach three quarters");
+        Check(Near(At(Render(Stack(Still(Gray), Still(Gray, Blend: BlendMode.Difference))), 160, 90), (0, 0, 0), 3), "Difference of the same picture should be black");
+
+        TimelineClip Box = new() { Kind = MediaKind.Shape, OutPoint = 2, Shape = new ShapeStyle { Width = 100, Height = 60, Fill = "#FF0000" } };
+        byte[] Shape = Render(Box);
+        Check(Near(At(Shape, 160, 90), (255, 0, 0), 3) && Near(At(Shape, 20, 20), (0, 0, 0), 2), $"A shape should fill its box, got {At(Shape, 160, 90)}");
+        Box.Shape.Paths.Add(new ShapePath { Kind = ShapeKind.Ellipse, Operation = PathOperation.Subtract });
+        Check(Near(At(Render(Box), 160, 90), (0, 0, 0), 2) && Near(At(Render(Box), 112, 62), (255, 0, 0), 3), "Subtracting an ellipse should hollow the middle and keep the corners");
+        Box.Shape.Paths.RemoveAt(1);
+        Box.Shape.StrokeWidth = 8;
+        Box.Shape.Stroke = "#0000FF";
+        Check(Near(At(Render(Box), 160, 61), (0, 0, 255), 30), $"A stroke should run along the edge, got {At(Render(Box), 160, 61)}");
+
+        TimelineClip Matted = Still(White);
+        Matted.Matte = MatteMode.Alpha;
+        TimelineClip Hole = new() { Kind = MediaKind.Shape, OutPoint = 2, Shape = new ShapeStyle { Width = 100, Height = 60 } };
+        byte[] Matte = Render(Stack(Matted, Hole));
+        Check(Near(At(Matte, 160, 90), (255, 255, 255), 3) && Near(At(Matte, 20, 20), (0, 0, 0), 2), "An alpha matte should show the clip only where the track above has picture");
+        Matted.Matte = MatteMode.AlphaInverted;
+        byte[] Outside = Render(Stack(Matted, Hole));
+        Check(Near(At(Outside, 160, 90), (0, 0, 0), 2) && Near(At(Outside, 20, 20), (255, 255, 255), 3), "An inverted matte should show the clip outside the shape");
+
+        TimelineClip Qualified = Still(Split, Effect("Color", ("Saturation", 0), ("Qualify", 1), ("HueCentre", 0), ("HueWidth", 40), ("Softness", 0)));
+        byte[] Picked = Render(Qualified);
+        (int R, int G, int B) Left = At(Picked, 40, 90);
+        (int R, int G, int B) Right = At(Picked, 280, 90);
+        Check(Math.Abs(Left.R - Left.G) < 6 && Right.G > Right.R + 100, $"A qualified grade should only change the selected hue, got {Left} and {Right}");
+
+        TimelineClip Adjust = new() { Kind = MediaKind.Adjustment, OutPoint = 2, Effects = [Effect("Color", ("Saturation", 0))] };
+        (int R, int G, int B) Flat = At(Render(Stack(Still(Split), Adjust)), 40, 90);
+        Check(Math.Abs(Flat.R - Flat.G) < 6 && Math.Abs(Flat.G - Flat.B) < 6, $"An adjustment layer should grade everything under it, got {Flat}");
+
+        byte[] Source = Render(Still(Bars));
+        foreach (string Kind in new[] { "Blur", "Glow", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Key" })
+        {
+            byte[] Changed = Render(Still(Bars, new ClipEffect { Kind = Kind }));
+            Check(Changed.Length == Source.Length && Difference(Source, Changed) > 0.2, $"The {Kind} effect should change the picture");
+        }
+
+        Check(At(Render(Still(White, new ClipEffect { Kind = "Vignette" })), 2, 2).R < 200, "A vignette should darken the corners");
+        Check(At(Render(Still(Gray, new ClipEffect { Kind = "Key", Values = new() { ["Hue"] = 0, ["Tolerance"] = 0.3 } })), 160, 90).R > 100, "Keying should leave grays alone");
+
+        ClipEffect Grade = Effect("Color", ("Exposure", 0.3), ("Saturation", 1.3), ("GainRed", 0.1), ("Contrast", 0.2));
+        Grade.Curves["Master"] = [new(0, 0), new(0.5, 0.58), new(1, 1)];
+        string Cube = Path.Combine(Folder, "grade.cube");
+        CubeLut.Bake([Grade]).Save(Cube, "Smoke grade");
+        CubeLut? Loaded = CubeLut.Load(Cube);
+        Check(Loaded is { Size: 33 }, "A baked LUT should load back");
+        byte[] Graded = Render(Still(Bars, Grade));
+        byte[] Cubed = Render(Still(Bars, new ClipEffect { Kind = "Lut", Path = Cube }));
+        double LutError = Difference(Graded, Cubed);
+        Check(LutError < 3, $"A LUT made from a grade should reproduce it, it's {LutError:0.00} levels away");
+
+        TimelineClip Looked = Still(Bars, Effect("Blur", ("Radius", 6)), Effect("Color", ("Exposure", 0.4)));
+        ProjectState Project = Canvas(Looked, Box);
+        Looked.Masks.Add(new ClipMask { Points = ClipMask.Ellipse(0.5, 0.5, 0.4, 0.4), Feather = 20 });
+        Looked.Animation.Add(new PropertyKeyframe(Looked.Effects[0].Key("Radius"), 0, 0));
+        Looked.Animation.Add(new PropertyKeyframe(Looked.Effects[0].Key("Radius"), 1, 20));
+        IReadOnlyList<double> Times = FfmpegExportService.FrameTimes(Project);
+        List<string> Exported = [];
+        using (OffscreenRenderer Export = new(Project, new Dictionary<TimelineClip, GpuFrame?>()))
+        {
+            Export.Render(Times, (_, Pixels) => Exported.Add(Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Pixels))), CancellationToken.None);
+        }
+
+        using (OffscreenRenderer Preview = new(Project, new Dictionary<TimelineClip, GpuFrame?>()))
+        {
+            foreach (int Index in new[] { 0, 15, 29, 45 })
+            {
+                Check(Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Preview.RenderOne(Times[Index]))) == Exported[Index], $"Preview frame {Index} with effects should match the export");
+            }
+        }
+
+        Check(Exported[0] != Exported[29], "An animated effect should change between frames");
+        ProjectState Copy = ProjectService.Deserialize(ProjectService.Serialize(Project));
+        TimelineClip Saved = Copy.Tracks[1].Clips[0];
+        Check(Saved.Effects.Count == 2 && Saved.Masks.Count == 1 && Copy.Tracks[0].Clips[0].Shape?.Width == 100 && Saved.Effects[0].Value("Radius") == 6, "Effects, masks and shapes should survive saving");
+
+        string Output = Path.Combine(Folder, "looks.mp4");
+        Stopwatch Timer = Stopwatch.StartNew();
+        Project.EncoderPreference = "CPU (libx264)";
+        await new FfmpegExportService().ExportAsync(Project, Output, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None);
+        Check(new FileInfo(Output).Length > 1000, "A project with effects, masks and shapes should export");
+        Console.WriteLine($"Looks exported in {Timer.Elapsed.TotalSeconds:0.00}s");
+    }
+
+    private static ClipEffect Effect(string Kind, params (string Name, double Value)[] Values) =>
+        new() { Kind = Kind, Values = Values.ToDictionary(Item => Item.Name, Item => Item.Value) };
+
+    private static TimelineClip Still(string FilePath, params ClipEffect[] Effects) => Still(FilePath, BlendMode.Normal, Effects);
+
+    private static TimelineClip Still(string FilePath, BlendMode Blend, params ClipEffect[] Effects)
+    {
+        MediaAsset Asset = new() { FilePath = FilePath, Kind = MediaKind.Image, Width = Width, Height = Height };
+        return new TimelineClip { Asset = Asset, AssetId = Asset.Id, FilePath = FilePath, Kind = MediaKind.Image, OutPoint = 2, Blend = Blend, Effects = [.. Effects] };
+    }
+
+    private static ProjectState Stack(params TimelineClip[] Clips) => Canvas(Clips);
+
+    private static ProjectState Canvas(params TimelineClip[] Clips)
+    {
+        ProjectState Project = new() { CanvasWidth = Width, CanvasHeight = Height, FramesPerSecond = 30 };
+        Project.Tracks.Clear();
+        foreach (TimelineClip Clip in Clips)
+        {
+            Track Track = new() { Name = $"V{Project.Tracks.Count + 1}", Kind = TrackKind.Video };
+            Track.Clips.Add(Clip);
+            Project.Tracks.Insert(0, Track);
+        }
+
+        Project.Tracks.Add(new Track { Name = "A1", Kind = TrackKind.Audio });
+        return Project;
+    }
+
+    private static byte[] Render(TimelineClip Clip) => Render(Canvas(Clip));
+
+    private static byte[] Render(ProjectState Project)
+    {
+        using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>());
+        return Renderer.RenderOne(0.5);
+    }
+
+    private static (int R, int G, int B) At(byte[] Pixels, int X, int Y)
+    {
+        int Offset = (Y * Width + X) * 4;
+        return (Pixels[Offset + 2], Pixels[Offset + 1], Pixels[Offset]);
+    }
+
+    private static bool Near((int R, int G, int B) Actual, (int R, int G, int B) Expected, int Tolerance) =>
+        Math.Abs(Actual.R - Expected.R) <= Tolerance && Math.Abs(Actual.G - Expected.G) <= Tolerance && Math.Abs(Actual.B - Expected.B) <= Tolerance;
+
+    private static double Difference(byte[] Expected, byte[] Actual)
+    {
+        double Total = 0;
+        for (int Index = 0; Index < Expected.Length; Index++)
+        {
+            Total += Math.Abs(Expected[Index] - Actual[Index]);
+        }
+
+        return Total / Expected.Length;
+    }
+
+    private static async Task Run(string Ffmpeg, params string[] Arguments)
+    {
+        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string Argument in Arguments)
+        {
+            Start.ArgumentList.Add(Argument);
+        }
+
+        using Process Process = Process.Start(Start)!;
+        string Error = await Process.StandardError.ReadToEndAsync();
+        await Process.WaitForExitAsync();
+        Check(Process.ExitCode == 0, Error);
+    }
+
+    private static void Check(bool Condition, string Message)
+    {
+        if (!Condition)
+        {
+            throw new InvalidOperationException(Message);
+        }
+    }
+}

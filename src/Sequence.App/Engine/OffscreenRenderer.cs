@@ -68,7 +68,7 @@ internal sealed class OffscreenRenderer : IDisposable
             return [];
         }
 
-        return Project.AllClips.Where(Clip => Clip.Kind == MediaKind.Text).ToDictionary(Clip => Clip, ImageLoader.Text);
+        return Project.EveryClip.Where(Clip => Clip.Kind == MediaKind.Text).ToDictionary(Clip => Clip, ImageLoader.Text);
     }
 
     public void Render(IReadOnlyList<double> Times, Action<int, byte[]> Write, CancellationToken Cancellation, Func<bool>? Paused = null)
@@ -133,7 +133,7 @@ internal sealed class OffscreenRenderer : IDisposable
         List<Demand> Demands = Compositor.Demands(Project, Layers, Config.ExportLookaheadSeconds);
         Frames.Want(Demands);
         Dictionary<(TimelineClip, double), GpuFrame?> Fetched = [];
-        foreach (Layer Layer in Layers.Where(Layer => Layer.Clip.Kind == MediaKind.Video))
+        foreach (Layer Layer in RenderPlan.Everything(Layers).Where(Layer => Layer.Clip.Kind == MediaKind.Video))
         {
             Fetched[(Layer.Clip, Layer.SourceTime)] = Frames.Wait(Layer.Clip.FilePath, Layer.SourceTime, Cancellation);
             if (!double.IsNaN(Layer.BlendTime))

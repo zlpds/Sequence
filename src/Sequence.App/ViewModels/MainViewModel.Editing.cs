@@ -1170,8 +1170,7 @@ public sealed partial class MainViewModel
         }
 
         List<TimelineClip> Clips = SelectionSet.Count > 0 ? [.. SelectionSet.Where(CanEdit)] : [];
-        PropertyInfo? Info = typeof(TimelineClip).GetProperty(Property);
-        if (Info?.PropertyType != typeof(double) || Clips.Count == 0)
+        if (!TimelineClip.IsScoped(Property) && typeof(TimelineClip).GetProperty(Property)?.PropertyType != typeof(double) || Clips.Count == 0)
         {
             return false;
         }
@@ -1180,7 +1179,7 @@ public sealed partial class MainViewModel
         {
             foreach (TimelineClip Clip in Clips.Where(Clip => Applies(Clip, Property)))
             {
-                double Value = (double)Info.GetValue(Clip)!;
+                double Value = Clip.Get(Property);
                 Write(Clip, Property, Text[0] switch
                 {
                     '+' => Value + Operand,
@@ -1196,18 +1195,26 @@ public sealed partial class MainViewModel
     public void ResetProperty(string Property)
     {
         PropertyInfo? Info = typeof(TimelineClip).GetProperty(Property);
-        if (Info is null || SelectionSet.Count == 0)
+        if (Info is null && !TimelineClip.IsScoped(Property) || SelectionSet.Count == 0)
         {
             return;
         }
 
-        object? Default = Info.GetValue(new TimelineClip { Kind = SelectedClip?.Kind ?? MediaKind.Video });
+        object? Default = Info?.GetValue(new TimelineClip { Kind = SelectedClip?.Kind ?? MediaKind.Video });
         Checkpoint(() =>
         {
             foreach (TimelineClip Clip in SelectionSet.Where(Clip => CanEdit(Clip) && Applies(Clip, Property)))
             {
                 Syncing = true;
-                Info.SetValue(Clip, Default);
+                if (Info is null)
+                {
+                    Clip.Set(Property, ScopedDefault(Clip, Property));
+                }
+                else
+                {
+                    Info.SetValue(Clip, Default);
+                }
+
                 Syncing = false;
                 foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property == Property).ToList())
                 {
@@ -1223,13 +1230,12 @@ public sealed partial class MainViewModel
 
     internal double AnimatedGet(string Property)
     {
-        if (SelectedClip is not { } Clip || typeof(TimelineClip).GetProperty(Property) is not { } Info)
+        if (SelectedClip is not { } Clip)
         {
             return 0;
         }
 
-        double Static = (double)Info.GetValue(Clip)!;
-        return Clip.ValueAt(Property, Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration), Static);
+        return Clip.ValueAt(Property, Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration), Clip.Get(Property));
     }
 
     internal void AnimatedSet(string Property, double Value)
@@ -1249,6 +1255,7 @@ public sealed partial class MainViewModel
 
     public static string Label(string Property) => Property switch
     {
+        _ when TimelineClip.IsScoped(Property) => Property.Split(':')[^1].ToLowerInvariant(),
         "OffsetX" => "horizontal position",
         "OffsetY" => "vertical position",
         "PositionX" => "horizontal position",
@@ -1277,6 +1284,7 @@ public sealed partial class MainViewModel
             Clip.PropertyChanged += PrimaryChanged;
         }
 
+        RebuildLook();
         Animated.Refresh();
     }
 
@@ -1329,6 +1337,8 @@ public sealed partial class MainViewModel
 
     private static bool Applies(TimelineClip Clip, string Property) => Property switch
     {
+        _ when TimelineClip.IsScoped(Property) => Clip.Effects.Any(Effect => Property.Contains(Effect.Id.ToString("N"), StringComparison.Ordinal))
+            || Clip.Masks.Any(Mask => Property.Contains(Mask.Id.ToString("N"), StringComparison.Ordinal)),
         "Volume" or "LowEq" or "MidEq" or "HighEq" or "Room" or "HighPassHz" or "LowPassHz" or "CrossfadeSeconds" or "CrossfadeCurve" or "NoiseGate" or "NoiseGateThresholdDb"
             or "Compressor" or "CompressorThresholdDb" or "CompressorRatio" or "CompressorAttackMs" or "CompressorReleaseMs" or "CompressorMakeupDb" or "Limiter"
             or "LimiterCeilingDb" or "PreservePitch" => Clip.Kind == MediaKind.Audio,
@@ -1339,25 +1349,24 @@ public sealed partial class MainViewModel
         _ => true
     };
 
-    private static double Read(TimelineClip Clip, string Property) => (double)typeof(TimelineClip).GetProperty(Property)!.GetValue(Clip)!;
+    private static double Read(TimelineClip Clip, string Property) => Clip.Get(Property);
 
     private void Write(TimelineClip Clip, string Property, double Value)
     {
-        PropertyInfo Info = typeof(TimelineClip).GetProperty(Property)!;
         Syncing = true;
         try
         {
             if (Clip.Animation.Any(Key => Key.Property == Property))
             {
-                double Before = (double)Info.GetValue(Clip)!;
-                Info.SetValue(Clip, Value);
-                double Clamped = (double)Info.GetValue(Clip)!;
-                Info.SetValue(Clip, Before);
+                double Before = Clip.Get(Property);
+                Clip.Set(Property, Value);
+                double Clamped = Clip.Get(Property);
+                Clip.Set(Property, Before);
                 Upsert(Clip, Property, Clamped);
             }
             else
             {
-                Info.SetValue(Clip, Value);
+                Clip.Set(Property, Value);
             }
         }
         finally

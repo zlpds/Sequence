@@ -1,0 +1,530 @@
+using System.Collections.ObjectModel;
+using Sequence.App.Engine;
+using Sequence.App.Models;
+using Sequence.App.Services;
+
+namespace Sequence.App.ViewModels;
+
+public sealed partial class MainViewModel
+{
+    public ObservableCollection<EffectView> EffectViews { get; } = [];
+    public ObservableCollection<MaskView> MaskViews { get; } = [];
+    public IReadOnlyList<EffectDefinition> EffectChoices => EffectCatalog.All.ToList();
+    public IReadOnlyList<BlendMode> BlendModes { get; } = Enum.GetValues<BlendMode>();
+    public IReadOnlyList<MatteMode> MatteModes { get; } = Enum.GetValues<MatteMode>();
+    public IReadOnlyList<MaskMode> MaskModes { get; } = Enum.GetValues<MaskMode>();
+    public IReadOnlyList<PathOperation> PathOperations { get; } = Enum.GetValues<PathOperation>();
+    public bool IsShapeSelected => SelectedClip?.Kind == MediaKind.Shape;
+    public bool IsFramedSelected => SelectedClip?.Kind is MediaKind.Video or MediaKind.Image;
+    public bool CanHaveLook => SelectedClip is { } Clip && (Clip.IsVisual || Clip.Kind == MediaKind.Text);
+    public bool HasEffects => EffectViews.Count > 0;
+    public bool HasMasks => MaskViews.Count > 0;
+
+    internal void RebuildLook()
+    {
+        EffectViews.Clear();
+        MaskViews.Clear();
+        if (SelectedClip is { } Clip)
+        {
+            foreach (ClipEffect Effect in Clip.Effects)
+            {
+                EffectViews.Add(new EffectView(this, Clip, Effect));
+            }
+
+            foreach (ClipMask Mask in Clip.Masks)
+            {
+                MaskViews.Add(new MaskView(this, Mask));
+            }
+        }
+
+        OnPropertyChanged(nameof(HasEffects));
+        OnPropertyChanged(nameof(HasMasks));
+        OnPropertyChanged(nameof(IsShapeSelected));
+        OnPropertyChanged(nameof(IsFramedSelected));
+        OnPropertyChanged(nameof(CanHaveLook));
+    }
+
+    private void RefreshLookValues()
+    {
+        foreach (EffectView Effect in EffectViews)
+        {
+            Effect.Refresh();
+        }
+
+        foreach (MaskView Mask in MaskViews)
+        {
+            Mask.Refresh();
+        }
+    }
+
+    private void EditLook(TimelineClip Clip, Action Edit)
+    {
+        Checkpoint(() =>
+        {
+            Edit();
+            Clip.NotifyLook();
+        });
+        RebuildLook();
+    }
+
+    public void AddEffect(string Kind)
+    {
+        if (SelectedClip is not { } Clip || !CanEdit(Clip) || EffectCatalog.Find(Kind) is not { } Definition)
+        {
+            return;
+        }
+
+        EditLook(Clip, () => Clip.Effects.Add(new ClipEffect { Kind = Kind }));
+        Status = $"Added {Definition.Name.ToLowerInvariant()} to {Clip.Name}";
+    }
+
+    public void RemoveEffect(ClipEffect Effect)
+    {
+        if (SelectedClip is not { } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        EditLook(Clip, () =>
+        {
+            Clip.Effects.Remove(Effect);
+            foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property.Contains(Effect.Id.ToString("N"), StringComparison.Ordinal)).ToList())
+            {
+                Clip.Animation.Remove(Key);
+            }
+        });
+    }
+
+    public void MoveEffect(ClipEffect Effect, int Step)
+    {
+        if (SelectedClip is not { } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        int Index = Clip.Effects.IndexOf(Effect);
+        int Target = Index + Step;
+        if (Index < 0 || Target < 0 || Target >= Clip.Effects.Count)
+        {
+            return;
+        }
+
+        EditLook(Clip, () => Clip.Effects.Move(Index, Target));
+    }
+
+    public void SetEffectFlag(ClipEffect Effect, Action<ClipEffect> Change)
+    {
+        if (SelectedClip is { } Clip && CanEdit(Clip))
+        {
+            Checkpoint(() =>
+            {
+                Change(Effect);
+                Clip.NotifyLook();
+            });
+        }
+    }
+
+    public void SetCurve(ClipEffect Effect, string Channel, List<CurvePoint> Points)
+    {
+        if (SelectedClip is { } Clip && CanEdit(Clip))
+        {
+            Effect.Curves[Channel] = Points;
+            Clip.NotifyLook();
+        }
+    }
+
+    public void SetLut(ClipEffect Effect, string FilePath)
+    {
+        if (CubeLut.Load(FilePath) is null)
+        {
+            Status = $"{Path.GetFileName(FilePath)} isn't a 3D .cube LUT Sequence can read";
+            return;
+        }
+
+        SetEffectFlag(Effect, Item => Item.Path = FilePath);
+        RebuildLook();
+        Status = $"Using {Path.GetFileName(FilePath)}";
+    }
+
+    public void SaveLut(ClipEffect Effect, string FilePath)
+    {
+        if (SelectedClip is not { } Clip)
+        {
+            return;
+        }
+
+        List<ClipEffect> Grades = Clip.Effects.TakeWhile(Item => Item != Effect).Append(Effect).Where(Item => Item.Kind is "Color" or "Lut").ToList();
+        CubeLut.Bake(Grades).Save(FilePath, Clip.Name);
+        Status = $"Saved the grade as {Path.GetFileName(FilePath)}";
+    }
+
+    public void AddMask(ShapeKind Kind)
+    {
+        if (SelectedClip is not { } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        EditLook(Clip, () => Clip.Masks.Add(new ClipMask
+        {
+            Name = $"Mask {Clip.Masks.Count + 1}",
+            Points = Kind == ShapeKind.Ellipse ? ClipMask.Ellipse(0.5, 0.5, 0.3, 0.3) : ClipMask.Rectangle(0.2, 0.2, 0.8, 0.8)
+        }));
+        Status = "Added a mask. Drag its points in the viewer.";
+    }
+
+    public void RemoveMask(ClipMask Mask)
+    {
+        if (SelectedClip is not { } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        EditLook(Clip, () =>
+        {
+            Clip.Masks.Remove(Mask);
+            foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property.Contains(Mask.Id.ToString("N"), StringComparison.Ordinal)).ToList())
+            {
+                Clip.Animation.Remove(Key);
+            }
+        });
+    }
+
+    public void SetMask(ClipMask Mask, Action<ClipMask> Change)
+    {
+        if (SelectedClip is { } Clip && CanEdit(Clip))
+        {
+            Checkpoint(() =>
+            {
+                Change(Mask);
+                Clip.NotifyLook();
+            });
+        }
+    }
+
+    public void KeyMaskPath(ClipMask Mask)
+    {
+        if (SelectedClip is not { } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        double Local = Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration);
+        SetMask(Mask, Item =>
+        {
+            List<PathPoint> Current = Item.PointsAt(Local);
+            Item.Keys.RemoveAll(Key => Math.Abs(Key.Time - Local) < FrameSeconds / 2);
+            Item.Keys.Add(new PathKey(Local, [.. Current]));
+            Item.Points = [.. Current];
+        });
+        RebuildLook();
+        Status = $"Keyed the shape of {Mask.Name}";
+    }
+
+    public void MoveMaskPoint(ClipMask Mask, int Index, PathPoint Point)
+    {
+        if (SelectedClip is not { } Clip || Index < 0)
+        {
+            return;
+        }
+
+        double Local = Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration);
+        if (Mask.Keys.Count > 0)
+        {
+            List<PathPoint> Current = [.. Mask.PointsAt(Local)];
+            if (Index >= Current.Count)
+            {
+                return;
+            }
+
+            Current[Index] = Point;
+            Mask.Keys.RemoveAll(Key => Math.Abs(Key.Time - Local) < FrameSeconds / 2);
+            Mask.Keys.Add(new PathKey(Local, Current));
+        }
+        else if (Index < Mask.Points.Count)
+        {
+            Mask.Points[Index] = Point;
+        }
+
+        Clip.NotifyLook();
+    }
+
+    public void AddShape()
+    {
+        TimelineClip Shape = new()
+        {
+            Kind = MediaKind.Shape,
+            Name = "Shape",
+            OutPoint = Config.DefaultTextSeconds,
+            Shape = new ShapeStyle { Fill = Config.TextColors[1] }
+        };
+        PlaceGraphic(Shape);
+        Status = "Added a shape";
+    }
+
+    public void AddShapePath(ShapeKind Kind)
+    {
+        if (SelectedClip is not { Shape: { } Style } Clip || !CanEdit(Clip))
+        {
+            return;
+        }
+
+        EditLook(Clip, () => Style.Paths.Add(new ShapePath
+        {
+            Kind = Kind,
+            Operation = PathOperation.Subtract,
+            Points = Kind == ShapeKind.Ellipse ? ClipMask.Ellipse(0.5, 0.5, 0.25, 0.25) : ClipMask.Rectangle(0.3, 0.3, 0.7, 0.7)
+        }));
+    }
+
+    public void RemoveShapePath(ShapePath Path)
+    {
+        if (SelectedClip is { Shape: { Paths.Count: > 1 } Style } Clip && CanEdit(Clip))
+        {
+            EditLook(Clip, () => Style.Paths.Remove(Path));
+        }
+    }
+
+    public void SetShape(Action<ShapeStyle> Change)
+    {
+        if (SelectedClip is { Shape: { } Style } Clip && CanEdit(Clip))
+        {
+            Checkpoint(() =>
+            {
+                Change(Style);
+                Clip.NotifyLook();
+            });
+            OnPropertyChanged(nameof(SelectedClip));
+        }
+    }
+
+    public async Task TrackMaskAsync(ClipMask Mask)
+    {
+        if (SelectedClip is not { Kind: MediaKind.Video } Clip || !CanEdit(Clip) || Clip.IsRetimed)
+        {
+            Status = "Tracking works on video clips at normal speed";
+            return;
+        }
+
+        double Local = Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration);
+        Status = $"Tracking {Mask.Name}…";
+        MotionTracker.Frames Frames = await MotionTracker.ReadAsync(Clip.FilePath, Clip.SourceTimeAt(Local), Clip.Duration - Local, Project.FramesPerSecond, CancellationToken.None);
+        List<PathPoint> Shape = Mask.PointsAt(Local);
+        List<PathKey> Keys = await Task.Run(() => MotionTracker.TrackMask(Frames, Shape, Local, Project.FramesPerSecond));
+        SetMask(Mask, Item =>
+        {
+            Item.Keys.RemoveAll(Key => Key.Time >= Local - FrameSeconds / 2);
+            Item.Keys.AddRange(Keys);
+        });
+        RebuildLook();
+        Status = Keys.Count < Frames.Pictures.Count
+            ? $"Tracked {Keys.Count} of {Frames.Pictures.Count} frames before losing the subject"
+            : $"Tracked {Mask.Name} across {Keys.Count} frames";
+    }
+
+    public async Task StabilizeAsync()
+    {
+        if (SelectedClip is not { Kind: MediaKind.Video, Asset: { } Asset } Clip || !CanEdit(Clip) || Clip.IsRetimed)
+        {
+            Status = "Select a video clip at normal speed to stabilize it";
+            return;
+        }
+
+        Status = $"Analysing {Clip.Name} for shake…";
+        MotionTracker.Frames Frames = await MotionTracker.ReadAsync(Clip.FilePath, Clip.InPoint, Clip.Duration, Project.FramesPerSecond, CancellationToken.None);
+        List<(double Local, double X, double Y, double Turn)> Corrections = await Task.Run(() => MotionTracker.Steady(Frames, 0, Project.FramesPerSecond));
+        if (Corrections.Count < 2)
+        {
+            Status = "The clip is too short to stabilize";
+            return;
+        }
+
+        double Reach = Corrections.Max(Item => Math.Max(Math.Abs(Item.X), Math.Abs(Item.Y)));
+        double Zoom = Math.Min(Config.MaximumZoom, Clip.Zoom * (1 + 2 * Reach + 0.02));
+        System.Windows.Rect Frame = Reframe.Layout(Asset.Width, Asset.Height, Project.CanvasWidth, Project.CanvasHeight, Clip.Fit, Zoom, Clip.FocalX, Clip.FocalY);
+        Checkpoint(() =>
+        {
+            foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property is "OffsetX" or "OffsetY" or "Rotation").ToList())
+            {
+                Clip.Animation.Remove(Key);
+            }
+
+            Clip.Zoom = Zoom;
+            foreach ((double Local, double X, double Y, double Turn) in Corrections)
+            {
+                Clip.Animation.Add(new PropertyKeyframe("OffsetX", Local, Clip.OffsetX + X * Frame.Width / Project.CanvasWidth, KeyEasing.Linear));
+                Clip.Animation.Add(new PropertyKeyframe("OffsetY", Local, Clip.OffsetY + Y * Frame.Height / Project.CanvasHeight, KeyEasing.Linear));
+                Clip.Animation.Add(new PropertyKeyframe("Rotation", Local, Clip.Rotation + Turn, KeyEasing.Linear));
+            }
+        });
+        OnPropertyChanged(nameof(SelectedAnimation));
+        Status = $"Stabilized {Clip.Name}, zoomed to {Zoom:0.00}× to hide the edges";
+    }
+
+    internal static double ScopedDefault(TimelineClip Clip, string Property)
+    {
+        string[] Parts = Property.Split(':');
+        if (Parts[0] == "fx")
+        {
+            return Clip.Effects.FirstOrDefault(Effect => Effect.Id.ToString("N") == Parts[1])?.Definition?.Parameter(Parts[2])?.Default ?? 0;
+        }
+
+        return Parts[2] switch
+        {
+            "Feather" => 8,
+            "Opacity" => 1,
+            _ => 0
+        };
+    }
+}
+
+public sealed class ParameterView(MainViewModel Owner, string Key, EffectParameter Parameter) : ObservableObject
+{
+    public string Key { get; } = Key;
+    public string Label => Parameter.Label;
+    public double Minimum => Parameter.Minimum;
+    public double Maximum => Parameter.Maximum;
+    public bool IsToggle => Parameter.Format == "0" && Parameter.Minimum == 0 && Parameter.Maximum == 1;
+    public bool IsSlider => !IsToggle;
+
+    public double Value
+    {
+        get => Owner.AnimatedGet(Key);
+        set => Owner.AnimatedSet(Key, value);
+    }
+
+    public bool IsOn
+    {
+        get => Value > 0.5;
+        set
+        {
+            Owner.Checkpoint(() => Owner.AnimatedSet(Key, value ? 1 : 0));
+            Owner.RebuildLook();
+        }
+    }
+
+    public string Text => Value.ToString(Parameter.Format, System.Globalization.CultureInfo.InvariantCulture);
+
+    public bool IsAnimated => Owner.IsAnimated(Key);
+
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(Text));
+        OnPropertyChanged(nameof(IsOn));
+        OnPropertyChanged(nameof(IsAnimated));
+    }
+}
+
+public sealed class EffectView : ObservableObject
+{
+    private static readonly HashSet<string> Wheels = ["Lift", "LiftRed", "LiftGreen", "LiftBlue", "Gamma", "GammaRed", "GammaGreen", "GammaBlue", "Gain", "GainRed", "GainGreen", "GainBlue"];
+    private static readonly HashSet<string> Qualifiers = ["HueCentre", "HueWidth", "SaturationLow", "SaturationHigh", "LumaLow", "LumaHigh", "Softness", "ShowKey"];
+    private readonly MainViewModel Owner;
+
+    public EffectView(MainViewModel Owner, TimelineClip Clip, ClipEffect Effect)
+    {
+        this.Owner = Owner;
+        this.Effect = Effect;
+        List<ParameterView> All = Effect.Definition?.Parameters.Select(Parameter => new ParameterView(Owner, Effect.Key(Parameter.Name), Parameter)).ToList() ?? [];
+        string Name(ParameterView View) => View.Key.Split(':')[^1];
+        Basic = All.Where(View => !Wheels.Contains(Name(View)) && !Qualifiers.Contains(Name(View))).ToList();
+        Balance = All.Where(View => Wheels.Contains(Name(View))).ToList();
+        Qualifier = All.Where(View => Qualifiers.Contains(Name(View))).ToList();
+        CanLimit = Clip.Masks.Any(Mask => Mask.ForEffects);
+    }
+
+    public ClipEffect Effect { get; }
+    public string Name => Effect.Definition?.Name ?? $"{Effect.Kind} (missing)";
+    public string Description => Effect.Definition?.Description ?? "This effect's plugin isn't loaded";
+    public IReadOnlyList<ParameterView> Basic { get; }
+    public IReadOnlyList<ParameterView> Balance { get; }
+    public IReadOnlyList<ParameterView> Qualifier { get; }
+    private string CurveChannelValue = "Master";
+
+    public string CurveChannel
+    {
+        get => CurveChannelValue;
+        set => SetField(ref CurveChannelValue, value);
+    }
+
+    public bool IsColor => Effect.Kind == "Color";
+    public bool IsLut => Effect.Kind == "Lut";
+    public bool CanLimit { get; }
+    public bool ShowQualifier => IsColor && Effect.Value("Qualify") > 0.5;
+    public string LutName => Effect.Path.Length == 0 ? "No LUT chosen" : System.IO.Path.GetFileName(Effect.Path);
+
+    public bool Enabled
+    {
+        get => Effect.Enabled;
+        set => Owner.SetEffectFlag(Effect, Item => Item.Enabled = value);
+    }
+
+    public bool LimitToMask
+    {
+        get => Effect.LimitToMask;
+        set => Owner.SetEffectFlag(Effect, Item => Item.LimitToMask = value);
+    }
+
+    public void Refresh()
+    {
+        foreach (ParameterView View in Basic.Concat(Balance).Concat(Qualifier))
+        {
+            View.Refresh();
+        }
+    }
+}
+
+public sealed class MaskView : ObservableObject
+{
+    private readonly MainViewModel Owner;
+
+    public MaskView(MainViewModel Owner, ClipMask Mask)
+    {
+        this.Owner = Owner;
+        this.Mask = Mask;
+        Parameters =
+        [
+            new ParameterView(Owner, Mask.Key("Feather"), new EffectParameter("Feather", "Feather", 0, 200, 8, "0 px")),
+            new ParameterView(Owner, Mask.Key("Expansion"), new EffectParameter("Expansion", "Expand", -100, 100, 0, "0 px")),
+            new ParameterView(Owner, Mask.Key("Opacity"), new EffectParameter("Opacity", "Opacity", 0, 1, 1, "0%"))
+        ];
+    }
+
+    public ClipMask Mask { get; }
+    public IReadOnlyList<ParameterView> Parameters { get; }
+    public string Name => Mask.Name;
+    public string KeyLabel => Mask.Keys.Count == 0 ? "Fixed shape" : $"{Mask.Keys.Count} shape key{(Mask.Keys.Count == 1 ? "" : "s")}";
+
+    public MaskMode Mode
+    {
+        get => Mask.Mode;
+        set => Owner.SetMask(Mask, Item => Item.Mode = value);
+    }
+
+    public bool Invert
+    {
+        get => Mask.Invert;
+        set => Owner.SetMask(Mask, Item => Item.Invert = value);
+    }
+
+    public bool ForEffects
+    {
+        get => Mask.ForEffects;
+        set
+        {
+            Owner.SetMask(Mask, Item => Item.ForEffects = value);
+            Owner.RebuildLook();
+        }
+    }
+
+    public void Refresh()
+    {
+        foreach (ParameterView View in Parameters)
+        {
+            View.Refresh();
+        }
+
+        OnPropertyChanged(nameof(KeyLabel));
+    }
+}

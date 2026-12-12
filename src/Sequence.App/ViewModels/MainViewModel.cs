@@ -41,6 +41,7 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel()
     {
         Animated = new AnimatedValues(this);
+        Animated.PropertyChanged += (_, _) => RefreshLookValues();
         AssetViewValue = CreateAssetView();
         RebuildTimelineIndex();
     }
@@ -153,6 +154,8 @@ public sealed partial class MainViewModel : ObservableObject
         MediaKind.Image => "Still image",
         MediaKind.Audio => "Audio clip",
         MediaKind.Text => "Text",
+        MediaKind.Shape => "Shape",
+        MediaKind.Adjustment => "Adjustment layer",
         _ => "Timeline"
     };
 
@@ -407,24 +410,28 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void AddText()
     {
+        PlaceGraphic(new TimelineClip
+        {
+            Kind = MediaKind.Text,
+            Name = "Your text",
+            OutPoint = Config.DefaultTextSeconds,
+            PositionY = Project.IsPortrait ? 0.7 : 0.82
+        });
+        Status = "Added a text clip at the playhead";
+    }
+
+    internal void PlaceGraphic(TimelineClip Clip)
+    {
         double Start = PlayheadSeconds;
-        double End = Start + Config.DefaultTextSeconds;
+        double End = Start + Clip.Duration;
         Checkpoint(() =>
         {
-            Track? Free = Project.Tracks.FirstOrDefault(Track => Track.Kind == TrackKind.Video && !Track.Locked && !Track.Clips.Any(Clip => Clip.Start < End && Clip.End > Start));
+            Track? Free = Project.Tracks.FirstOrDefault(Track => Track.Kind == TrackKind.Video && !Track.Locked && !Track.Clips.Any(Other => Other.Start < End && Other.End > Start));
             Free ??= AddTrack(TrackKind.Video);
-            TimelineClip Clip = new()
-            {
-                Kind = MediaKind.Text,
-                Name = "Your text",
-                Start = Start,
-                OutPoint = Config.DefaultTextSeconds,
-                PositionY = Project.IsPortrait ? 0.7 : 0.82
-            };
+            Clip.Start = Start;
             Free.Clips.Add(Clip);
             SelectedClip = Clip;
         });
-        Status = "Added a text clip at the playhead";
     }
 
     public Track AddTrack(TrackKind Kind)

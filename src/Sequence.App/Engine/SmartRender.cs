@@ -61,6 +61,7 @@ internal static class SmartRender
             || Layer.Rotation != 0
             || Layer.Scale != 1
             || Layer.BlendWeight != 0
+            || Layer.Look is not null
             || Clip.Reverse
             || Math.Abs(Layer.Destination.X) > 0.5 || Math.Abs(Layer.Destination.Y) > 0.5
             || Math.Abs(Layer.Destination.Width - Project.CanvasWidth) > 0.5 || Math.Abs(Layer.Destination.Height - Project.CanvasHeight) > 0.5

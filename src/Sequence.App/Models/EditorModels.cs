@@ -587,6 +587,8 @@ public sealed class TimelineClip : ObservableObject
     private double PositionYValue = 0.5;
     private bool OutlineValue = true;
     private bool IsSelectedValue;
+    private BlendMode BlendValue;
+    private MatteMode MatteValue;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AssetId { get; set; }
@@ -800,6 +802,92 @@ public sealed class TimelineClip : ObservableObject
 
     public ObservableCollection<PropertyKeyframe> Animation { get; set; } = [];
 
+    public ObservableCollection<ClipEffect> Effects { get; set; } = [];
+
+    public ObservableCollection<ClipMask> Masks { get; set; } = [];
+
+    public ShapeStyle? Shape { get; set; }
+
+    public BlendMode Blend
+    {
+        get => BlendValue;
+        set => SetField(ref BlendValue, value);
+    }
+
+    public MatteMode Matte
+    {
+        get => MatteValue;
+        set => SetField(ref MatteValue, value);
+    }
+
+    [JsonIgnore]
+    public bool HasLook => Effects.Count > 0 || Masks.Count > 0 || Blend != BlendMode.Normal || Matte != MatteMode.None;
+
+    public double Get(string Property)
+    {
+        if (Scoped(Property) is (string Scope, Guid Id, string Name))
+        {
+            return Scope == "fx"
+                ? Effects.FirstOrDefault(Effect => Effect.Id == Id)?.Value(Name) ?? 0
+                : Masks.FirstOrDefault(Mask => Mask.Id == Id) is { } Mask ? MaskValue(Mask, Name) : 0;
+        }
+
+        return typeof(TimelineClip).GetProperty(Property)?.GetValue(this) is double Value ? Value : 0;
+    }
+
+    public void Set(string Property, double Value)
+    {
+        if (Scoped(Property) is (string Scope, Guid Id, string Name))
+        {
+            if (Scope == "fx" && Effects.FirstOrDefault(Effect => Effect.Id == Id) is { } Effect)
+            {
+                EffectParameter? Parameter = Effect.Definition?.Parameter(Name);
+                Effect.Values[Name] = Parameter is null ? Value : Math.Clamp(Value, Parameter.Minimum, Parameter.Maximum);
+            }
+            else if (Scope == "mask" && Masks.FirstOrDefault(Mask => Mask.Id == Id) is { } Mask)
+            {
+                switch (Name)
+                {
+                    case "Feather": Mask.Feather = Math.Clamp(Value, 0, 500); break;
+                    case "Expansion": Mask.Expansion = Math.Clamp(Value, -500, 500); break;
+                    case "Opacity": Mask.Opacity = Math.Clamp(Value, 0, 1); break;
+                }
+            }
+
+            OnPropertyChanged(Scope == "fx" ? nameof(Effects) : nameof(Masks));
+            return;
+        }
+
+        typeof(TimelineClip).GetProperty(Property)?.SetValue(this, Value);
+    }
+
+    public static bool IsScoped(string Property) => Property.StartsWith("fx:", StringComparison.Ordinal) || Property.StartsWith("mask:", StringComparison.Ordinal);
+
+    private static (string Scope, Guid Id, string Name)? Scoped(string Property)
+    {
+        if (!IsScoped(Property))
+        {
+            return null;
+        }
+
+        string[] Parts = Property.Split(':');
+        return Parts.Length == 3 && Guid.TryParseExact(Parts[1], "N", out Guid Id) ? (Parts[0], Id, Parts[2]) : null;
+    }
+
+    private static double MaskValue(ClipMask Mask, string Name) => Name switch
+    {
+        "Feather" => Mask.Feather,
+        "Expansion" => Mask.Expansion,
+        "Opacity" => Mask.Opacity,
+        _ => 0
+    };
+
+    public void NotifyLook()
+    {
+        OnPropertyChanged(nameof(Effects));
+        OnPropertyChanged(nameof(Masks));
+    }
+
     public double Speed
     {
         get => SpeedValue;
@@ -879,7 +967,7 @@ public sealed class TimelineClip : ObservableObject
 
     [JsonIgnore]
     public string Badge => IsFrozen ? "freeze"
-        : string.Join(" ", new[] { Speed != 1 ? $"{Speed * 100:0.#}%" : "", Reverse ? "reversed" : "", Animation.Any(Key => Key.Property == "Speed") ? "ramp" : "" }.Where(Part => Part.Length > 0));
+        : string.Join(" ", new[] { Speed != 1 ? $"{Speed * 100:0.#}%" : "", Reverse ? "reversed" : "", Animation.Any(Key => Key.Property == "Speed") ? "ramp" : "", Effects.Count > 0 ? "fx" : "", Masks.Count > 0 ? "mask" : "" }.Where(Part => Part.Length > 0));
 
     [JsonIgnore]
     public bool IsRetimed => Speed != 1 || Reverse || IsFrozen || Animation.Any(Key => Key.Property is "Speed" or "Time");
@@ -1132,12 +1220,12 @@ public sealed class TimelineClip : ObservableObject
     public bool IsLinked => LinkId != Guid.Empty;
 
     [JsonIgnore]
-    public bool IsVisual => Kind is MediaKind.Video or MediaKind.Image or MediaKind.Sequence or MediaKind.Adjustment;
+    public bool IsVisual => Kind is MediaKind.Video or MediaKind.Image or MediaKind.Sequence or MediaKind.Adjustment or MediaKind.Shape;
 
     public Guid SequenceId { get; set; }
 
     [JsonIgnore]
-    public double SourceLimit => Kind is MediaKind.Image or MediaKind.Text ? double.MaxValue : Asset?.Duration ?? OutPoint;
+    public double SourceLimit => Kind is MediaKind.Image or MediaKind.Text or MediaKind.Shape ? double.MaxValue : Asset?.Duration ?? OutPoint;
 
     public double FadeLevelAt(double LocalSeconds, double MinimumFadeInSeconds = 0)
     {
@@ -1153,6 +1241,9 @@ public sealed class TimelineClip : ObservableObject
         Copy.Id = Guid.NewGuid();
         Copy.Keyframes = new ObservableCollection<FocalKeyframe>(Keyframes);
         Copy.Animation = new ObservableCollection<PropertyKeyframe>(Animation);
+        Copy.Effects = new ObservableCollection<ClipEffect>(Effects.Select(Effect => Effect.Copy()));
+        Copy.Masks = new ObservableCollection<ClipMask>(Masks.Select(Mask => Mask.Copy()));
+        Copy.Shape = Shape?.Copy();
         Copy.ClearHandlers();
         return Copy;
     }
@@ -1467,7 +1558,8 @@ public enum MediaKind
     Image,
     Text,
     Sequence,
-    Adjustment
+    Adjustment,
+    Shape
 }
 
 public enum TrackKind

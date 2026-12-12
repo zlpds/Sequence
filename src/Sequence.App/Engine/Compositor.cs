@@ -11,7 +11,7 @@ using Rect = System.Windows.Rect;
 
 namespace Sequence.App.Engine;
 
-internal sealed class Compositor : IDisposable
+internal sealed partial class Compositor : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct Parameters
@@ -145,6 +145,7 @@ internal sealed class Compositor : IDisposable
         Blend = Device.CreateBlendState(Premultiplied);
         Opaque = Device.CreateBlendState(BlendDescription.Opaque);
         Rasterizer = Device.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { ScissorEnable = false });
+        CreateLooks(Device);
         Gpu.Confirm();
     }
 
@@ -154,7 +155,7 @@ internal sealed class Compositor : IDisposable
 
     public static List<Demand> Demands(ProjectState Project, IEnumerable<Layer> Layers, double Ahead)
     {
-        return Layers
+        return RenderPlan.Everything(Layers)
             .Where(Layer => Layer.Clip.Kind == MediaKind.Video)
             .SelectMany(Layer => (double.IsNaN(Layer.BlendTime) ? [Layer.SourceTime] : new[] { Layer.SourceTime, Layer.BlendTime })
                 .Select(Time => new Demand(Layer.Clip.FilePath, Time, Layer.Clip.IsFrozen ? 0 : Math.Clamp(Math.Abs(Ahead) * Layer.Clip.Speed, 0, 4) * Math.Sign(Ahead) * Layer.Direction)))
@@ -165,65 +166,113 @@ internal sealed class Compositor : IDisposable
     {
         bool Complete = true;
         ShownTime = double.NaN;
-        double ScaleX = TargetWidth / (double)Project.CanvasWidth;
-        double ScaleY = TargetHeight / (double)Project.CanvasHeight;
+        Canvas = new Frame(Project, TargetWidth, TargetHeight, Fetch);
         lock (Gpu.Gate)
         {
             ID3D11DeviceContext Context = Gpu.Context;
-            Context.ClearRenderTargetView(Target, new Color4(0, 0, 0, 1));
-            Context.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
-            Context.VSSetShader(Vertex);
-            Context.VSSetConstantBuffer(0, Constants);
-            Context.PSSetConstantBuffer(0, Constants);
-            Context.PSSetSampler(0, Sampler);
-            Context.RSSetState(Rasterizer);
-
+            Context.ClearRenderTargetView(Target, new Color4(0, 0, 0, Transparent ? 0 : 1));
+            Prepare();
             foreach (Layer Layer in Layers)
             {
-                if (Layer.Alpha <= 0)
-                {
-                    continue;
-                }
-
-                GpuFrame? Frame = Layer.Clip.Kind switch
-                {
-                    MediaKind.Video => Fetch(Layer.Clip, Layer.SourceTime),
-                    MediaKind.Image => Image(Layer.Clip.FilePath),
-                    MediaKind.Text => TextImage?.Invoke(Layer.Clip),
-                    _ => null
-                };
-                if (Frame is null)
-                {
-                    Complete &= Layer.Clip.Kind != MediaKind.Video || Frames.HasFailed(Layer.Clip.FilePath);
-                    continue;
-                }
-
-                if (Layer.Clip.Kind == MediaKind.Video)
-                {
-                    ShownTime = Frame.Time;
-                }
-
-                Rect Destination = Layer.Clip.Kind == MediaKind.Text
-                    ? new Rect(Layer.Destination.X - Frame.Width * Layer.Scale / 2, Layer.Destination.Y - Frame.Height * Layer.Scale / 2, Frame.Width * Layer.Scale, Frame.Height * Layer.Scale)
-                    : Layer.Destination;
-                Context.OMSetRenderTargets(Target);
-                if (Layer.Backdrop is { } Backdrop)
-                {
-                    DrawBlurred(Frame, Scale(Backdrop, ScaleX, ScaleY), Layer.Alpha, Target, TargetWidth, TargetHeight);
-                }
-
-                Draw(Picture.Of(Frame), Scale(Destination, ScaleX, ScaleY), Layer.Alpha, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation);
-                if (Layer.BlendWeight > 0 && Fetch(Layer.Clip, Layer.BlendTime) is { } Next)
-                {
-                    Draw(Picture.Of(Next), Scale(Destination, ScaleX, ScaleY), Layer.Alpha * Layer.BlendWeight, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation);
-                }
+                Complete &= DrawLayer(Layer, Target);
             }
 
             Context.OMSetRenderTargets((ID3D11RenderTargetView)null!);
-            Context.PSSetShaderResources(0, [null!, null!]);
+            Context.PSSetShaderResources(0, [null!, null!, null!]);
         }
 
         return Complete;
+    }
+
+    public bool Transparent { get; set; }
+
+    private readonly record struct Frame(ProjectState Project, int Width, int Height, Func<TimelineClip, double, GpuFrame?> Fetch)
+    {
+        public double ScaleX => Width / (double)Project.CanvasWidth;
+        public double ScaleY => Height / (double)Project.CanvasHeight;
+    }
+
+    private Frame Canvas;
+
+    private void Prepare()
+    {
+        ID3D11DeviceContext Context = Gpu.Context;
+        Context.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
+        Context.VSSetShader(Vertex);
+        Context.VSSetConstantBuffer(0, Constants);
+        Context.PSSetConstantBuffer(0, Constants);
+        Context.PSSetSampler(0, Sampler);
+        Context.RSSetState(Rasterizer);
+    }
+
+    private GpuFrame? Picture0(Layer Layer) => Layer.Clip.Kind switch
+    {
+        MediaKind.Video => Canvas.Fetch(Layer.Clip, Layer.SourceTime),
+        MediaKind.Image => Image(Layer.Clip.FilePath),
+        MediaKind.Text => TextImage?.Invoke(Layer.Clip),
+        _ => null
+    };
+
+    private bool DrawLayer(Layer Layer, ID3D11RenderTargetView Target)
+    {
+        if (Layer.Alpha <= 0)
+        {
+            return true;
+        }
+
+        if (Layer.Clip.Kind == MediaKind.Adjustment)
+        {
+            if (Layer.Look is { } Adjust)
+            {
+                Adjustment(Layer, Adjust, Target);
+            }
+
+            return true;
+        }
+
+        GpuFrame? Frame = Layer.Clip.Kind == MediaKind.Shape ? null : Picture0(Layer);
+        if (Frame is null && Layer.Clip.Kind != MediaKind.Shape)
+        {
+            return Layer.Clip.Kind != MediaKind.Video || Frames.HasFailed(Layer.Clip.FilePath);
+        }
+
+        if (Layer.Clip.Kind == MediaKind.Video)
+        {
+            ShownTime = Frame!.Time;
+        }
+
+        bool Complete = true;
+        if (Layer.Look is { } Look && (Look.NeedsSurface || Layer.Clip.Kind == MediaKind.Shape))
+        {
+            Complete = DrawLook(Layer, Look, Frame, Target);
+        }
+        else if (Frame is not null)
+        {
+            Gpu.Context.OMSetRenderTargets(Target);
+            DrawPicture(Layer, Frame, Target, Layer.Alpha);
+        }
+
+        return Complete;
+    }
+
+    private Rect Bounds(Layer Layer, GpuFrame? Frame) => Layer.Clip.Kind == MediaKind.Text && Frame is not null
+        ? new Rect(Layer.Destination.X - Frame.Width * Layer.Scale / 2, Layer.Destination.Y - Frame.Height * Layer.Scale / 2, Frame.Width * Layer.Scale, Frame.Height * Layer.Scale)
+        : Layer.Destination;
+
+    private void DrawPicture(Layer Layer, GpuFrame Frame, ID3D11RenderTargetView Target, double Alpha)
+    {
+        (int TargetWidth, int TargetHeight) = (Canvas.Width, Canvas.Height);
+        Rect Destination = Scale(Bounds(Layer, Frame), Canvas.ScaleX, Canvas.ScaleY);
+        if (Layer.Backdrop is { } Backdrop)
+        {
+            DrawBlurred(Frame, Scale(Backdrop, Canvas.ScaleX, Canvas.ScaleY), Alpha, Target, TargetWidth, TargetHeight);
+        }
+
+        Draw(Picture.Of(Frame), Destination, Alpha, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation);
+        if (Layer.BlendWeight > 0 && Canvas.Fetch(Layer.Clip, Layer.BlendTime) is { } Next)
+        {
+            Draw(Picture.Of(Next), Destination, Alpha * Layer.BlendWeight, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation);
+        }
     }
 
     public void Split(ID3D11ShaderResourceView Canvas, ID3D11RenderTargetView Luma, ID3D11RenderTargetView Chroma, int Width, int Height, bool Bt709)
@@ -280,6 +329,7 @@ internal sealed class Compositor : IDisposable
 
             Images.Clear();
             ReleaseBlur();
+            ReleaseLooks();
             Vertex.Dispose();
             YuvShader.Dispose();
             RgbShader.Dispose();

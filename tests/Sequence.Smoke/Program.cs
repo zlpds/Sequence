@@ -12,6 +12,28 @@ if (args.Length != 1 || !File.Exists(args[0]))
 string FfmpegPath = Path.GetFullPath(args[0]);
 Environment.SetEnvironmentVariable("PATH", $"{Path.GetDirectoryName(FfmpegPath)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}");
 
+if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 } Only)
+{
+    string Scratch = Path.Combine(Path.GetTempPath(), $"SequenceSmoke-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(Scratch);
+    try
+    {
+        Task Single = Only switch
+        {
+            "looks" => LookChecks.RunAsync(FfmpegPath, Scratch),
+            _ => throw new ArgumentException($"There's no check group called {Only}.")
+        };
+        await Single;
+        Console.WriteLine($"{Only} checks passed");
+    }
+    finally
+    {
+        Directory.Delete(Scratch, true);
+    }
+
+    return;
+}
+
 EditChecks.Run();
 ProjectState Defaults = new();
 Check(Defaults.Tracks.Count == 2 && Defaults.Tracks[0].Name == "V1" && Defaults.Tracks[1].Name == "A1", "New projects should start with one video track and one audio track");
@@ -199,6 +221,8 @@ try
     EngineChecks.Step("Engine checks");
     await EngineChecks.RunAsync(FfmpegPath, TestPath);
     Console.WriteLine($"Engine checks passed in {EngineTime.Elapsed.TotalSeconds:0.0}s");
+    EngineChecks.Step("Look checks");
+    await LookChecks.RunAsync(FfmpegPath, TestPath);
     Console.WriteLine($"Smoke test passed: {new FileInfo(OutputPath).Length:N0} bytes, {Output.Width}x{Output.Height}, {Output.Duration:0.00}s, smart copy {SmartExportTime.Elapsed.TotalSeconds:0.00}s, {Exporter.ActiveEncoderName} {ExportTime.Elapsed.TotalSeconds:0.00}s");
 }
 finally

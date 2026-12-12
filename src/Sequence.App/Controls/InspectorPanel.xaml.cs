@@ -174,6 +174,64 @@ public partial class InspectorPanel : UserControl
         }
     }
 
+    private static T Tagged<T>(object Sender) => (T)((FrameworkElement)Sender).Tag;
+
+    private void AddEffectClick(object Sender, RoutedEventArgs Event)
+    {
+        Button Opener = (Button)Sender;
+        Opener.ContextMenu.PlacementTarget = Opener;
+        Opener.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        Opener.ContextMenu.IsOpen = true;
+    }
+
+    private void EffectChoiceClick(object Sender, RoutedEventArgs Event) => ViewModel.AddEffect(Tagged<string>(Sender));
+
+    private void RemoveEffectClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveEffect(Tagged<ClipEffect>(Sender));
+
+    private void EffectUpClick(object Sender, RoutedEventArgs Event) => ViewModel.MoveEffect(Tagged<ClipEffect>(Sender), -1);
+
+    private void EffectDownClick(object Sender, RoutedEventArgs Event) => ViewModel.MoveEffect(Tagged<ClipEffect>(Sender), 1);
+
+    private void ChooseLutClick(object Sender, RoutedEventArgs Event)
+    {
+        Microsoft.Win32.OpenFileDialog Dialog = new() { Filter = "3D LUT (*.cube)|*.cube", Title = "Choose a LUT" };
+        if (Dialog.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            ViewModel.SetLut(Tagged<ClipEffect>(Sender), Dialog.FileName);
+        }
+    }
+
+    private void SaveLutClick(object Sender, RoutedEventArgs Event)
+    {
+        Microsoft.Win32.SaveFileDialog Dialog = new() { Filter = "3D LUT (*.cube)|*.cube", FileName = $"{ViewModel.SelectedClip?.Name ?? "Grade"}.cube", Title = "Save grade as LUT" };
+        if (Dialog.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            ViewModel.SaveLut(Tagged<ClipEffect>(Sender), Dialog.FileName);
+        }
+    }
+
+    private void AddMaskClick(object Sender, RoutedEventArgs Event) => ViewModel.AddMask(Enum.Parse<ShapeKind>(Tagged<string>(Sender)));
+
+    private void RemoveMaskClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveMask(Tagged<ClipMask>(Sender));
+
+    private void KeyMaskClick(object Sender, RoutedEventArgs Event) => ViewModel.KeyMaskPath(Tagged<ClipMask>(Sender));
+
+    private async void TrackMaskClick(object Sender, RoutedEventArgs Event) => await ViewModel.TrackMaskAsync(Tagged<ClipMask>(Sender));
+
+    private async void StabilizeClick(object Sender, RoutedEventArgs Event) => await ViewModel.StabilizeAsync();
+
+    private void ShapeFillClick(object Sender, RoutedEventArgs Event) => ViewModel.SetShape(Style => Style.Fill = Tagged<string>(Sender));
+
+    private void ShapeStrokeClick(object Sender, RoutedEventArgs Event) => ViewModel.SetShape(Style =>
+    {
+        Style.Stroke = Tagged<string>(Sender);
+        Style.StrokeWidth = Math.Max(Style.StrokeWidth, 4);
+    });
+
+    private void AddShapePathClick(object Sender, RoutedEventArgs Event) => ViewModel.AddShapePath(Enum.Parse<ShapeKind>(Tagged<string>(Sender)));
+
+    private void RemoveShapePathClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveShapePath(Tagged<ShapePath>(Sender));
+
     private void TextPlacementClick(object Sender, RoutedEventArgs Event)
     {
         if (ViewModel.SelectedClip is { } Clip)

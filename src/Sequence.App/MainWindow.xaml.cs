@@ -1062,6 +1062,11 @@ public partial class MainWindow : Window
             Make("paste-keyframes", "Paste keyframes at the playhead", "Keyframes", () => ViewModel.PasteKeyframes(), ["Ctrl+Alt+V"]),
             Make("reverse-keyframes", "Reverse keyframes", "Keyframes", () => ViewModel.TransformKeyframes(1, 0, true), []),
             Make("delete-keyframes", "Delete selected keyframes", "Keyframes", ViewModel.DeleteKeyframes, []),
+            Make("add-shape", "Add shape", "Timeline", ViewModel.AddShape, []),
+            Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = ViewModel.StabilizeAsync(), []),
+            Make("mask-rectangle", "Add a rectangle mask", "Effects", () => ViewModel.AddMask(ShapeKind.Rectangle), []),
+            Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),
+            .. EffectCatalog.BuiltIn.Select(Definition => Make($"effect-{Definition.Kind.ToLowerInvariant()}", $"Add effect: {Definition.Name}", "Effects", () => ViewModel.AddEffect(Definition.Kind), [])),
         ];
     }
 
