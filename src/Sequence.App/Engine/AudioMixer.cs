@@ -449,6 +449,19 @@ internal sealed class AudioMixer : IDisposable
                 MediaCore.StretchRender(Voice.Stretch, Source.Samples, (ulong)Source.Frames, Channels, Speed, Output, (uint)Frames);
             }
         }
+        else if (Step == 1 && Math.Abs(Speed - 1) < 1e-9)
+        {
+            long Start = (long)Math.Round(SourceFirst * Rate);
+            long From = Math.Clamp(Start, 0, Source.Frames);
+            long To = Math.Clamp(Start + Frames, 0, Source.Frames);
+            Span<float> Output = Into.AsSpan(0, Frames * Channels);
+            Output.Clear();
+            if (To > From)
+            {
+                int Offset = (int)(From - Start) * Channels;
+                new ReadOnlySpan<float>(Source.Samples + From * Channels, (int)(To - From) * Channels).CopyTo(Output[Offset..]);
+            }
+        }
         else
         {
             for (int Frame = 0; Frame < Frames; Frame++)
@@ -592,18 +605,46 @@ internal sealed class AudioMixer : IDisposable
     private static void Add(float[] Into, float[] From, int Length, double Gain)
     {
         float Level = (float)Gain;
-        for (int Index = 0; Index < Length; Index++)
+        Span<float> Target = Into.AsSpan(0, Length);
+        ReadOnlySpan<float> Source = From.AsSpan(0, Length);
+        int Index = 0;
+        if (System.Numerics.Vector.IsHardwareAccelerated)
         {
-            Into[Index] += From[Index] * Level;
+            System.Numerics.Vector<float> Scale = new(Level);
+            for (; Index <= Length - System.Numerics.Vector<float>.Count; Index += System.Numerics.Vector<float>.Count)
+            {
+                (new System.Numerics.Vector<float>(Target[Index..]) + new System.Numerics.Vector<float>(Source[Index..]) * Scale).CopyTo(Target[Index..]);
+            }
+        }
+
+        for (; Index < Length; Index++)
+        {
+            Target[Index] += Source[Index] * Level;
         }
     }
 
     private static double Peak(float[] Buffer, int Length)
     {
+        ReadOnlySpan<float> Samples = Buffer.AsSpan(0, Length);
         float Most = 0;
-        for (int Index = 0; Index < Length; Index++)
+        int Index = 0;
+        if (System.Numerics.Vector.IsHardwareAccelerated && Length >= System.Numerics.Vector<float>.Count)
         {
-            Most = Math.Max(Most, Math.Abs(Buffer[Index]));
+            System.Numerics.Vector<float> Loudest = System.Numerics.Vector<float>.Zero;
+            for (; Index <= Length - System.Numerics.Vector<float>.Count; Index += System.Numerics.Vector<float>.Count)
+            {
+                Loudest = System.Numerics.Vector.Max(Loudest, System.Numerics.Vector.Abs(new System.Numerics.Vector<float>(Samples[Index..])));
+            }
+
+            for (int Lane = 0; Lane < System.Numerics.Vector<float>.Count; Lane++)
+            {
+                Most = Math.Max(Most, Loudest[Lane]);
+            }
+        }
+
+        for (; Index < Length; Index++)
+        {
+            Most = Math.Max(Most, Math.Abs(Samples[Index]));
         }
 
         return Most;
@@ -646,10 +687,7 @@ internal sealed class AudioMixer : IDisposable
                 Cancellation.ThrowIfCancellationRequested();
                 int Count = (int)Math.Min(Block, Total - Frame);
                 Mixer.Render(Frame / (double)Rate, Buffer, Count);
-                for (int Index = 0; Index < Count * Channels; Index++)
-                {
-                    Writer.Write(Buffer[Index]);
-                }
+                Writer.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(Buffer.AsSpan(0, Count * Channels)));
 
                 Progress?.Report(Frame / (double)Math.Max(1, Total));
             }
@@ -695,7 +733,6 @@ internal sealed class AudioMixer : IDisposable
         uint Delay = MediaCore.ChainLatency(&Ceiling, 1, Rate);
         string Temporary = $"{FilePath}.normalized";
         using (FileStream Input = File.OpenRead(FilePath))
-        using (BinaryReader Reader = new(Input))
         using (FileStream Output = File.Create(Temporary))
         using (BinaryWriter Writer = new(Output))
         {
@@ -706,9 +743,13 @@ internal sealed class AudioMixer : IDisposable
             for (long Frame = 0; Frame < Total + Delay; Frame += Block)
             {
                 int Count = (int)Math.Min(Block, Total + Delay - Frame);
+                Span<byte> Raw = System.Runtime.InteropServices.MemoryMarshal.AsBytes(Buffer.AsSpan(0, Count * Channels));
+                int Filled = Input.ReadAtLeast(Raw, Raw.Length, false);
+                Raw[Filled..].Clear();
+                float Scale = (float)Gain;
                 for (int Index = 0; Index < Count * Channels; Index++)
                 {
-                    Buffer[Index] = Input.Position < Input.Length ? (float)(Reader.ReadSingle() * Gain) : 0;
+                    Buffer[Index] *= Scale;
                 }
 
                 fixed (float* Samples = Buffer)
@@ -716,14 +757,14 @@ internal sealed class AudioMixer : IDisposable
                     MediaCore.ChainProcess(Chain, Samples, (uint)Count, &Ceiling, 1);
                 }
 
-                for (int Index = 0; Index < Count; Index++, Written++)
+                long First = Math.Max(0, -Written);
+                long Last = Math.Min(Count, Total - Written);
+                if (Last > First)
                 {
-                    if (Written >= 0 && Written < Total)
-                    {
-                        Writer.Write(Buffer[Index * 2]);
-                        Writer.Write(Buffer[Index * 2 + 1]);
-                    }
+                    Writer.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(Buffer.AsSpan((int)First * Channels, (int)(Last - First) * Channels)));
                 }
+
+                Written += Count;
             }
         }
 

@@ -68,7 +68,7 @@ public static class Program
                 typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
                 Window.Close();
                 (double Cuts, double Layers) = ExportTimes(Assets[0]);
-                Console.WriteLine($"exportCutsSeconds {Cuts:F2}\nexportLayersSeconds {Layers:F2}\nexportSmartSeconds {SmartExportTime(Assets[0]):F2}\nlookFrameMs {LookFrame():F2}");
+                Console.WriteLine($"exportCutsSeconds {Cuts:F2}\nexportLayersSeconds {Layers:F2}\nexportSmartSeconds {SmartExportTime(Assets[0]):F2}\nlookFrameMs {LookFrame():F2}\nmixMinuteMs {MixMinute(Assets[0]):F2}");
                 Application.Shutdown();
                 return 0;
         }
@@ -123,6 +123,7 @@ public static class Program
         (Results["exportCutsSeconds"], Results["exportLayersSeconds"]) = ExportTimes(Assets[0]);
         Results["exportSmartSeconds"] = SmartExportTime(Assets[0]);
         Results["lookFrameMs"] = LookFrame();
+        Results["mixMinuteMs"] = MixMinute(Assets[0]);
         Application.Shutdown();
 
         File.WriteAllText(Output, JsonSerializer.Serialize(new { Player, Gpu = Sequence.App.Engine.Gpu.IsHardware ? "Hardware" : "WARP", Machine = Environment.MachineName, Cores = Environment.ProcessorCount, Date = DateTime.Now, Results }, new JsonSerializerOptions { WriteIndented = true }));
@@ -433,6 +434,28 @@ public static class Program
         List<double> Undos = Steps.Where((_, Index) => Index % 2 == 1).Order().ToList();
         Console.WriteLine($"  edits median {Edits[Edits.Count / 2]:F1} ms, 95th {Edits[Edits.Count * 95 / 100]:F1}; undos median {Undos[Undos.Count / 2]:F1} ms, 95th {Undos[Undos.Count * 95 / 100]:F1}");
         return Steps.Order().ElementAt(Steps.Count * 95 / 100);
+    }
+
+    private static double MixMinute(MediaAsset Source)
+    {
+        ProjectState Project = new();
+        Project.Tracks.Clear();
+        for (int Lane = 0; Lane < 4; Lane++)
+        {
+            Track Sound = new() { Name = $"A{Lane + 1}", Kind = TrackKind.Audio };
+            for (double Start = 0; Start < 60; Start += 10)
+            {
+                Sound.Clips.Add(new TimelineClip { Asset = Source, AssetId = Source.Id, FilePath = Source.FilePath, Kind = MediaKind.Audio, Start = Start, InPoint = Lane, OutPoint = Lane + 10 });
+            }
+
+            Project.Tracks.Add(Sound);
+        }
+
+        string Output = Path.Combine(Path.GetTempPath(), "SequenceBench", "mix.wav");
+        Wait(Sequence.App.Engine.AudioMixer.RenderFileAsync(Project, Output, CancellationToken.None));
+        Stopwatch Clock = Stopwatch.StartNew();
+        Wait(Sequence.App.Engine.AudioMixer.RenderFileAsync(Project, Output, CancellationToken.None));
+        return Clock.Elapsed.TotalMilliseconds;
     }
 
     private static double LookFrame()
