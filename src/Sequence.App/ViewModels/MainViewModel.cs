@@ -160,6 +160,16 @@ public sealed partial class MainViewModel : ObservableObject
         _ => "Timeline"
     };
 
+    public string SelectionTabLabel => SelectedClip?.Kind switch
+    {
+        MediaKind.Video => "Video",
+        MediaKind.Image => "Image",
+        MediaKind.Audio => "Audio",
+        MediaKind.Text => "Text",
+        MediaKind.Shape => "Shape",
+        _ => "Layer"
+    };
+
     public double PlayheadSeconds
     {
         get => PlayheadValue;

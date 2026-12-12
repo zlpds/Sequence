@@ -224,7 +224,7 @@ public partial class InspectorPanel : UserControl
 
     private static T Tagged<T>(object Sender) => (T)((FrameworkElement)Sender).Tag;
 
-    private void AddEffectClick(object Sender, RoutedEventArgs Event)
+    private void OpenMenuClick(object Sender, RoutedEventArgs Event)
     {
         Button Opener = (Button)Sender;
         Opener.ContextMenu.PlacementTarget = Opener;

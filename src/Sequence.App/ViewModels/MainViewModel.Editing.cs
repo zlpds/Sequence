@@ -152,6 +152,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(IsAudioSelected));
             OnPropertyChanged(nameof(IsTextSelected));
             OnPropertyChanged(nameof(SelectionKindLabel));
+            OnPropertyChanged(nameof(SelectionTabLabel));
             OnPropertyChanged(nameof(IsSelectionEditable));
             OnPropertyChanged(nameof(SelectedAnimation));
             OnPropertyChanged(nameof(IsTimedSelected));

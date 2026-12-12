@@ -102,14 +102,30 @@ public static class Program
             Editor.AddMask(ShapeKind.Ellipse);
             Pump(500);
             Render(Window, Path.ChangeExtension(Arguments[0], ".video.png"));
+            Sequence.App.Controls.InspectorPanel Inspector = Visuals(Window).OfType<Sequence.App.Controls.InspectorPanel>().First();
+            Check(Editor.SelectionTabLabel == "Video", "The first inspector tab should be named after the selected clip");
+            Tab(Inspector, "EffectsTab");
+            RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".effects.png"));
+            Tab(Inspector, "ClipTab");
+            Unfold(Inspector);
+            RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".clip.png"));
             Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Audio);
             Editor.AddEffect("AudioEq");
             Pump(500);
             Render(Window, Path.ChangeExtension(Arguments[0], ".audio.png"));
+            RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".audio-inspector.png"));
             Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Text);
             Editor.SelectedClip.Animation.Add(new PropertyKeyframe("Opacity", 0, 0));
             Editor.SelectedClip.Animation.Add(new PropertyKeyframe("Opacity", 1.5, 1, KeyEasing.Bezier, 0.5, 0, 0.5, 0));
             Editor.SelectedClip.Animation.Add(new PropertyKeyframe("Opacity", 4, 0.4));
+            TimelineClip Titled = Editor.SelectedClip;
+            Editor.SelectedClip = null;
+            Editor.SelectedClip = Titled;
+            Unfold(Inspector);
+            RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".text.png"));
+            Tab(Inspector, "AnimateTab");
+            RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".animate.png"));
+            Tab(Inspector, "ClipTab");
             Render(new GraphEditorWindow(Editor) { Width = 900, Height = 520 }, Path.ChangeExtension(Arguments[0], ".graph.png"));
             Render(new ScopesWindow((PlaybackEngine)typeof(MainWindow).GetField("Engine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Window)!), Path.ChangeExtension(Arguments[0], ".scopes.png"));
             Render(new TemplateWindow(Editor), Path.ChangeExtension(Arguments[0], ".templates.png"));
@@ -142,6 +158,37 @@ public static class Program
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();
+    }
+
+    private static void Tab(Sequence.App.Controls.InspectorPanel Inspector, string Name)
+    {
+        ((RadioButton)Inspector.FindName(Name)).IsChecked = true;
+        Pump(300);
+    }
+
+    private static void Unfold(DependencyObject Root)
+    {
+        foreach (Expander Fold in Visuals(Root).OfType<Expander>())
+        {
+            Fold.IsExpanded = true;
+        }
+
+        Pump(300);
+    }
+
+    private static void RenderInspector(Sequence.App.Controls.InspectorPanel Inspector, string FilePath)
+    {
+        FrameworkElement Page = (StackPanel)Visuals(Inspector).OfType<ScrollViewer>().First(Viewer => Viewer.Content is StackPanel).Content;
+        RenderTargetBitmap Bitmap = new((int)Page.ActualWidth, Math.Max(1, (int)Page.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        System.Windows.Shapes.Rectangle Backdrop = new() { Width = Page.ActualWidth, Height = Page.ActualHeight, Fill = (Brush)Inspector.FindResource("PanelBrush") };
+        Backdrop.Measure(new Size(Page.ActualWidth, Page.ActualHeight));
+        Backdrop.Arrange(new Rect(0, 0, Page.ActualWidth, Page.ActualHeight));
+        Bitmap.Render(Backdrop);
+        Bitmap.Render(Page);
+        PngBitmapEncoder Encoder = new();
+        Encoder.Frames.Add(BitmapFrame.Create(Bitmap));
+        using FileStream Stream = File.Create(FilePath);
+        Encoder.Save(Stream);
     }
 
     private static void CheckNames(Window Window)
