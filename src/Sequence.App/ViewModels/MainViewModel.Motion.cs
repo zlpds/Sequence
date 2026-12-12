@@ -219,6 +219,83 @@ public sealed partial class MainViewModel
         Status = $"Applied {Name} at the playhead";
     }
 
+    public void InsertTemplate(ProjectState Template, IReadOnlyDictionary<Guid, string> Values)
+    {
+        List<TimelineClip> Placed = [];
+        Checkpoint(() => Placed = Services.Templates.Insert(Project, Template, Values, PlayheadSeconds, () => AddTrack(TrackKind.Video)));
+        Select(Placed, Placed.FirstOrDefault());
+        Status = $"Inserted {Template.ProjectName}";
+    }
+
+    public bool CanSaveTemplate => SelectionSet.Any(Clip => Clip.IsVisual || Clip.Kind == MediaKind.Text);
+
+    public void SaveTemplate(string FilePath)
+    {
+        List<TimelineClip> Chosen = SelectionSet.Where(Clip => (Clip.IsVisual || Clip.Kind == MediaKind.Text) && Clip.Kind is not MediaKind.Sequence).ToList();
+        if (Chosen.Count == 0)
+        {
+            Status = "Select the titles, shapes or clips to keep as a template";
+            return;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        Services.Templates.Save(Services.Templates.Capture(Project, Chosen, Path.GetFileNameWithoutExtension(FilePath)), FilePath);
+        Status = $"Saved {Chosen.Count} clip{(Chosen.Count == 1 ? "" : "s")} as the template {Path.GetFileNameWithoutExtension(FilePath)}";
+    }
+
+    public void ImportCaptions(string FilePath)
+    {
+        List<Services.Cue> Cues;
+        try
+        {
+            Cues = Services.Captions.Read(FilePath);
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
+        {
+            Status = $"{Path.GetFileName(FilePath)} couldn't be read: {Error.Message}";
+            return;
+        }
+
+        if (Cues.Count == 0)
+        {
+            Status = $"There are no captions in {Path.GetFileName(FilePath)}";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            Track Captions = AddTrack(TrackKind.Video);
+            Captions.IsCaptions = true;
+            foreach (Services.Cue Cue in Cues)
+            {
+                Captions.Clips.Add(Services.Captions.Clip(Cue, Project.IsPortrait));
+            }
+        });
+        Status = $"Added {Cues.Count} captions from {Path.GetFileName(FilePath)}";
+    }
+
+    public void ExportCaptions(string FilePath)
+    {
+        List<Services.Cue> Cues = Services.Captions.From(Project);
+        if (Cues.Count == 0)
+        {
+            Status = "There's no caption track to export. Import captions or mark a track as captions first.";
+            return;
+        }
+
+        Services.Captions.Write(Cues, FilePath);
+        Status = $"Saved {Cues.Count} captions to {Path.GetFileName(FilePath)}";
+    }
+
+    public void ToggleCaptionTrack(Track Target)
+    {
+        if (Target.Kind == TrackKind.Video)
+        {
+            Checkpoint(() => Target.IsCaptions = !Target.IsCaptions);
+            Status = Target.IsCaptions ? $"{Target.Name} is a caption track. Its text exports as captions." : $"{Target.Name} is an ordinary video track again";
+        }
+    }
+
     public void SetKeyframe(PropertyKeyframe Old, PropertyKeyframe New)
     {
         if (SelectedClip is not { } Clip || !CanEdit(Clip) || Clip.Animation.IndexOf(Old) is var Index && Index < 0)

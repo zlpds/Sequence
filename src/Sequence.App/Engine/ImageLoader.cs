@@ -40,11 +40,20 @@ internal static class ImageLoader
         int Height = Math.Max(1, (int)Math.Ceiling(Card.ActualHeight));
         RenderTargetBitmap Bitmap = new(Width, Height, 96, 96, PixelFormats.Pbgra32);
         Bitmap.Render(Card);
-        return Upload(Bitmap);
+        List<Rect> Units = [];
+        if (Clip.TextReveal != TextReveal.None && Card.ContentTemplate?.FindName("Words", Card) is Controls.OutlinedText Words)
+        {
+            GeneralTransform Place = Words.TransformToAncestor(Card);
+            Units = Words.Units(Clip.TextRevealUnit).Select(Place.TransformBounds).ToList();
+        }
+
+        return Upload(Bitmap, Units);
     }
 
     public static string TextKey(TimelineClip Clip) => string.Join('|', Clip.Text, Clip.FontFamily, Clip.FontSize, Clip.TextColor, Clip.TextBold, Clip.TextItalic,
-        Clip.TextAlignment, Clip.TextBackground, Clip.TextBackgroundColor, Clip.TextBackgroundOpacity, Clip.TextPadding, Clip.TextOutline, Clip.Outline);
+        Clip.TextAlignment, Clip.TextBackground, Clip.TextBackgroundColor, Clip.TextBackgroundOpacity, Clip.TextPadding, Clip.TextOutline, Clip.Outline,
+        Clip.TextTracking, Clip.TextLineSpacing, Clip.TextKerning, Clip.TextGradient, Clip.TextColor2, Clip.TextGradientAngle, Clip.TextOutlineColor, Clip.TextStroke2, Clip.TextStroke2Color,
+        Clip.TextShadow, Clip.TextShadowColor, Clip.TextShadowOpacity, Clip.TextShadowBlur, Clip.TextShadowDistance, Clip.TextShadowAngle, Clip.TextReveal == TextReveal.None ? "" : Clip.TextRevealUnit.ToString());
 
     private static TimelineClip Opaque(TimelineClip Clip)
     {
@@ -53,7 +62,7 @@ internal static class ImageLoader
         return Copy;
     }
 
-    private static unsafe GpuFrame Upload(BitmapSource Source)
+    private static unsafe GpuFrame Upload(BitmapSource Source, IReadOnlyList<Rect>? Units = null)
     {
         int Width = Source.PixelWidth;
         int Height = Source.PixelHeight;
@@ -64,7 +73,7 @@ internal static class ImageLoader
             ID3D11Texture2D Texture = Gpu.Device.CreateTexture2D(
                 new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.ShaderResource, ResourceUsage.Immutable),
                 [new SubresourceData(Data, (uint)Width * 4)]);
-            return new GpuFrame(Texture, Width, Height, ColorMatrix.Identity) { IsFirst = true, IsLast = true };
+            return new GpuFrame(Texture, Width, Height, ColorMatrix.Identity) { IsFirst = true, IsLast = true, Units = Units ?? [] };
         }
     }
 }

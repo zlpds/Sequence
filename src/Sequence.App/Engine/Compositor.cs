@@ -255,6 +255,9 @@ internal sealed partial class Compositor : IDisposable
         return Complete;
     }
 
+    private static bool Revealing(TimelineClip Clip, GpuFrame Frame, double Local) =>
+        Enumerable.Range(0, Frame.Units.Count).Any(Index => TextMotion.Piece(Clip.TextReveal, Index, Frame.Units.Count, Local, Clip.TextRevealSeconds) != (1, 0, 1));
+
     private Rect Bounds(Layer Layer, GpuFrame? Frame) => Layer.Clip.Kind == MediaKind.Text && Frame is not null
         ? new Rect(Layer.Destination.X - Frame.Width * Layer.Scale / 2, Layer.Destination.Y - Frame.Height * Layer.Scale / 2, Frame.Width * Layer.Scale, Frame.Height * Layer.Scale)
         : Layer.Destination;
@@ -269,6 +272,27 @@ internal sealed partial class Compositor : IDisposable
         }
 
         System.Windows.Point? Pivot = Layer.Pivot is { } At ? new System.Windows.Point(At.X * Canvas.ScaleX, At.Y * Canvas.ScaleY) : null;
+        if (Layer.Clip is { Kind: MediaKind.Text, TextReveal: not TextReveal.None } Words && Frame.Units.Count > 0 && Revealing(Words, Frame, Layer.Local))
+        {
+            Rect Whole = Bounds(Layer, Frame);
+            Pivot ??= new System.Windows.Point((Whole.X + Whole.Width / 2) * Canvas.ScaleX, (Whole.Y + Whole.Height / 2) * Canvas.ScaleY);
+            for (int Index = 0; Index < Frame.Units.Count; Index++)
+            {
+                (double Grow, double Rise, double Shown) = TextMotion.Piece(Words.TextReveal, Index, Frame.Units.Count, Layer.Local, Words.TextRevealSeconds);
+                if (Shown <= 0)
+                {
+                    continue;
+                }
+
+                Rect Unit = Frame.Units[Index];
+                Rect Piece = new(Whole.X + Unit.X * Layer.Scale, Whole.Y + Unit.Y * Layer.Scale, Unit.Width * Layer.Scale, Unit.Height * Layer.Scale);
+                Piece = new Rect(Piece.X + Piece.Width * (1 - Grow) / 2, Piece.Y + Piece.Height * (1 - Grow) / 2 + Rise * Words.FontSize * Layer.Scale, Piece.Width * Grow, Piece.Height * Grow);
+                Draw(Picture.Part(Frame, Unit), Scale(Piece, Canvas.ScaleX, Canvas.ScaleY), Alpha * Shown, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
+            }
+
+            return;
+        }
+
         Draw(Picture.Of(Frame), Destination, Alpha, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
         if (Layer.BlendWeight > 0 && Canvas.Fetch(Layer.Clip, Layer.BlendTime) is { } Next)
         {
@@ -345,9 +369,12 @@ internal sealed partial class Compositor : IDisposable
         }
     }
 
-    private readonly record struct Picture(ID3D11ShaderResourceView Plane0, ID3D11ShaderResourceView? Plane1, ColorMatrix Matrix, float Right, float Bottom, int Rotation)
+    private readonly record struct Picture(ID3D11ShaderResourceView Plane0, ID3D11ShaderResourceView? Plane1, ColorMatrix Matrix, float Right, float Bottom, int Rotation, float Left = 0, float Top = 0)
     {
         public static Picture Of(GpuFrame Frame) => new(Frame.Plane0, Frame.Plane1, Frame.Matrix, Frame.Width / (float)Frame.TextureWidth, Frame.Height / (float)Frame.TextureHeight, Frame.Rotation);
+
+        public static Picture Part(GpuFrame Frame, Rect Area) => new(Frame.Plane0, Frame.Plane1, Frame.Matrix,
+            (float)(Area.Right / Frame.TextureWidth), (float)(Area.Bottom / Frame.TextureHeight), 0, (float)(Area.Left / Frame.TextureWidth), (float)(Area.Top / Frame.TextureHeight));
     }
 
     private void Draw(Picture Frame, Rect Destination, double Alpha, double Brightness, int TargetWidth, int TargetHeight, ID3D11BlendState State, double Degrees = 0, System.Windows.Point? Pivot = null)
@@ -359,12 +386,14 @@ internal sealed partial class Compositor : IDisposable
         Context.PSSetShaderResources(0, [Frame.Plane0, Frame.Plane1!]);
         float Right = Frame.Right;
         float Bottom = Frame.Bottom;
+        float Left = Frame.Left;
+        float Top = Frame.Top;
         Vector2[] Corners = Frame.Rotation switch
         {
-            90 => [new(0, Bottom), new(0, 0), new(Right, Bottom), new(Right, 0)],
-            180 => [new(Right, Bottom), new(0, Bottom), new(Right, 0), new(0, 0)],
-            270 => [new(Right, 0), new(Right, Bottom), new(0, 0), new(0, Bottom)],
-            _ => [new(0, 0), new(Right, 0), new(0, Bottom), new(Right, Bottom)]
+            90 => [new(Left, Bottom), new(Left, Top), new(Right, Bottom), new(Right, Top)],
+            180 => [new(Right, Bottom), new(Left, Bottom), new(Right, Top), new(Left, Top)],
+            270 => [new(Right, Top), new(Right, Bottom), new(Left, Top), new(Left, Bottom)],
+            _ => [new(Left, Top), new(Right, Top), new(Left, Bottom), new(Right, Bottom)]
         };
         Parameters Values = new()
         {

@@ -33,6 +33,11 @@
             <sys:String>AMD AMF</sys:String>
             <sys:String>CPU (libx264)</sys:String>
         </x:Array>
+        <x:Array x:Key="CaptionModes" Type="sys:String">
+            <sys:String>Burn in</sys:String>
+            <sys:String>Sidecar file</sys:String>
+            <sys:String>Off</sys:String>
+        </x:Array>
         <x:Array x:Key="PreviewQualities" Type="sys:String">
             <sys:String>Auto</sys:String>
             <sys:String>Full</sys:String>
@@ -101,6 +106,9 @@
             <TextBlock Text="Render threads" Style="{StaticResource Label}" />
             <TextBox Text="{Binding RenderThreads, UpdateSourceTrigger=LostFocus}" />
             <TextBlock Text="0 lets FFmpeg use every core." Style="{StaticResource Hint}" Margin="0,6,0,0" />
+            <TextBlock Text="Captions" Style="{StaticResource Label}" />
+            <ComboBox ItemsSource="{StaticResource CaptionModes}" SelectedItem="{Binding CaptionExport}" AutomationProperties.Name="Captions" />
+            <TextBlock Text="Caption tracks can be drawn into the picture, saved next to the video as an .srt file, or left out." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
 
             <TextBlock Text="Memory, hardware decoding and other choices for this computer are under Settings, the gear at the top left." Style="{StaticResource Hint}" Margin="0,22,0,0" TextWrapping="Wrap" />
         </StackPanel>

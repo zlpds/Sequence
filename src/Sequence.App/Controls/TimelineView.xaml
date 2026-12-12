@@ -157,6 +157,7 @@
                                     <Separator />
                                     <MenuItem Header="Group with the track below" Click="GroupTrackClick" />
                                     <MenuItem Header="Leave its group" Click="UngroupTrackClick" />
+                                    <MenuItem Header="Caption track" IsCheckable="True" IsChecked="{Binding IsCaptions, Mode=OneWay}" Click="CaptionTrackClick" />
                                     <Separator />
                                     <MenuItem Header="Delete track" Click="DeleteTrackClick" />
                                 </ContextMenu>

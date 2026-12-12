@@ -258,6 +258,12 @@ public partial class MainWindow : Window
         foreach (string FilePath in FilePaths)
         {
             string Extension = Path.GetExtension(FilePath);
+            if (Captions.Extensions.Contains(Extension))
+            {
+                ViewModel.ImportCaptions(FilePath);
+                continue;
+            }
+
             IMediaImporter? Importer = PluginService.Importers
                 .Where(Importer => Importer.Extensions.Any(Item => string.Equals(PluginExtension(Item), Extension, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(Importer => Importer.Priority)
@@ -1073,12 +1079,50 @@ public partial class MainWindow : Window
             Make("delete-keyframes", "Delete selected keyframes", "Keyframes", ViewModel.DeleteKeyframes, []),
             Make("add-shape", "Add shape", "Timeline", ViewModel.AddShape, []),
             Make("add-null", "Add null object", "Timeline", ViewModel.AddNull, []),
+            Make("import-captions", "Import captions", "File", ImportCaptionsFromDialog, []),
+            Make("insert-template", "Insert a template", "Timeline", InsertTemplate, []),
+            Make("save-template", "Save selection as a template", "Timeline", SaveTemplate, []),
+            Make("export-captions", "Export captions", "File", ExportCaptionsToDialog, []),
             Make("graph-editor", "Graph editor", "Keyframes", ShowGraphEditor, ["Shift+F3"]),
             Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = ViewModel.StabilizeAsync(), []),
             Make("mask-rectangle", "Add a rectangle mask", "Effects", () => ViewModel.AddMask(ShapeKind.Rectangle), []),
             Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),
             .. EffectCatalog.BuiltIn.Select(Definition => Make($"effect-{Definition.Kind.ToLowerInvariant()}", $"Add effect: {Definition.Name}", "Effects", () => ViewModel.AddEffect(Definition.Kind), [])),
         ];
+    }
+
+    private void ImportCaptionsFromDialog()
+    {
+        OpenFileDialog Dialog = new() { Title = "Import captions", Filter = "Captions|*.srt;*.vtt;*.ass;*.ssa" };
+        if (Dialog.ShowDialog(this) == true)
+        {
+            ViewModel.ImportCaptions(Dialog.FileName);
+        }
+    }
+
+    private void ExportCaptionsToDialog()
+    {
+        SaveFileDialog Dialog = new() { Title = "Export captions", Filter = "SubRip|*.srt|WebVTT|*.vtt|Advanced SubStation|*.ass", FileName = ViewModel.Project.ProjectName };
+        if (Dialog.ShowDialog(this) == true)
+        {
+            ViewModel.ExportCaptions(Dialog.FileName);
+        }
+    }
+
+    private void InsertTemplate()
+    {
+        Engine.Pause();
+        new TemplateWindow(ViewModel) { Owner = this }.ShowDialog();
+    }
+
+    private void SaveTemplate()
+    {
+        Directory.CreateDirectory(Templates.Folder);
+        SaveFileDialog Dialog = new() { Title = "Save as a template", Filter = $"Sequence template|*{Config.TemplateExtension}", InitialDirectory = Templates.Folder, FileName = "My title" };
+        if (Dialog.ShowDialog(this) == true)
+        {
+            ViewModel.SaveTemplate(Dialog.FileName);
+        }
     }
 
     private GraphEditorWindow? GraphEditor;

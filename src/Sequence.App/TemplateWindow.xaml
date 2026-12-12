@@ -1,0 +1,46 @@
+<Window x:Class="Sequence.App.TemplateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Insert a template"
+        Style="{StaticResource AppWindow}"
+        Width="620"
+        Height="420"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Height="40" Background="{DynamicResource PanelHeaderBrush}" LastChildFill="False">
+                <TextBlock Text="Insert a template" Style="{StaticResource PanelTitle}" Margin="16,0" />
+                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" IsCancel="True" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,8,16,16">
+                <Button Content="Cancel" IsCancel="True" Width="90" Margin="0,0,8,0" />
+                <Button Content="Insert at playhead" Style="{StaticResource AccentButton}" IsDefault="True" Padding="16,0" Click="InsertClick" />
+            </StackPanel>
+            <ListBox x:Name="Choices" DockPanel.Dock="Left" Width="190" Margin="16,12,12,0" DisplayMemberPath="ProjectName" SelectionChanged="ChoiceChanged"
+                     AutomationProperties.Name="Templates" />
+            <StackPanel Margin="0,12,16,0">
+                <TextBlock Text="Fields" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                <TextBlock x:Name="NoFields" Text="This template has no text to fill in." Style="{StaticResource Hint}" />
+                <ItemsControl x:Name="Fields">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,10">
+                                <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="28" Padding="6,4" AutomationProperties.Name="{Binding Label}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"
+                           Text="Templates keep their animation and land on new tracks above the timeline. Save your own with Timeline › Save selection as a template." />
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</Window>

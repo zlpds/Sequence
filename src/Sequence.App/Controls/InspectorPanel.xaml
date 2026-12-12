@@ -304,6 +304,188 @@
                             <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaximumTextOutline}" Value="{Binding SelectedClip.TextOutline}" />
                             <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextOutline, StringFormat={}{0:0.#}}" Style="{StaticResource Value}" />
                         </Grid>
+                        <TextBlock Text="Typography" Style="{StaticResource FieldLabel}" Margin="0,12,0,2" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Tracking" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="-40" Maximum="200" Value="{Binding SelectedClip.TextTracking}" AutomationProperties.Name="Tracking" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextTracking, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Leading" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0.5" Maximum="3" Value="{Binding SelectedClip.TextLineSpacing}" AutomationProperties.Name="Leading" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextLineSpacing, StringFormat={}{0:0.00}×}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <CheckBox Content="Kerning" IsChecked="{Binding SelectedClip.TextKerning}" Margin="64,4,0,4" ToolTip="Use the font's own spacing between pairs of letters" />
+                        <CheckBox Content="Gradient fill" IsChecked="{Binding SelectedClip.TextGradient}" Margin="64,4,0,4" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="To color" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}" Tag="TextColor2">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="TextSwatchClick" AutomationProperties.Name="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Angle" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="360" Value="{Binding SelectedClip.TextGradientAngle}" AutomationProperties.Name="Angle" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextGradientAngle, StringFormat={}{0:0}°}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Outline" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}" Tag="TextOutlineColor">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="TextSwatchClick" AutomationProperties.Name="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="2nd stroke" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="12" Value="{Binding SelectedClip.TextStroke2}" AutomationProperties.Name="2nd stroke" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextStroke2, StringFormat={}{0:0.#}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="2nd color" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}" Tag="TextStroke2Color">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="TextSwatchClick" AutomationProperties.Name="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <CheckBox Content="Drop shadow" IsChecked="{Binding SelectedClip.TextShadow}" Margin="64,8,0,4" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Shadow" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}" Tag="TextShadowColor">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="TextSwatchClick" AutomationProperties.Name="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Opacity" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.TextShadowOpacity}" AutomationProperties.Name="Opacity" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextShadowOpacity, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Blur" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="60" Value="{Binding SelectedClip.TextShadowBlur}" AutomationProperties.Name="Blur" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextShadowBlur, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Distance" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="60" Value="{Binding SelectedClip.TextShadowDistance}" AutomationProperties.Name="Distance" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextShadowDistance, StringFormat={}{0:0}}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Direction" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="360" Value="{Binding SelectedClip.TextShadowAngle}" AutomationProperties.Name="Direction" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextShadowAngle, StringFormat={}{0:0}°}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <TextBlock Text="Animate in" Style="{StaticResource FieldLabel}" Margin="0,12,0,2" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Reveal" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding TextReveals}" SelectedItem="{Binding SelectedClip.TextReveal}" AutomationProperties.Name="Reveal" />
+                            <ComboBox Grid.Column="3" ItemsSource="{Binding TextUnits}" SelectedItem="{Binding SelectedClip.TextRevealUnit}" AutomationProperties.Name="Reveal by" ToolTip="Animate each character, word or line" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="46" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Over" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0.1" Maximum="5" Value="{Binding SelectedClip.TextRevealSeconds}" AutomationProperties.Name="Over" />
+                            <TextBlock Grid.Column="2" Text="{Binding SelectedClip.TextRevealSeconds, StringFormat={}{0:0.0} s}" Style="{StaticResource Value}" />
+                        </Grid>
                         <CheckBox Content="Background box" IsChecked="{Binding SelectedClip.TextBackground}" Margin="64,8,0,4" />
                         <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.TextBackground}">
                             <Grid.ColumnDefinitions>

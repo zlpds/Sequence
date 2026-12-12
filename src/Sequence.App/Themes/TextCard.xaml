@@ -3,6 +3,7 @@
                     xmlns:controls="clr-namespace:Sequence.App.Controls">
     <controls:UniformThicknessConverter x:Key="UniformThickness" />
     <controls:ColorOpacityConverter x:Key="ColorOpacity" />
+    <controls:SumConverter x:Key="Sum" />
 
     <DataTemplate x:Key="TextCardTemplate">
         <Border x:Name="TextBox" Opacity="{Binding TextOpacity}">
@@ -29,6 +30,13 @@
                                    FontSize="{Binding FontSize}"
                                    Foreground="{Binding TextColor}"
                                    Outline="{Binding TextOutline}"
+                                   OutlineBrush="{Binding TextOutlineColor}"
+                                   SecondStroke="{Binding TextStroke2}"
+                                   SecondStrokeBrush="{Binding TextStroke2Color}"
+                                   Tracking="{Binding TextTracking}"
+                                   LineSpacing="{Binding TextLineSpacing}"
+                                   Kerning="{Binding TextKerning}"
+                                   GradientAngle="{Binding TextGradientAngle}"
                                    Cursor="SizeAll" />
         </Border>
         <DataTemplate.Triggers>
@@ -46,6 +54,25 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding Outline}" Value="False">
                 <Setter TargetName="Words" Property="Outline" Value="0" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding TextGradient}" Value="True">
+                <Setter TargetName="Words" Property="Gradient" Value="{Binding TextColor2}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding TextShadow}" Value="True">
+                <Setter TargetName="Words" Property="ShadowSpace">
+                    <Setter.Value>
+                        <MultiBinding Converter="{StaticResource Sum}">
+                            <Binding Path="TextShadowDistance" />
+                            <Binding Path="TextShadowBlur" />
+                        </MultiBinding>
+                    </Setter.Value>
+                </Setter>
+                <Setter TargetName="Words" Property="Effect">
+                    <Setter.Value>
+                        <DropShadowEffect Color="{Binding TextShadowColor}" Opacity="{Binding TextShadowOpacity}" BlurRadius="{Binding TextShadowBlur}"
+                                          ShadowDepth="{Binding TextShadowDistance}" Direction="{Binding TextShadowAngle}" RenderingBias="Quality" />
+                    </Setter.Value>
+                </Setter>
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>

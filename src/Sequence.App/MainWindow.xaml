@@ -63,6 +63,7 @@
                             <MenuItem Tag="versions" Header="Versions and backups…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="import" Header="Import media…" Click="ImportClick" />
+                            <MenuItem Tag="import-captions" Header="Import captions…" Click="CommandClick" />
                             <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />
                             <MenuItem Tag="relink-folder" Header="Relink missing media from a folder…" Click="CommandClick" />
                             <MenuItem Tag="remove-unused" Header="Remove unused media" Click="RemoveUnusedMediaClick" />
@@ -70,6 +71,7 @@
                             <MenuItem Tag="export" Header="Export…" Click="ExportClick" />
                             <MenuItem Tag="export-range" Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
                             <MenuItem Tag="export-clip" Header="Export selected clip…" Click="ExportClipClick" IsEnabled="{Binding HasSelection}" />
+                            <MenuItem Tag="export-captions" Header="Export captions…" Click="CommandClick" />
                             <MenuItem Tag="render-queue" Header="Render queue…" Click="RenderQueueClick" />
                             <Separator />
                             <MenuItem Tag="project-settings" Header="Project settings…" Click="ProjectSettingsClick" />
@@ -101,6 +103,8 @@
                             <MenuItem Tag="adjustment" Header="Add adjustment layer" Click="CommandClick" />
                             <MenuItem Tag="add-shape" Header="Add shape" Click="CommandClick" />
                             <MenuItem Tag="add-null" Header="Add null object" Click="CommandClick" />
+                            <MenuItem Tag="insert-template" Header="Insert a template…" Click="CommandClick" />
+                            <MenuItem Tag="save-template" Header="Save selection as a template…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="new-timeline" Header="New timeline" Click="CommandClick" />
                             <MenuItem Tag="nest" Header="Nest selection into a compound clip" Click="CommandClick" />

@@ -710,6 +710,14 @@ public partial class TimelineView : UserControl
         }
     }
 
+    private void CaptionTrackClick(object Sender, RoutedEventArgs Event)
+    {
+        if (((FrameworkElement)Sender).DataContext is Track Track)
+        {
+            ViewModel.ToggleCaptionTrack(Track);
+        }
+    }
+
     private void GroupTrackClick(object Sender, RoutedEventArgs Event)
     {
         if (((FrameworkElement)Sender).DataContext is Track Track)

@@ -206,6 +206,14 @@ public partial class InspectorPanel : UserControl
         }
     }
 
+    private void TextSwatchClick(object Sender, RoutedEventArgs Event)
+    {
+        if (ViewModel.SelectedClip is { } Clip && ItemsControl.ItemsControlFromItemContainer(System.Windows.Media.VisualTreeHelper.GetParent((DependencyObject)Sender)) is { Tag: string Property })
+        {
+            ViewModel.Checkpoint(() => typeof(TimelineClip).GetProperty(Property)!.SetValue(Clip, (string)((FrameworkElement)Sender).Tag));
+        }
+    }
+
     private void BackgroundColorClick(object Sender, RoutedEventArgs Event)
     {
         if (ViewModel.SelectedClip is { } Clip)

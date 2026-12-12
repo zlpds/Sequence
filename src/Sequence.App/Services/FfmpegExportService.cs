@@ -55,6 +55,16 @@ public sealed partial class FfmpegExportService
             throw new InvalidOperationException("The timeline is empty. Add a clip before exporting.");
         }
 
+        if (Project.Tracks.Any(Track => Track.IsCaptions) && Project.CaptionExport != "Burn in")
+        {
+            if (Project.CaptionExport == "Sidecar file" && !AudioExtensions.Contains(Path.GetExtension(OutputPath)))
+            {
+                Captions.Write(Captions.From(Project), Path.ChangeExtension(OutputPath, ".srt"));
+            }
+
+            Project = Captions.WithoutCaptions(Project);
+        }
+
         string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
         IReadOnlyList<string> Arguments;
         bool AudioCopySeparately = false;

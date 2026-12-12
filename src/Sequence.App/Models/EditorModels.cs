@@ -28,6 +28,7 @@ public sealed class ProjectState : ObservableObject
     private double? RangeInValue;
     private double? RangeOutValue;
     private string? CoverImageValue;
+    private string CaptionExportValue = "Burn in";
 
     [JsonPropertyOrder(-1)]
     public int FormatVersion
@@ -53,6 +54,12 @@ public sealed class ProjectState : ObservableObject
         set => SetField(ref Name, value);
     }
 
+    public string CaptionExport
+    {
+        get => CaptionExportValue;
+        set => SetField(ref CaptionExportValue, value);
+    }
+
     public string? CoverImagePath
     {
         get => CoverImageValue;
@@ -76,6 +83,7 @@ public sealed class ProjectState : ObservableObject
         Target.RenderThreads = RenderThreads;
         Target.PreviewQuality = PreviewQuality;
         Target.UseProxies = UseProxies;
+        Target.CaptionExport = CaptionExport;
     }
 
     public int CanvasWidth
@@ -416,6 +424,7 @@ public sealed class Track : ObservableObject
     }
 
     private string NameValue = "";
+    private bool IsCaptionsValue;
     private double VolumeDbValue;
     private double PanValue;
     private bool MuteValue;
@@ -425,6 +434,18 @@ public sealed class Track : ObservableObject
 
     public TrackKind Kind { get; set; }
     public ObservableCollection<TimelineClip> Clips { get; set; } = [];
+
+    public bool IsCaptions
+    {
+        get => IsCaptionsValue;
+        set
+        {
+            if (SetField(ref IsCaptionsValue, value))
+            {
+                OnPropertyChanged(nameof(LongName));
+            }
+        }
+    }
 
 
     public string Name
@@ -486,7 +507,7 @@ public sealed class Track : ObservableObject
     public string VolumeLabel => FormatDecibels(VolumeDb);
 
     [JsonIgnore]
-    public string LongName => Kind == TrackKind.Video ? $"Video {Name[1..]}" : $"Audio {Name[1..]}";
+    public string LongName => IsCaptions ? $"Captions {Name[1..]}" : Kind == TrackKind.Video ? $"Video {Name[1..]}" : $"Audio {Name[1..]}";
 
     [JsonIgnore]
     public double Height => Kind == TrackKind.Video ? Config.VideoTrackHeight : Config.AudioTrackHeight;
@@ -589,6 +610,25 @@ public sealed class TimelineClip : ObservableObject
     private bool IsSelectedValue;
     private BlendMode BlendValue;
     private MatteMode MatteValue;
+    private double TextTrackingValue;
+    private double TextLineSpacingValue = 1;
+    private bool TextKerningValue = true;
+    private bool TextGradientValue;
+    private string TextColor2Value = "#FFE14D";
+    private double TextGradientAngleValue = 90;
+    private string TextOutlineColorValue = "#000000";
+    private double TextStroke2Value;
+    private string TextStroke2ColorValue = "#FFFFFF";
+    private bool TextShadowValue;
+    private string TextShadowColorValue = "#000000";
+    private double TextShadowOpacityValue = 0.6;
+    private double TextShadowBlurValue = 10;
+    private double TextShadowDistanceValue = 6;
+    private double TextShadowAngleValue = 315;
+    private TextReveal TextRevealValue;
+    private TextUnit TextRevealUnitValue = TextUnit.Word;
+    private double TextRevealSecondsValue = 1;
+
     private double AnchorXValue = 0.5;
     private double AnchorYValue = 0.5;
     private Guid ParentIdValue;
@@ -1291,6 +1331,114 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref OutlineValue, value);
     }
 
+    public double TextTracking
+    {
+        get => TextTrackingValue;
+        set => SetField(ref TextTrackingValue, Math.Clamp(value, -40, 200));
+    }
+
+    public double TextLineSpacing
+    {
+        get => TextLineSpacingValue;
+        set => SetField(ref TextLineSpacingValue, Math.Clamp(value, 0.5, 3));
+    }
+
+    public bool TextKerning
+    {
+        get => TextKerningValue;
+        set => SetField(ref TextKerningValue, value);
+    }
+
+    public bool TextGradient
+    {
+        get => TextGradientValue;
+        set => SetField(ref TextGradientValue, value);
+    }
+
+    public string TextColor2
+    {
+        get => TextColor2Value;
+        set => SetField(ref TextColor2Value, value);
+    }
+
+    public double TextGradientAngle
+    {
+        get => TextGradientAngleValue;
+        set => SetField(ref TextGradientAngleValue, value);
+    }
+
+    public string TextOutlineColor
+    {
+        get => TextOutlineColorValue;
+        set => SetField(ref TextOutlineColorValue, value);
+    }
+
+    public double TextStroke2
+    {
+        get => TextStroke2Value;
+        set => SetField(ref TextStroke2Value, Math.Clamp(value, 0, Config.MaximumTextOutline));
+    }
+
+    public string TextStroke2Color
+    {
+        get => TextStroke2ColorValue;
+        set => SetField(ref TextStroke2ColorValue, value);
+    }
+
+    public bool TextShadow
+    {
+        get => TextShadowValue;
+        set => SetField(ref TextShadowValue, value);
+    }
+
+    public string TextShadowColor
+    {
+        get => TextShadowColorValue;
+        set => SetField(ref TextShadowColorValue, value);
+    }
+
+    public double TextShadowOpacity
+    {
+        get => TextShadowOpacityValue;
+        set => SetField(ref TextShadowOpacityValue, Math.Clamp(value, 0, 1));
+    }
+
+    public double TextShadowBlur
+    {
+        get => TextShadowBlurValue;
+        set => SetField(ref TextShadowBlurValue, Math.Clamp(value, 0, 60));
+    }
+
+    public double TextShadowDistance
+    {
+        get => TextShadowDistanceValue;
+        set => SetField(ref TextShadowDistanceValue, Math.Clamp(value, 0, 60));
+    }
+
+    public double TextShadowAngle
+    {
+        get => TextShadowAngleValue;
+        set => SetField(ref TextShadowAngleValue, value);
+    }
+
+    public TextReveal TextReveal
+    {
+        get => TextRevealValue;
+        set => SetField(ref TextRevealValue, value);
+    }
+
+    public TextUnit TextRevealUnit
+    {
+        get => TextRevealUnitValue;
+        set => SetField(ref TextRevealUnitValue, value);
+    }
+
+    public double TextRevealSeconds
+    {
+        get => TextRevealSecondsValue;
+        set => SetField(ref TextRevealSecondsValue, Math.Clamp(value, 0.05, 30));
+    }
+
     [JsonIgnore]
     public MediaAsset? Asset { get; set; }
 
@@ -1758,6 +1906,52 @@ public enum FitMode
     Fit,
     Fill,
     Blur
+}
+
+public enum TextReveal
+{
+    None,
+    Typewriter,
+    Pop,
+    Rise,
+    Fade
+}
+
+public enum TextUnit
+{
+    Character,
+    Word,
+    Line
+}
+
+public static class TextMotion
+{
+    public static (double Scale, double Rise, double Alpha) Piece(TextReveal Reveal, int Index, int Count, double Local, double Seconds)
+    {
+        if (Reveal == TextReveal.None || Count == 0)
+        {
+            return (1, 0, 1);
+        }
+
+        double Stagger = Seconds / Count;
+        double Span = Reveal == TextReveal.Typewriter ? 1e-6 : Math.Max(0.12, Stagger * 3);
+        double Progress = Math.Clamp((Local - Index * Stagger) / Span, 0, 1);
+        double Smooth = Progress * Progress * (3 - 2 * Progress);
+        return Reveal switch
+        {
+            TextReveal.Typewriter => (1, 0, Local >= Index * Stagger ? 1 : 0),
+            TextReveal.Pop => (Overshoot(Progress), 0, Math.Min(1, Progress * 3)),
+            TextReveal.Rise => (1, (1 - Smooth) * 0.6, Smooth),
+            _ => (1, 0, Smooth)
+        };
+    }
+
+    private static double Overshoot(double Progress)
+    {
+        const double Pull = 1.70158;
+        double Shifted = Progress - 1;
+        return 1 + (Pull + 1) * Shifted * Shifted * Shifted + Pull * Shifted * Shifted;
+    }
 }
 
 public enum TextAlignmentMode

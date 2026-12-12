@@ -14,6 +14,8 @@ public sealed partial class MainViewModel
     public IReadOnlyList<MatteMode> MatteModes { get; } = Enum.GetValues<MatteMode>();
     public IReadOnlyList<MaskMode> MaskModes { get; } = Enum.GetValues<MaskMode>();
     public IReadOnlyList<PathOperation> PathOperations { get; } = Enum.GetValues<PathOperation>();
+    public IReadOnlyList<TextReveal> TextReveals { get; } = Enum.GetValues<TextReveal>();
+    public IReadOnlyList<TextUnit> TextUnits { get; } = Enum.GetValues<TextUnit>();
     public bool IsShapeSelected => SelectedClip?.Kind == MediaKind.Shape;
     public bool IsFramedSelected => SelectedClip?.Kind is MediaKind.Video or MediaKind.Image;
     public bool CanHaveLook => SelectedClip is { } Clip && (Clip.IsVisual || Clip.Kind == MediaKind.Text);

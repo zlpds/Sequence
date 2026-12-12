@@ -9,6 +9,7 @@ public static class Config
     public const int FrameWaitSeconds = 30;
     public const string DiscordApplicationId = "1580776294411665602";
     public const string ProjectExtension = ".sequence";
+    public const string TemplateExtension = ".sequencetemplate";
     public const int ProjectFormatVersion = 2;
     public const string PluginFolderName = "plugins";
     public const string DefaultTheme = "Dark";
