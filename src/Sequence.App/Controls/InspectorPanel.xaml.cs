@@ -249,6 +249,33 @@ public partial class InspectorPanel : UserControl
         }
     }
 
+    private void ChoosePluginClick(object Sender, RoutedEventArgs Event)
+    {
+        Button Opener = (Button)Sender;
+        ClipEffect Effect = Tagged<ClipEffect>(Sender);
+        ContextMenu Menu = Opener.ContextMenu;
+        Menu.Items.Clear();
+        foreach (string PluginPath in Services.Vst3Plugins.Installed())
+        {
+            MenuItem Item = new() { Header = System.IO.Path.GetFileNameWithoutExtension(PluginPath) };
+            Item.Click += (_, _) => ViewModel.SetPlugin(Effect, PluginPath);
+            Menu.Items.Add(Item);
+        }
+
+        MenuItem Browse = new() { Header = "Browse…" };
+        Browse.Click += (_, _) =>
+        {
+            Microsoft.Win32.OpenFileDialog Dialog = new() { Filter = "VST3 plugin (*.vst3)|*.vst3", Title = "Choose a VST3 effect" };
+            if (Dialog.ShowDialog(Window.GetWindow(this)) == true)
+            {
+                ViewModel.SetPlugin(Effect, Dialog.FileName);
+            }
+        };
+        Menu.Items.Add(Browse);
+        Menu.PlacementTarget = Opener;
+        Menu.IsOpen = true;
+    }
+
     private void SaveLutClick(object Sender, RoutedEventArgs Event)
     {
         Microsoft.Win32.SaveFileDialog Dialog = new() { Filter = "3D LUT (*.cube)|*.cube", FileName = $"{ViewModel.SelectedClip?.Name ?? "Grade"}.cube", Title = "Save grade as LUT" };
@@ -257,6 +284,8 @@ public partial class InspectorPanel : UserControl
             ViewModel.SaveLut(Tagged<ClipEffect>(Sender), Dialog.FileName);
         }
     }
+
+    private async void MatchLoudnessClick(object Sender, RoutedEventArgs Event) => await ViewModel.MatchLoudnessAsync();
 
     private void ShareEffectClick(object Sender, RoutedEventArgs Event) => ViewModel.ShareEffect(Tagged<ClipEffect>(Sender));
 

@@ -25,6 +25,8 @@ internal sealed unsafe class AudioPlayer : IDisposable
     private double StartTime;
     private ulong StartSamples;
     private long Fed;
+    private readonly float[] Tap = new float[4096];
+    private int TapCursor;
 
     public AudioPlayer(AudioMixer Mixer)
     {
@@ -102,6 +104,15 @@ internal sealed unsafe class AudioPlayer : IDisposable
                 }
 
                 Position += BlockFrames * Step / AudioMixer.Rate;
+                lock (Tap)
+                {
+                    for (int Frame = 0; Frame < BlockFrames; Frame++)
+                    {
+                        Tap[TapCursor] = (Block[Frame * 2] + Block[Frame * 2 + 1]) / 2;
+                        TapCursor = (TapCursor + 1) % Tap.Length;
+                    }
+                }
+
                 Marshal.Copy(Block, 0, Buffers[Slot], Block.Length);
                 Voice.SubmitSourceBuffer(new AudioBuffer(Buffers[Slot], (uint)(Block.Length * sizeof(float)), BufferFlags.None));
                 Slot = (Slot + 1) % Queued;
@@ -117,6 +128,27 @@ internal sealed unsafe class AudioPlayer : IDisposable
 
             Drained.WaitOne(3);
         }
+    }
+
+    public float[] Spectrum()
+    {
+        float[] Recent = new float[Tap.Length];
+        lock (Tap)
+        {
+            for (int Index = 0; Index < Tap.Length; Index++)
+            {
+                Recent[Index] = Running ? Tap[(TapCursor + Index) % Tap.Length] : 0;
+            }
+        }
+
+        float[] Bins = new float[Tap.Length / 2];
+        fixed (float* Samples = Recent)
+        fixed (float* Output = Bins)
+        {
+            MediaCore.Spectrum(Samples, (uint)Recent.Length, Output);
+        }
+
+        return Bins;
     }
 
     public void Dispose()

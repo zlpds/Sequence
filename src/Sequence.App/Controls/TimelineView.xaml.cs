@@ -21,8 +21,11 @@ public partial class TimelineView : UserControl
         RippleStart,
         RippleEnd,
         Slip,
-        Slide
+        Slide,
+        Envelope
     }
+
+    private (ClipLane Lane, TimelineClip Clip, PropertyKeyframe Key)? Shaping;
 
     private sealed record DragItem(TimelineClip Clip, double Start, double InPoint, double OutPoint, double Hold, PropertyKeyframe[] Animation)
     {
@@ -165,6 +168,11 @@ public partial class TimelineView : UserControl
         (TimelineClip? Clip, double LocalX, double Width) = Hit(Event);
         Surface.CaptureMouse();
         Event.Handled = true;
+        if (Clip is { Kind: MediaKind.Audio } && ViewModel.CanEdit(Clip) && LaneOf(Event) is { } Lane && StartEnvelope(Lane, Clip, Event, Control))
+        {
+            return;
+        }
+
         if (Clip is null)
         {
             Pressed = null;
@@ -253,6 +261,82 @@ public partial class TimelineView : UserControl
         Mode = Edge;
     }
 
+    private bool StartEnvelope(ClipLane Lane, TimelineClip Clip, MouseButtonEventArgs Event, bool Control)
+    {
+        Rect Body = Lane.Body(Clip);
+        Point At = Event.GetPosition(Lane);
+        double Local = Math.Clamp((At.X - Body.X) / ViewModel.PixelsPerSecond, 0, Clip.Duration);
+        PropertyKeyframe? Key = Clip.Animation.Where(Key => Key.Property == "Volume")
+            .FirstOrDefault(Key => Math.Abs(Body.X + Key.Time * ViewModel.PixelsPerSecond - At.X) < 6 && Math.Abs(ClipLane.EnvelopeY(Body, Key.Value) - At.Y) < 6);
+        bool OnLine = Math.Abs(ClipLane.EnvelopeY(Body, Clip.ValueAt("Volume", Local, Clip.Volume)) - At.Y) < 5;
+        if (Key is not null && Event.ClickCount == 2)
+        {
+            ViewModel.Checkpoint(() => Clip.Animation.Remove(Key));
+            ViewModel.NotifyAnimation();
+            Lane.InvalidateVisual();
+            Mode = DragMode.None;
+            return true;
+        }
+
+        if (Key is null && !(Control && OnLine))
+        {
+            return false;
+        }
+
+        ViewModel.Select([Clip], Clip);
+        if (Key is null)
+        {
+            Key = new PropertyKeyframe("Volume", Local, Clip.ValueAt("Volume", Local, Clip.Volume), KeyEasing.Linear);
+            if (!Clip.Animation.Any(Other => Other.Property == "Volume"))
+            {
+                Clip.Animation.Add(new PropertyKeyframe("Volume", 0, Clip.Volume, KeyEasing.Linear));
+                Clip.Animation.Add(new PropertyKeyframe("Volume", Clip.Duration, Clip.Volume, KeyEasing.Linear));
+            }
+
+            Clip.Animation.Add(Key);
+        }
+
+        Shaping = (Lane, Clip, Key);
+        Mode = DragMode.Envelope;
+        ViewModel.Status = "Drag to shape the volume. Double-click a point to remove it.";
+        return true;
+    }
+
+    private void ShapeEnvelope(MouseEventArgs Event)
+    {
+        if (Shaping is not ({ } Lane, { } Clip, { } Key))
+        {
+            return;
+        }
+
+        Rect Body = Lane.Body(Clip);
+        Point At = Event.GetPosition(Lane);
+        List<PropertyKeyframe> Keys = Clip.Animation.Where(Other => Other.Property == "Volume").OrderBy(Other => Other.Time).ToList();
+        int Index = Keys.IndexOf(Key);
+        double Low = Index > 0 ? Keys[Index - 1].Time + 0.01 : 0;
+        double High = Index + 1 < Keys.Count ? Keys[Index + 1].Time - 0.01 : Clip.Duration;
+        PropertyKeyframe Moved = Key with
+        {
+            Time = Math.Clamp((At.X - Body.X) / ViewModel.PixelsPerSecond, Low, Math.Max(Low, High)),
+            Value = Math.Round(ClipLane.GainAt(Body, At.Y), 3)
+        };
+        ViewModel.SetKeyframe(Key, Moved);
+        Shaping = (Lane, Clip, Moved);
+        Lane.InvalidateVisual();
+        ViewModel.Status = $"Volume {Track.FormatDecibels(20 * Math.Log10(Math.Max(1e-6, Moved.Value)))} dB at {Moved.Time:0.00} s";
+    }
+
+    private static ClipLane? LaneOf(MouseEventArgs Event)
+    {
+        DependencyObject? Node = Event.OriginalSource as DependencyObject;
+        while (Node is not null and not ClipLane)
+        {
+            Node = Node is Visual ? VisualTreeHelper.GetParent(Node) : LogicalTreeHelper.GetParent(Node);
+        }
+
+        return Node as ClipLane;
+    }
+
     private void SurfaceRightButtonDown(object Sender, MouseButtonEventArgs Event)
     {
         if (Hit(Event).Clip is { } Clip && !ViewModel.Selection.Contains(Clip))
@@ -264,6 +348,12 @@ public partial class TimelineView : UserControl
     private void SurfaceMouseMove(object Sender, MouseEventArgs Event)
     {
         Point Position = Event.GetPosition(Surface);
+        if (Mode == DragMode.Envelope)
+        {
+            ShapeEnvelope(Event);
+            return;
+        }
+
         if (Mode == DragMode.None)
         {
             (TimelineClip? Clip, double LocalX, double Width) = Hit(Event);
@@ -471,6 +561,12 @@ public partial class TimelineView : UserControl
     private void SurfaceMouseUp(object Sender, MouseButtonEventArgs Event)
     {
         Point Position = Event.GetPosition(Surface);
+        if (Mode == DragMode.Envelope)
+        {
+            Shaping = null;
+            ViewModel.NotifyAnimation();
+        }
+
         switch (Mode)
         {
             case DragMode.Pending when Pressed is null:

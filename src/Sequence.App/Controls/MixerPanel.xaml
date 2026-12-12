@@ -29,7 +29,13 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Border Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-            <TextBlock Text="Mixer" Style="{StaticResource PanelTitle}" Margin="12,0" />
+            <DockPanel Margin="12,0,6,0" LastChildFill="False">
+                <TextBlock Text="Mixer" Style="{StaticResource PanelTitle}" />
+                <ToggleButton DockPanel.Dock="Right" Content="&#xE7C8;" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" FontFamily="{StaticResource IconFont}" Width="24" Height="22"
+                              IsChecked="{Binding IsRecording, Mode=OneWay}" Click="RecordClick" ToolTip="Record a voiceover from the playhead (Ctrl+Shift+R)" AutomationProperties.Name="Record voiceover" Margin="4,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="+ Bus" Style="{StaticResource IconButton}" FontFamily="Segoe UI" FontSize="11" Width="44" Height="22" Click="AddBusClick" ToolTip="Add a bus that tracks can send to, like a shared reverb" />
+
+            </DockPanel>
         </Border>
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <StackPanel Orientation="Horizontal">
@@ -46,20 +52,61 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Text="{Binding LongName}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                    <Slider Grid.Row="1" Minimum="-1" Maximum="1" Value="{Binding Pan}" Margin="8,4,8,0" ToolTip="Pan. Double-click to center." MouseDoubleClick="PanReset" />
-                                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4">
-                                        <Slider Style="{StaticResource Fader}" Minimum="-60" Maximum="12" Value="{Binding VolumeDb}" Width="26" ToolTip="Track level. Double-click for 0 dB." MouseDoubleClick="FaderReset" />
+                                    <Slider Grid.Row="1" Minimum="-1" Maximum="1" Value="{Binding Pan}" Margin="8,4,8,0" ToolTip="Pan. Double-click to center." MouseDoubleClick="PanReset" AutomationProperties.Name="Pan" />
+                                    <ItemsControl Grid.Row="2" ItemsSource="{Binding Sends}" Margin="6,2,6,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Slider Minimum="-60" Maximum="6" Value="{Binding LevelDb}" Height="16" ToolTip="Send level" AutomationProperties.Name="Send level" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4">
+                                        <Slider Style="{StaticResource Fader}" Minimum="-60" Maximum="12" Value="{Binding VolumeDb}" Width="26" ToolTip="Track level. Double-click for 0 dB." MouseDoubleClick="FaderReset" AutomationProperties.Name="Track level" />
                                         <ContentControl Template="{StaticResource Meter}" Content="{Binding Meter}" Margin="4,0,0,0" />
                                     </StackPanel>
-                                    <TextBlock Grid.Row="3" Text="{Binding VolumeLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
-                                    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="3,6,0,0">
+                                    <TextBlock Grid.Row="4" Text="{Binding VolumeLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                                    <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Margin="3,6,0,0">
                                         <ToggleButton Content="M" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" IsChecked="{Binding Mute}" ToolTip="Mute" />
                                         <ToggleButton Content="S" Style="{StaticResource TrackToggle}" Tag="{DynamicResource SoloBrush}" IsChecked="{Binding Solo}" ToolTip="Solo" />
+                                        <Button Content="&#xE712;" Style="{StaticResource IconButton}" FontSize="11" Width="18" Height="20" Click="RouteClick" ToolTip="Output and sends" AutomationProperties.Name="Output and sends" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl ItemsSource="{Binding Project.Buses}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Width="70" Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+                                <Grid Margin="0,6,0,8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource BareTextBox}" FontSize="11" FontWeight="SemiBold" HorizontalContentAlignment="Center" Margin="4,0" AutomationProperties.Name="Bus name" />
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,24,0,4">
+                                        <Slider Style="{StaticResource Fader}" Minimum="-60" Maximum="12" Value="{Binding VolumeDb}" Width="26" ToolTip="Bus level" AutomationProperties.Name="Bus level" />
+                                        <ContentControl Template="{StaticResource Meter}" Content="{Binding Meter}" Margin="4,0,0,0" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" Text="{Binding VolumeLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="3,6,0,0">
+                                        <ToggleButton Content="M" Style="{StaticResource TrackToggle}" Tag="{DynamicResource MuteBrush}" IsChecked="{Binding Mute}" ToolTip="Mute the bus" />
+                                        <Button Content="FX" Style="{StaticResource IconButton}" FontFamily="Segoe UI" FontSize="10" Width="22" Height="20" Click="BusEffectsClick" ToolTip="The bus's effects" />
+                                        <Button Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="18" Height="20" Click="RemoveBusClick" ToolTip="Remove the bus" AutomationProperties.Name="Remove bus" />
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -72,13 +119,19 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock Text="Master" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,24" />
                         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4">
                             <Slider Style="{StaticResource Fader}" Minimum="-60" Maximum="12" Value="{Binding MasterVolumeDb}" Width="26" ToolTip="Master level. Double-click for 0 dB." MouseDoubleClick="MasterReset" />
                             <ContentControl Template="{StaticResource Meter}" Content="{Binding MasterMeter}" Margin="4,0,0,0" />
                         </StackPanel>
-                        <TextBlock Grid.Row="2" Text="{Binding MasterVolumeLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,30" />
+                        <StackPanel Grid.Row="2" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding MasterVolumeLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding DataContext.Loudness, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="{Binding DataContext.LoudnessDetail, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                       FontFamily="{StaticResource MonoFont}" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button Grid.Row="3" Content="FX" Style="{StaticResource IconButton}" FontFamily="Segoe UI" FontSize="10" Width="26" Height="20" Click="MasterEffectsClick" ToolTip="Effects on the whole mix, like a limiter" Margin="0,0,0,4" />
                     </Grid>
                 </Border>
             </StackPanel>

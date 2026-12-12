@@ -9,7 +9,7 @@ public sealed partial class MainViewModel
 {
     public ObservableCollection<EffectView> EffectViews { get; } = [];
     public ObservableCollection<MaskView> MaskViews { get; } = [];
-    public IReadOnlyList<EffectDefinition> EffectChoices => EffectCatalog.All.ToList();
+    public IReadOnlyList<EffectDefinition> EffectChoices => EffectCatalog.All.Where(Definition => Definition.IsAudio == (SelectedClip?.Kind == MediaKind.Audio)).ToList();
     public IReadOnlyList<BlendMode> BlendModes { get; } = Enum.GetValues<BlendMode>();
     public IReadOnlyList<MatteMode> MatteModes { get; } = Enum.GetValues<MatteMode>();
     public IReadOnlyList<MaskMode> MaskModes { get; } = Enum.GetValues<MaskMode>();
@@ -19,6 +19,7 @@ public sealed partial class MainViewModel
     public bool IsShapeSelected => SelectedClip?.Kind == MediaKind.Shape;
     public bool IsFramedSelected => SelectedClip?.Kind is MediaKind.Video or MediaKind.Image;
     public bool CanHaveLook => SelectedClip is { } Clip && (Clip.IsVisual || Clip.Kind == MediaKind.Text);
+    public bool CanHaveEffects => CanHaveLook || SelectedClip?.Kind == MediaKind.Audio;
     public bool HasEffects => EffectViews.Count > 0;
     public bool HasMasks => MaskViews.Count > 0;
 
@@ -45,6 +46,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsShapeSelected));
         OnPropertyChanged(nameof(IsFramedSelected));
         OnPropertyChanged(nameof(CanHaveLook));
+        OnPropertyChanged(nameof(CanHaveEffects));
+        OnPropertyChanged(nameof(EffectChoices));
     }
 
     private void RefreshLookValues()
@@ -74,6 +77,12 @@ public sealed partial class MainViewModel
     {
         if (SelectedClip is not { } Clip || !CanEdit(Clip) || EffectCatalog.Find(Kind) is not { } Definition)
         {
+            return;
+        }
+
+        if (Definition.IsAudio != (Clip.Kind == MediaKind.Audio))
+        {
+            Status = Definition.IsAudio ? $"{Definition.Name} works on audio clips" : $"{Definition.Name} works on pictures and titles";
             return;
         }
 
@@ -273,6 +282,13 @@ public sealed partial class MainViewModel
         SetEffectFlag(Effect, Item => Item.Path = FilePath);
         RebuildLook();
         Status = $"Using {Path.GetFileName(FilePath)}";
+    }
+
+    public void SetPlugin(ClipEffect Effect, string PluginPath)
+    {
+        SetEffectFlag(Effect, Item => Item.Path = PluginPath);
+        RebuildLook();
+        Status = $"Using {Path.GetFileNameWithoutExtension(PluginPath)}. It runs in its own process, so if it crashes Sequence carries on without it.";
     }
 
     public void SaveLut(ClipEffect Effect, string FilePath)
@@ -579,6 +595,8 @@ public sealed class EffectView : ObservableObject
 
     public bool IsColor => Effect.Kind == "Color";
     public bool IsLut => Effect.Kind == "Lut";
+    public bool IsPlugin => Effect.Kind == "Vst3";
+    public string PluginName => Effect.Path.Length == 0 ? "No plugin chosen" : System.IO.Path.GetFileNameWithoutExtension(Effect.Path);
     public bool CanLimit { get; }
     public string SharedLabel { get; init; } = "";
     public bool IsShared => SharedLabel.Length > 0;

@@ -46,6 +46,38 @@ public sealed class ClipLane : FrameworkElement
         return Track?.Clips.Where(Clip => Seconds >= Clip.Start && Seconds < Clip.End).OrderByDescending(Clip => Clip.Start).FirstOrDefault();
     }
 
+    public Rect Body(TimelineClip Clip)
+    {
+        Rect Area = Bounds(Clip);
+        return new Rect(Area.X, Area.Y + Header, Area.Width, Math.Max(0, Area.Height - Header));
+    }
+
+    public static double EnvelopeY(Rect Body, double Gain) => Body.Y + 2 + (Body.Height - 4) * (1 - Math.Clamp(Gain, 0, 2) / 2);
+
+    public static double GainAt(Rect Body, double Y) => Math.Clamp((1 - (Y - Body.Y - 2) / Math.Max(1, Body.Height - 4)) * 2, 0, 2);
+
+    private void DrawEnvelope(DrawingContext Context, TimelineClip Clip, Rect Body)
+    {
+        Pen Line = new(Find("AccentBrush"), 1.2);
+        double Step = Math.Max(2, Body.Width / 400);
+        StreamGeometry Shape = new();
+        using (StreamGeometryContext Draw = Shape.Open())
+        {
+            Draw.BeginFigure(new Point(Body.X, EnvelopeY(Body, Clip.ValueAt("Volume", 0, Clip.Volume))), false, false);
+            for (double X = Step; X <= Body.Width + 0.01; X += Step)
+            {
+                Draw.LineTo(new Point(Body.X + X, EnvelopeY(Body, Clip.ValueAt("Volume", X / PixelsPerSecond, Clip.Volume))), true, false);
+            }
+        }
+
+        Shape.Freeze();
+        Context.DrawGeometry(null, Line, Shape);
+        foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property == "Volume"))
+        {
+            Context.DrawEllipse(Find("ClipLabelBrush"), Line, new Point(Body.X + Key.Time * PixelsPerSecond, EnvelopeY(Body, Key.Value)), 3, 3);
+        }
+    }
+
     public Rect Bounds(TimelineClip Clip) => new(Clip.Start * PixelsPerSecond, 2, Math.Max(1, Clip.Duration * PixelsPerSecond), Math.Max(0, ActualHeight - 4));
 
     protected override void OnRender(DrawingContext Context)
@@ -116,6 +148,11 @@ public sealed class ClipLane : FrameworkElement
             Context.DrawGeometry(Find("WaveformBrush"), null, Wave(Peaks, Clip.InPoint, Clip.OutPoint));
             Context.Pop();
             Context.Pop();
+        }
+
+        if (Clip.Kind == MediaKind.Audio && Body.Height > 8 && Area.Width > 12)
+        {
+            DrawEnvelope(Context, Clip, Body);
         }
 
         double X = Area.X + 5;

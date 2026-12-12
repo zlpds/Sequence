@@ -2,9 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:controls="clr-namespace:Sequence.App.Controls"
         Title="Scopes"
         Style="{StaticResource AppWindow}"
-        Width="560"
+        Width="640"
         Height="360"
         MinWidth="360"
         MinHeight="240"
@@ -25,12 +26,16 @@
                         <RadioButton Content="Parade" Style="{StaticResource Segment}" GroupName="Scope" Tag="Parade" Click="KindClick" Padding="10,0" />
                         <RadioButton Content="Vectorscope" Style="{StaticResource Segment}" GroupName="Scope" Tag="Vectorscope" Click="KindClick" Padding="10,0" />
                         <RadioButton Content="Histogram" Style="{StaticResource Segment}" GroupName="Scope" Tag="Histogram" Click="KindClick" Padding="10,0" />
+                        <RadioButton Content="Spectrum" Style="{StaticResource Segment}" GroupName="Scope" Tag="Spectrum" Click="KindClick" Padding="10,0" ToolTip="The sound that's playing, from 20 Hz to 20 kHz" />
                     </StackPanel>
                 </Border>
                 <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
             </DockPanel>
             <Border Background="Black" Margin="8">
-                <Image x:Name="Picture" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear" AutomationProperties.Name="Scope" />
+                <Grid>
+                    <Image x:Name="Picture" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear" AutomationProperties.Name="Scope" />
+                    <controls:SpectrumView x:Name="Sound" Visibility="Collapsed" AutomationProperties.Name="Spectrum" />
+                </Grid>
             </Border>
         </DockPanel>
     </Border>

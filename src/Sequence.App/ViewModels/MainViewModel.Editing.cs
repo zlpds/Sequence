@@ -11,7 +11,7 @@ public sealed partial class MainViewModel
 {
     public static readonly IReadOnlyList<string> AnimatableProperties =
     [
-        "Opacity", "Zoom", "Rotation", "OffsetX", "OffsetY", "Volume", "PositionX", "PositionY", "TextOpacity", "FontSize",
+        "Opacity", "Zoom", "Rotation", "OffsetX", "OffsetY", "Volume", "Pan", "PositionX", "PositionY", "TextOpacity", "FontSize",
         "LowEq", "MidEq", "HighEq", "HighPassHz", "LowPassHz", "Speed"
     ];
 
@@ -1341,7 +1341,7 @@ public sealed partial class MainViewModel
     {
         _ when TimelineClip.IsScoped(Property) => Clip.Effects.Any(Effect => Property.Contains(Effect.Id.ToString("N"), StringComparison.Ordinal))
             || Clip.Masks.Any(Mask => Property.Contains(Mask.Id.ToString("N"), StringComparison.Ordinal)),
-        "Volume" or "LowEq" or "MidEq" or "HighEq" or "Room" or "HighPassHz" or "LowPassHz" or "CrossfadeSeconds" or "CrossfadeCurve" or "NoiseGate" or "NoiseGateThresholdDb"
+        "Volume" or "Pan" or "LowEq" or "MidEq" or "HighEq" or "Room" or "HighPassHz" or "LowPassHz" or "CrossfadeSeconds" or "CrossfadeCurve" or "NoiseGate" or "NoiseGateThresholdDb"
             or "Compressor" or "CompressorThresholdDb" or "CompressorRatio" or "CompressorAttackMs" or "CompressorReleaseMs" or "CompressorMakeupDb" or "Limiter"
             or "LimiterCeilingDb" or "PreservePitch" => Clip.Kind == MediaKind.Audio,
         "Fit" or "Zoom" or "Opacity" or "Rotation" or "OffsetX" or "OffsetY" or "Transition" or "TransitionSeconds" or "FrameBlend" => Clip.IsVisual,

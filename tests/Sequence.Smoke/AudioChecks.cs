@@ -83,7 +83,43 @@ internal static class AudioChecks
         float[] Reversed = Render(Scene(Backwards), 0, 2);
         Check(Crossings(Reversed[..(Rate / 2 * 2)]) > Crossings(Reversed[(Rate * 3 / 2 * 2)..]) * 1.5, "A reversed sweep should start high and fall");
         CheckPlayer(Single);
+        CheckPlugins(Tone);
         Console.WriteLine("Audio checks passed");
+    }
+
+    private static void CheckPlugins(MediaAsset Tone)
+    {
+        string Fake = Path.Combine(Path.GetDirectoryName(Tone.FilePath)!, "Broken.vst3");
+        File.WriteAllBytes(Fake, [1, 2, 3, 4]);
+        string? Reason = null;
+        Vst3Bridge.Failure += Message => Reason = Message;
+        using (Vst3Bridge Broken = new(Fake, 2, Rate))
+        {
+            Check(Broken.Failed && Reason is { Length: > 0 } && !Broken.Process(new float[512], 256), "A plugin that won't load should be turned off with a reason, not take Sequence down");
+        }
+
+        if (Vst3Plugins.Installed().FirstOrDefault(Plugin => Plugin.Contains("Element-FX", StringComparison.OrdinalIgnoreCase)) is not { } Installed)
+        {
+            Console.WriteLine("No test VST3 effect installed, skipping the live plugin check");
+            return;
+        }
+
+        using Vst3Bridge Bridge = new(Installed, 2, Rate);
+        Check(!Bridge.Failed, $"{Path.GetFileName(Installed)} should load in its own process: {Bridge.Message}");
+        float[] Block = new float[4096 * 2];
+        for (int Index = 0; Index < Block.Length; Index++)
+        {
+            Block[Index] = (float)(0.3 * Math.Sin(Index / 2 * 2 * Math.PI * 440 / Rate));
+        }
+
+        for (int Round = 0; Round < 12; Round++)
+        {
+            Check(Bridge.Process(Block, 4096) && Block.All(float.IsFinite), $"{Path.GetFileName(Installed)} should process audio");
+        }
+
+        Process.GetProcessById(Bridge.HostId).Kill();
+        Thread.Sleep(200);
+        Check(!Bridge.Process(Block, 1024) && Bridge.Failed, "A plugin whose process dies should be turned off");
     }
 
     private static void CheckPlayer(ProjectState Project)

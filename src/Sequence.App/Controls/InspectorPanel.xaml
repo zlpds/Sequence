@@ -748,7 +748,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Style="{StaticResource Section}" Visibility="{Binding CanHaveLook, Converter={StaticResource BooleanToVisibility}}">
+                <Border Style="{StaticResource Section}" Visibility="{Binding CanHaveEffects, Converter={StaticResource BooleanToVisibility}}">
                     <StackPanel>
                         <DockPanel LastChildFill="False">
                             <TextBlock Text="Effects" Style="{StaticResource SectionTitle}" />
@@ -787,6 +787,14 @@
                                                 <Button DockPanel.Dock="Right" Content="&#xE70D;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Effect}" Click="EffectDownClick" ToolTip="Move down" AutomationProperties.Name="Move effect down" />
                                                 <Button DockPanel.Dock="Right" Content="&#xE70E;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Effect}" Click="EffectUpClick" ToolTip="Move up" AutomationProperties.Name="Move effect up" />
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,0" ToolTip="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <DockPanel Visibility="{Binding IsPlugin, Converter={StaticResource BooleanToVisibility}}" Margin="0,4,0,2">
+                                                <Button DockPanel.Dock="Right" Content="Choose…" Tag="{Binding Effect}" Click="ChoosePluginClick" ToolTip="Pick an installed VST3 effect">
+                                                    <Button.ContextMenu>
+                                                        <ContextMenu />
+                                                    </Button.ContextMenu>
+                                                </Button>
+                                                <TextBlock Text="{Binding PluginName}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                             </DockPanel>
                                             <StackPanel Visibility="{Binding IsLut, Converter={StaticResource BooleanToVisibility}}" Margin="0,4,0,2">
                                                 <DockPanel>
@@ -985,6 +993,20 @@
                                 <TextBox Grid.Column="2" Text="{Binding Animated[Volume], StringFormat={}{0:P0}, Mode=OneWay}" Tag="Volume" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
                                 <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="Volume" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead. Right-click the row to reset it." />
                             </Grid>
+                            <Grid Style="{StaticResource Row}" Tag="Pan" ContextMenu="{StaticResource FieldMenu}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="60" />
+                                    <ColumnDefinition Width="22" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Pan" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="-1" Maximum="1" Value="{Binding Animated[Pan]}" AutomationProperties.Name="Pan" />
+                                <TextBox Grid.Column="2" Text="{Binding Animated[Pan], StringFormat={}{0:+0.00;-0.00;0}, Mode=OneWay}" Tag="Pan" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="-1 is hard left, 1 is hard right" />
+                                <Button Grid.Column="3" Content="◆" FontFamily="Segoe UI Symbol" Style="{StaticResource IconButton}" FontSize="10" Width="20" Height="20" Tag="Pan" Click="KeyframeToggleClick" ToolTip="Add or remove a keyframe at the playhead" />
+                            </Grid>
+                            <Button Content="Level to -16 LUFS" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MatchLoudnessClick" ToolTip="Measure the selected clips and set their volume so each sits at -16 LUFS" />
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Ctrl-click the line on an audio clip in the timeline to add a volume point, and drag points to shape it." TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Section}">
@@ -1198,6 +1220,29 @@
                             <TextBlock Text="Fade out" Style="{StaticResource FieldLabel}" />
                             <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaximumFadeSeconds}" Value="{Binding SelectedClip.FadeOutSeconds}" />
                             <TextBlock Grid.Column="2" Text="{Binding SelectedClip.FadeOutSeconds, StringFormat={}{0:0.0} s}" Style="{StaticResource Value}" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}" Visibility="{Binding IsAudioSelected, Converter={StaticResource BooleanToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Curves" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding FadeCurves}" SelectedItem="{Binding SelectedClip.FadeInCurve}" ToolTip="Shape of the fade in" AutomationProperties.Name="Fade in curve">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <ComboBox Grid.Column="3" ItemsSource="{Binding FadeCurves}" SelectedItem="{Binding SelectedClip.FadeOutCurve}" ToolTip="Shape of the fade out" AutomationProperties.Name="Fade out curve">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </Grid>
                         <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Picture and text fade visually. Audio fades change the clip's volume." />
                     </StackPanel>

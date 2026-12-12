@@ -36,6 +36,7 @@ internal sealed class AudioMixer : IDisposable
     }
 
     private readonly Dictionary<Guid, Voice> Voices = [];
+    private readonly Dictionary<Guid, Task<Vst3Bridge>> Bridges = [];
     private readonly Dictionary<Guid, nint> BusChains = [];
     private readonly Dictionary<Guid, float[]> BusBuffers = [];
     private readonly Dictionary<object, double> LastGain = [];
@@ -87,7 +88,50 @@ internal sealed class AudioMixer : IDisposable
         LastGain.Clear();
     }
 
-    public void Dispose() => Reset();
+    public void Dispose()
+    {
+        Reset();
+        foreach (Task<Vst3Bridge> Bridge in Bridges.Values)
+        {
+            Bridge.ContinueWith(Done => Done.Result.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
+        }
+
+        Bridges.Clear();
+    }
+
+    private void RunPlugins(IEnumerable<ClipEffect> Effects, float[] Buffer, int Frames)
+    {
+        foreach (ClipEffect Effect in Effects.Where(Effect => Effect.Enabled && Effect.Kind == "Vst3" && Effect.Path.Length > 0))
+        {
+            if (!Bridges.TryGetValue(Effect.Id, out Task<Vst3Bridge>? Starting))
+            {
+                string PluginPath = Effect.Path;
+                Starting = Task.Run(() => new Vst3Bridge(PluginPath, Channels, Rate));
+                Bridges[Effect.Id] = Starting;
+            }
+
+            if (!Starting.IsCompletedSuccessfully || Starting.Result is not { Failed: false } Bridge || Bridge.PluginPath != Effect.Path)
+            {
+                if (Starting.IsCompletedSuccessfully && Starting.Result.PluginPath != Effect.Path)
+                {
+                    Starting.Result.Dispose();
+                    Bridges.Remove(Effect.Id);
+                }
+
+                continue;
+            }
+
+            float Wet = (float)Math.Clamp(Effect.Value("Mix"), 0, 1);
+            float[] Dry = Wet < 1 ? Buffer[..(Frames * Channels)] : [];
+            if (Bridge.Process(Buffer, Frames) && Wet < 1)
+            {
+                for (int Index = 0; Index < Frames * Channels; Index++)
+                {
+                    Buffer[Index] = Buffer[Index] * Wet + Dry[Index] * (1 - Wet);
+                }
+            }
+        }
+    }
 
     public unsafe void Render(double Start, float[] Output, int Frames, double Step = 1)
     {
@@ -154,6 +198,7 @@ internal sealed class AudioMixer : IDisposable
             }
 
             Process(Chain, Buffer, Frames, Bus.Effects, null, 0);
+            RunPlugins(Bus.Effects, Buffer, Frames);
             AudioBus Controls = Shown.Buses.FirstOrDefault(Item => Item.Id == Bus.Id) ?? Bus;
             double Level = Controls.Mute ? 0 : Track.DecibelsToGain(Controls.VolumeDb);
             Ramp(Buffer, Frames, Bus, Level);
@@ -167,6 +212,7 @@ internal sealed class AudioMixer : IDisposable
         }
 
         Process(MasterChain, MasterBuffer, Frames, Scene.MasterEffects, null, 0);
+        RunPlugins(Scene.MasterEffects, MasterBuffer, Frames);
         Ramp(MasterBuffer, Frames, Shown, Shown.MasterGain);
         MasterPeak = Peak(MasterBuffer, Length);
         Array.Copy(MasterBuffer, Output, Length);
@@ -261,6 +307,8 @@ internal sealed class AudioMixer : IDisposable
                 MediaCore.ChainProcess(Voice.Chain, Samples, (uint)Frames, Slots, (uint)Count);
             }
         }
+
+        RunPlugins(Clip.Effects, Voice.Scratch, Frames);
 
         double CrossfadeIn = AudioCrossfade.FadeInDuration(Scene, Track, Clip, AnySolo);
         double FadeIn = Math.Max(TransitionIn, CrossfadeIn);
@@ -574,6 +622,24 @@ internal sealed class AudioMixer : IDisposable
         {
             Normalize(FilePath, Total, Track.DecibelsToGain(Project.LoudnessTarget - Measured));
         }
+    }
+
+    public static double Measure(ProjectState Project)
+    {
+        const int Block = 4096;
+        using AudioMixer Mixer = new(Project);
+        Mixer.Loudness = MediaCore.LoudnessNew(Rate, Channels);
+        float[] Buffer = new float[Block * Channels];
+        long Total = (long)Math.Ceiling(Project.Duration * Rate);
+        for (long Frame = 0; Frame < Total; Frame += Block)
+        {
+            Mixer.Render(Frame / (double)Rate, Buffer, (int)Math.Min(Block, Total - Frame));
+        }
+
+        double Level = MediaCore.LoudnessRead(Mixer.Loudness, 0);
+        MediaCore.LoudnessFree(Mixer.Loudness);
+        Mixer.Loudness = 0;
+        return Level;
     }
 
     private static unsafe void Normalize(string FilePath, long Total, double Gain)

@@ -73,6 +73,7 @@ public partial class MainWindow : Window
             AutosaveTimer.Stop();
             PresenceTimer.Stop();
             Presence.Dispose();
+            Voiceover?.Stop();
             Engine.Dispose();
         };
         SourceInitialized += (_, _) => MaximizedBounds.Attach(this);
@@ -1093,6 +1094,9 @@ public partial class MainWindow : Window
             Make("export-captions", "Export captions", "File", ExportCaptionsToDialog, []),
             Make("graph-editor", "Graph editor", "Keyframes", ShowGraphEditor, ["Shift+F3"]),
             Make("scopes", "Scopes", "View", ShowScopes, ["Ctrl+Shift+W"]),
+            Make("voiceover", "Record a voiceover", "Audio", () => _ = ToggleVoiceoverAsync(), ["Ctrl+Shift+R"]),
+            Make("add-bus", "Add a mixer bus", "Audio", ViewModel.AddBus, []),
+            Make("match-loudness", "Level selected clips to -16 LUFS", "Audio", () => _ = ViewModel.MatchLoudnessAsync(), []),
             Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = ViewModel.StabilizeAsync(), []),
             Make("mask-rectangle", "Add a rectangle mask", "Effects", () => ViewModel.AddMask(ShapeKind.Rectangle), []),
             Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),
@@ -1186,6 +1190,44 @@ public partial class MainWindow : Window
         await ViewModel.ImportAsync([Fresh]);
         MediaAsset Placed = ViewModel.Project.Assets.FirstOrDefault(Item => Item.FilePath == Asset.FilePath) ?? Fresh;
         ViewModel.AppendRange(Placed, In, Out);
+    }
+
+    private Recorder? Voiceover;
+    private double VoiceoverStart;
+
+    public async Task ToggleVoiceoverAsync()
+    {
+        if (Voiceover is null)
+        {
+            if (Recorder.Devices == 0)
+            {
+                ViewModel.Status = "There's no microphone or line input to record from";
+                return;
+            }
+
+            string Folder = ProjectService.CurrentPath is { } Saved ? Path.Combine(Path.GetDirectoryName(Saved)!, "Recordings") : Path.Combine(Config.DataFolder, "Recordings");
+            try
+            {
+                Voiceover = Recorder.Start(Path.Combine(Folder, $"Voiceover {DateTime.Now:yyyy-MM-dd HH.mm.ss}.wav"));
+            }
+            catch (InvalidOperationException Error)
+            {
+                ViewModel.Status = Error.Message;
+                return;
+            }
+
+            VoiceoverStart = ViewModel.PlayheadSeconds;
+            ViewModel.IsRecording = true;
+            Engine.Play();
+            ViewModel.Status = "Recording a voiceover. Press record again to stop.";
+            return;
+        }
+
+        string Recording = Voiceover.Stop();
+        Voiceover = null;
+        Engine.Pause();
+        ViewModel.IsRecording = false;
+        await ViewModel.PlaceRecordingAsync(Recording, VoiceoverStart);
     }
 
     private ScopesWindow? ScopesPanel;

@@ -74,6 +74,12 @@
             <sys:String>AMD AMF</sys:String>
             <sys:String>CPU (libx264)</sys:String>
         </x:Array>
+        <x:Array x:Key="LoudnessTargets" Type="sys:Double">
+            <sys:Double>0</sys:Double>
+            <sys:Double>-14</sys:Double>
+            <sys:Double>-16</sys:Double>
+            <sys:Double>-23</sys:Double>
+        </x:Array>
         <x:Array x:Key="CaptionModes" Type="sys:String">
             <sys:String>Burn in</sys:String>
             <sys:String>Sidecar file</sys:String>
@@ -126,6 +132,15 @@
             <ComboBox ItemsSource="{StaticResource SampleRates}" SelectedItem="{Binding AudioSampleRate}" />
             <TextBlock Text="Channels" Style="{StaticResource Label}" />
             <ComboBox ItemsSource="{StaticResource Channels}" SelectedItem="{Binding ChannelLayout}" />
+            <TextBlock Text="Loudness on export" Style="{StaticResource Label}" />
+            <ComboBox ItemsSource="{StaticResource LoudnessTargets}" SelectedItem="{Binding LoudnessTarget}" AutomationProperties.Name="Loudness on export">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding StringFormat={}{0:0 LUFS;-0 LUFS;Leave as mixed}}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="-14 suits YouTube and streaming, -16 podcasts, -23 broadcast. A limiter keeps peaks under -1 dB." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
 
             <TextBlock Text="Playback" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
             <TextBlock Text="Preview quality" Style="{StaticResource Label}" />

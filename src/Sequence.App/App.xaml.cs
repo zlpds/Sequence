@@ -8,6 +8,23 @@ public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs Event)
     {
+        if (Event.Args.FirstOrDefault() == "--vst-host")
+        {
+            int Code;
+            try
+            {
+                Code = Vst3Runner.Run(Event.Args);
+            }
+            catch (Exception Error)
+            {
+                Console.Error.WriteLine(Error.Message);
+                Code = 1;
+            }
+
+            Shutdown(Code);
+            return;
+        }
+
         SetCurrentProcessExplicitAppUserModelID(Config.AppUserModelId);
         base.OnStartup(Event);
         if (BatchExport.IsRequested(Event.Args))

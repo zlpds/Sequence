@@ -1,0 +1,67 @@
+<Window x:Class="Sequence.App.BusEffectsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Effects"
+        Style="{StaticResource AppWindow}"
+        Width="380"
+        Height="460"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        PreviewMouseLeftButtonDown="PressDown"
+        PreviewMouseLeftButtonUp="PressUp">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Height="40" Background="{DynamicResource PanelHeaderBrush}" LastChildFill="False">
+                <TextBlock x:Name="Heading" Style="{StaticResource PanelTitle}" Margin="16,0" />
+                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="14,10,14,4" LastChildFill="False">
+                <Button Content="Add effect" Click="AddClick">
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="Choices" />
+                    </Button.ContextMenu>
+                </Button>
+            </DockPanel>
+            <TextBlock x:Name="Empty" DockPanel.Dock="Top" Text="No effects yet. A limiter on the master keeps the mix under 0 dB." Style="{StaticResource Hint}" Margin="14,6" TextWrapping="Wrap" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="List" Margin="14,0,14,14">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4,8,8" Margin="0,4">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" AutomationProperties.Name="Effect on" />
+                                        <Button DockPanel.Dock="Right" Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Effect}" Click="RemoveClick" ToolTip="Remove" AutomationProperties.Name="Remove effect" />
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,0" />
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding Parameters}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,3">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="86" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="60" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" />
+                                                    <Slider Grid.Column="1" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding Value}" AutomationProperties.Name="{Binding Label}" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Text}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

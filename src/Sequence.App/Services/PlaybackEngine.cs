@@ -45,6 +45,7 @@ public sealed class PlaybackEngine : IDisposable
         this.ViewModel = ViewModel;
         this.Screen = Screen;
         IdleTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(Config.IdleTickMilliseconds), DispatcherPriority.Render, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
+        Vst3Bridge.Failure += Reason => Ui.BeginInvoke(() => ViewModel.Status = Reason);
     }
 
     public event Action? FramePresented;
@@ -66,6 +67,8 @@ public sealed class PlaybackEngine : IDisposable
         DrawScopes();
         return ScopeSurface.Source;
     }
+
+    public float[]? Spectrum() => Sound?.Spectrum();
 
     public void HideScopes()
     {
@@ -558,6 +561,7 @@ public sealed class PlaybackEngine : IDisposable
             }
 
             ViewModel.Project.MasterMeter = Math.Max(0, ViewModel.Project.MasterMeter - 0.02);
+            ViewModel.Loudness = "";
             return;
         }
 
@@ -597,7 +601,8 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         ViewModel.Project.MasterMeter = Math.Max(MeterScale(Player.MasterPeak), ViewModel.Project.MasterMeter - 0.02);
-        ViewModel.Loudness = Player.Momentary > -70 ? $"{Player.Momentary:0.0} LUFS now  ·  {Player.ShortTerm:0.0} over 3 s" : "Quiet";
+        ViewModel.Loudness = Player.Momentary > -70 ? $"{Player.Momentary:0.0} LUFS" : "";
+        ViewModel.LoudnessDetail = Player.Momentary > -70 ? $"{Player.Momentary:0.0} LUFS right now, {Player.ShortTerm:0.0} over the last 3 seconds" : "Loudness of what's playing, in LUFS";
     }
 
     private AudioPlayer? EnsureSound()

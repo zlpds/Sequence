@@ -25,6 +25,14 @@ public sealed partial class MainViewModel
         set => SetField(ref LoudnessValue, value);
     }
 
+    private string LoudnessDetailValue = "Loudness of what's playing, in LUFS";
+
+    public string LoudnessDetail
+    {
+        get => LoudnessDetailValue;
+        set => SetField(ref LoudnessDetailValue, value);
+    }
+
     public IReadOnlyList<ParentChoice> ParentChoices
     {
         get
