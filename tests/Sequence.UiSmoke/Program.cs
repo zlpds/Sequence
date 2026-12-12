@@ -525,8 +525,18 @@ public static class Program
             File.Delete(Output);
         }
 
-        Plugins.TurnOff(Plugins.Records.Single(Record => Record.FileName == "DuotonePlugin.dll"), "Smoke test");
+        PluginRecord Duotone = Plugins.Records.Single(Record => Record.FileName == "DuotonePlugin.dll");
+        Plugins.TurnOff(Duotone, "Smoke test");
         Check(EffectCatalog.Find("plugin:sample.duotone") is null, "Turning a plugin off should take its effects away");
+        for (int Attempt = 0; Attempt < 20 && System.Runtime.Loader.AssemblyLoadContext.All.Any(Context => Context.Name == "DuotonePlugin"); Attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Check(!System.Runtime.Loader.AssemblyLoadContext.All.Any(Context => Context.Name == "DuotonePlugin"), "Turning a plugin off should unload it without a restart");
+        Plugins.SetEnabled(Duotone, true);
+        Check(Duotone.State == PluginState.Loaded && EffectCatalog.Find("plugin:sample.duotone") is not null, "Turning a plugin back on should load it again without a restart");
     }
 
     private static void CheckProjectFormat()

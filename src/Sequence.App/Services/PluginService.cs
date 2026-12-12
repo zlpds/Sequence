@@ -24,11 +24,12 @@ public sealed class PluginRecord
     public bool Enabled { get; set; } = true;
     public string FileName => Path.GetFileName(FilePath);
     internal Assembly? Assembly { get; set; }
+    internal AssemblyLoadContext? Context { get; set; }
 }
 
 public sealed class PluginService : IPluginHost
 {
-    private sealed class PluginContext(string FilePath) : AssemblyLoadContext(Path.GetFileNameWithoutExtension(FilePath))
+    private sealed class PluginContext(string FilePath) : AssemblyLoadContext(Path.GetFileNameWithoutExtension(FilePath), true)
     {
         private readonly AssemblyDependencyResolver Resolver = new(FilePath);
 
@@ -99,10 +100,15 @@ public sealed class PluginService : IPluginHost
         if (Enabled)
         {
             Disabled.Remove(Record.FileName);
+            if (Record.Assembly is null)
+            {
+                Load(Record);
+            }
         }
         else
         {
             Disabled.Add(Record.FileName);
+            Unload(Record);
         }
 
         SaveDisabled();
@@ -112,19 +118,41 @@ public sealed class PluginService : IPluginHost
 
     public void TurnOff(PluginRecord Record, string Reason)
     {
+        SetEnabled(Record, false);
         Record.State = PluginState.Failed;
         Record.Message = Reason;
-        SetEnabled(Record, false);
-        CommandsValue.RemoveAll(Command => Command.GetType().Assembly == Record.Assembly);
-        ExportersValue.RemoveAll(Exporter => Exporter.GetType().Assembly == Record.Assembly);
-        ImportersValue.RemoveAll(Importer => Importer.GetType().Assembly == Record.Assembly);
-        foreach (IEffectDescriptor Effect in EffectsValue.Where(Effect => Effect.GetType().Assembly == Record.Assembly))
+        WriteLog($"Turned off {Record.Name}: {Reason}");
+    }
+
+    private void Unload(PluginRecord Record)
+    {
+        if (Record.Assembly is not { } Owned)
+        {
+            return;
+        }
+
+        CommandsValue.RemoveAll(Command => Command.GetType().Assembly == Owned);
+        ExportersValue.RemoveAll(Exporter => Exporter.GetType().Assembly == Owned);
+        ImportersValue.RemoveAll(Importer => Importer.GetType().Assembly == Owned);
+        WorkspacesValue.RemoveAll(Workspace => Workspace.GetType().Assembly == Owned);
+        foreach (IEffectDescriptor Effect in EffectsValue.Where(Effect => Effect.GetType().Assembly == Owned))
         {
             Models.EffectCatalog.Unregister($"plugin:{Effect.Id}");
         }
 
-        EffectsValue.RemoveAll(Effect => Effect.GetType().Assembly == Record.Assembly);
-        WriteLog($"Turned off {Record.Name}: {Reason}");
+        EffectsValue.RemoveAll(Effect => Effect.GetType().Assembly == Owned);
+        foreach (ISequencePlugin Plugin in LoadedPluginsValue.Where(Plugin => Plugin.GetType().Assembly == Owned).ToList())
+        {
+            (Plugin as IDisposable)?.Dispose();
+            LoadedPluginsValue.Remove(Plugin);
+        }
+
+        Record.Assembly = null;
+        Record.Context?.Unload();
+        Record.Context = null;
+        Record.State = PluginState.Disabled;
+        Record.Message = "Turned off";
+        WriteLog($"Unloaded {Record.Name}");
     }
 
     public void RegisterExporter(IProjectExporter Exporter)
@@ -184,15 +212,23 @@ public sealed class PluginService : IPluginHost
             return;
         }
 
+        Load(Record);
+    }
+
+    private void Load(PluginRecord Record)
+    {
         try
         {
-            Record.Assembly = new PluginContext(Path.GetFullPath(FilePath)).LoadFromAssemblyPath(Path.GetFullPath(FilePath));
+            Record.Context = new PluginContext(Path.GetFullPath(Record.FilePath));
+            Record.Assembly = Record.Context.LoadFromAssemblyPath(Path.GetFullPath(Record.FilePath));
             List<Type> PluginTypes = Record.Assembly.GetTypes()
                 .Where(Type => !Type.IsAbstract && typeof(ISequencePlugin).IsAssignableFrom(Type))
                 .ToList();
             if (PluginTypes.Count == 0)
             {
                 RecordsValue.Remove(Record);
+                Record.Assembly = null;
+                Record.Context.Unload();
                 return;
             }
 

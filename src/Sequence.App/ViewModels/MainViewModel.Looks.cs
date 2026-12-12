@@ -50,6 +50,12 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(EffectChoices));
     }
 
+    public void NotifyEffectChoices()
+    {
+        OnPropertyChanged(nameof(EffectChoices));
+        OnPropertyChanged(nameof(AudioEffectChoices));
+    }
+
     private void RefreshLookValues()
     {
         foreach (EffectView Effect in EffectViews)

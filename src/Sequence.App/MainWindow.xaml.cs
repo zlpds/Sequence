@@ -361,11 +361,7 @@ public partial class MainWindow : Window
 
         PluginService.Project = new PluginProjectAccess(ViewModel);
         PluginService.LoadFrom(Path.Combine(AppContext.BaseDirectory, Config.PluginFolderName));
-        ViewModel.SetPluginCommands(PluginService.Commands);
-        ViewModel.SetPluginExporters(PluginService.Exporters);
-        int Count = PluginService.LoadedPlugins.Count;
-        int Components = PluginService.Commands.Count + PluginService.Effects.Count + PluginService.Exporters.Count + PluginService.Importers.Count + PluginService.Workspaces.Count;
-        PluginStatus.Text = Count == 0 ? "No plugins loaded" : $"{Count} plugin{(Count == 1 ? "" : "s")} · {Components} component{(Components == 1 ? "" : "s")}";
+        RefreshPlugins();
 
         string? ProjectPath = Environment.GetCommandLineArgs()
             .Skip(1)
@@ -803,8 +799,7 @@ public partial class MainWindow : Window
         }
 
         PluginService.TurnOff(Record, $"Stopped after an error in {Name}: {Exception.Message}");
-        ViewModel.SetPluginCommands(PluginService.Commands);
-        ViewModel.SetPluginExporters(PluginService.Exporters);
+        RefreshPlugins();
         ViewModel.Status = $"Turned off {Record.Name}";
         PromptWindow.Ask(this, $"{Record.Name} stopped working",
             $"{Name} failed with \"{Exception.Message}\", so Sequence turned the plugin off to keep editing safe. You can turn it back on in Plugins > Manage plugins.", "OK", Cancel: null);
@@ -813,6 +808,17 @@ public partial class MainWindow : Window
     private void ManagePluginsClick(object Sender, RoutedEventArgs Event)
     {
         new PluginsWindow(PluginService, Path.Combine(AppContext.BaseDirectory, Config.PluginFolderName)) { Owner = this }.ShowDialog();
+        RefreshPlugins();
+    }
+
+    private void RefreshPlugins()
+    {
+        ViewModel.SetPluginCommands(PluginService.Commands);
+        ViewModel.SetPluginExporters(PluginService.Exporters);
+        ViewModel.NotifyEffectChoices();
+        int Count = PluginService.LoadedPlugins.Count;
+        int Components = PluginService.Commands.Count + PluginService.Effects.Count + PluginService.Exporters.Count + PluginService.Importers.Count + PluginService.Workspaces.Count;
+        PluginStatus.Text = Count == 0 ? "No plugins loaded" : $"{Count} plugin{(Count == 1 ? "" : "s")} · {Components} component{(Components == 1 ? "" : "s")}";
     }
 
     private async void PluginExporterClick(object Sender, RoutedEventArgs Event)
