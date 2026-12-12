@@ -526,6 +526,7 @@ public sealed class Track : ObservableObject
             }
 
             ClipsValue = value;
+            Reshuffled = true;
             TimelineEpoch.Bump();
         }
     }
@@ -534,7 +535,13 @@ public sealed class Track : ObservableObject
     private bool OrderHooked;
     private TrackOrder? OrderValue;
 
-    private static void ClipsChanged(object? Sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs Event) => TimelineEpoch.Bump();
+    private bool Reshuffled = true;
+
+    private void ClipsChanged(object? Sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs Event)
+    {
+        Reshuffled = true;
+        TimelineEpoch.Bump();
+    }
 
     public TrackOrder Order()
     {
@@ -550,7 +557,29 @@ public sealed class Track : ObservableObject
             return Cached;
         }
 
-        TimelineClip[] Sorted = [.. ClipsValue.OrderBy(Clip => Clip.Start)];
+        TimelineClip[] Sorted;
+        if (OrderValue is { } Previous && !Reshuffled && Previous.Clips.Length == ClipsValue.Count)
+        {
+            Sorted = [.. Previous.Clips];
+            for (int Index = 1; Index < Sorted.Length; Index++)
+            {
+                TimelineClip Moving = Sorted[Index];
+                int Place = Index - 1;
+                while (Place >= 0 && Sorted[Place].Start > Moving.Start)
+                {
+                    Sorted[Place + 1] = Sorted[Place];
+                    Place--;
+                }
+
+                Sorted[Place + 1] = Moving;
+            }
+        }
+        else
+        {
+            Sorted = [.. ClipsValue.OrderBy(Clip => Clip.Start)];
+            Reshuffled = false;
+        }
+
         double[] Reach = new double[Sorted.Length];
         double Furthest = double.NegativeInfinity;
         double Longest = 0;

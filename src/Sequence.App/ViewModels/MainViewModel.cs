@@ -1313,12 +1313,16 @@ public sealed partial class MainViewModel : ObservableObject
     private void RebuildTimelineIndex()
     {
         TimelineIndex.Clear();
+        DurationValue = 0;
         foreach (Track Track in Project.Tracks)
         {
-            TimelineIndex[Track] = Track.Clips.OrderBy(Clip => Clip.Start).ToArray();
+            TrackOrder Order = Track.Order();
+            TimelineIndex[Track] = Order.Clips;
+            if (Order.Reach.Length > 0)
+            {
+                DurationValue = Math.Max(DurationValue, Order.Reach[^1]);
+            }
         }
-
-        DurationValue = TimelineIndex.Values.SelectMany(Clips => Clips).Select(Clip => Clip.End).DefaultIfEmpty(0).Max();
         OnPropertyChanged(nameof(DurationSeconds));
         UpdateVisible(true);
         OnPropertyChanged(nameof(ViewerDuration));
