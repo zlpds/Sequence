@@ -77,6 +77,14 @@ internal static class AudioChecks
         await new FfmpegExportService().ExportAsync(Loud, Normalized, FfmpegExportService.Presets[1], new Progress<double>(), CancellationToken.None);
         double Measured = await Integrated(Ffmpeg, Normalized);
         Check(Math.Abs(Measured - -14) < 0.5, $"Normalizing to -14 LUFS should land within 0.5 LU, FFmpeg measured {Measured:0.0}");
+        ProjectState Piped = Scene(Clip(Tone, 0, 0, 2));
+        string PipedVideo = Path.Combine(Folder, "piped.mp4");
+        string PipedSound = Path.Combine(Folder, "piped.wav");
+        await new FfmpegExportService().ExportAsync(Piped, PipedVideo, FfmpegExportService.Presets[3], new Progress<double>(), CancellationToken.None);
+        await new FfmpegExportService().ExportAsync(Piped, PipedSound, FfmpegExportService.Presets[1], new Progress<double>(), CancellationToken.None);
+        double Streamed = await Integrated(Ffmpeg, PipedVideo);
+        double Written = await Integrated(Ffmpeg, PipedSound);
+        Check(Written > -40 && Math.Abs(Streamed - Written) < 0.5, $"A video export should carry the same mix as a sound export, got {Streamed:0.0} and {Written:0.0} LUFS");
 
         TimelineClip Backwards = Clip(await Make(Ffmpeg, Folder, "sweep.wav", "aevalsrc='0.5*sin(2*PI*(200+400*t)*t)|0.5*sin(2*PI*(200+400*t)*t)':d=2", null), 0, 0, 2);
         Backwards.Reverse = true;

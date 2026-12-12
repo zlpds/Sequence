@@ -660,37 +660,54 @@ internal sealed class AudioMixer : IDisposable
 
     public static async Task<string> RenderFileAsync(ProjectState Project, string FilePath, CancellationToken Cancellation, IProgress<double>? Progress = null)
     {
+        ProjectState Flat = await PrepareAsync(Project);
+        await Task.Run(() => Render(Flat, FilePath, Cancellation, Progress), Cancellation);
+        return FilePath;
+    }
+
+    public static async Task RenderStreamAsync(ProjectState Project, Stream Output, CancellationToken Cancellation)
+    {
+        ProjectState Flat = await PrepareAsync(Project);
+        await Task.Run(() => Write(Flat, Output, 0, Cancellation, null), Cancellation);
+    }
+
+    private static async Task<ProjectState> PrepareAsync(ProjectState Project)
+    {
         ProjectState Flat = ProjectService.Flatten(Project);
         foreach (string Source in Flat.EveryClip.Where(Clip => Clip.Kind == MediaKind.Audio).Select(Clip => Clip.FilePath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             await AudioCache.EnsureAsync(new MediaAsset { FilePath = Source, Kind = MediaKind.Audio });
         }
 
-        await Task.Run(() => Render(Flat, FilePath, Cancellation, Progress), Cancellation);
-        return FilePath;
+        return Flat;
     }
 
-    private static void Render(ProjectState Project, string FilePath, CancellationToken Cancellation, IProgress<double>? Progress)
+    private static void Write(ProjectState Project, Stream Output, nint Meter, CancellationToken Cancellation, IProgress<double>? Progress)
     {
         const int Block = 4096;
         long Total = (long)Math.Ceiling(Project.Duration * Rate);
         using AudioMixer Mixer = new(Project);
-        nint Meter = Project.LoudnessTarget < 0 ? MediaCore.LoudnessNew(Rate, Channels) : 0;
         Mixer.Loudness = Meter;
         float[] Buffer = new float[Block * Channels];
-        using (FileStream Output = File.Create(FilePath))
-        using (BinaryWriter Writer = new(Output))
+        using BinaryWriter Writer = new(Output, System.Text.Encoding.UTF8, true);
+        WriteHeader(Writer, Total);
+        for (long Frame = 0; Frame < Total; Frame += Block)
         {
-            WriteHeader(Writer, Total);
-            for (long Frame = 0; Frame < Total; Frame += Block)
-            {
-                Cancellation.ThrowIfCancellationRequested();
-                int Count = (int)Math.Min(Block, Total - Frame);
-                Mixer.Render(Frame / (double)Rate, Buffer, Count);
-                Writer.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(Buffer.AsSpan(0, Count * Channels)));
+            Cancellation.ThrowIfCancellationRequested();
+            int Count = (int)Math.Min(Block, Total - Frame);
+            Mixer.Render(Frame / (double)Rate, Buffer, Count);
+            Writer.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(Buffer.AsSpan(0, Count * Channels)));
+            Progress?.Report(Frame / (double)Math.Max(1, Total));
+        }
+    }
 
-                Progress?.Report(Frame / (double)Math.Max(1, Total));
-            }
+    private static void Render(ProjectState Project, string FilePath, CancellationToken Cancellation, IProgress<double>? Progress)
+    {
+        long Total = (long)Math.Ceiling(Project.Duration * Rate);
+        nint Meter = Project.LoudnessTarget < 0 ? MediaCore.LoudnessNew(Rate, Channels) : 0;
+        using (FileStream Output = File.Create(FilePath))
+        {
+            Write(Project, Output, Meter, Cancellation, Progress);
         }
 
         if (Meter == 0)

@@ -120,4 +120,13 @@ The trigger was micro freezes at cuts between different kinds of clip. A benchma
 
 Measured on a 150 Hz screen: 14 to 25 of about 2,770 refreshes in the 18 s transitions run arrive more than 24 ms after the one before. No slow UI-thread work or GC pause lines up with them. Collections during playback are background or ephemeral ones of 2 ms or less. They come from WPF's render thread and the desktop compositor. Rendering only on project frames was tried and made pacing worse, so preview still draws every refresh.
 
-Export is now bound by the encoder. The cuts-only export takes 4.8 s against 4.9 s for FFmpeg's own decode and encode of the same footage at the same settings, and the export also mixes, encodes and muxes the sound. Going further means a hardware encoder.
+The CPU export takes 4.8 s for the cuts-only project against 4.9 s for FFmpeg's own decode and encode of the same footage at the same settings, and the export also mixes, encodes and muxes the sound.
+
+### Follow-up for 0.9.2
+
+Hardware encoders were already used: Auto picks NVENC, Quick Sync or AMF above 720p. The benchmark pins x264 so runs are comparable between machines, which hid that. `exportHardwareSeconds` now measures the same cuts with Auto.
+
+- The mix was rendered to a WAV before FFmpeg started. It now streams to FFmpeg through a named pipe while the frames render, which saves 0.3 to 0.45 s on every encoded export. Exports with loudness normalization or a separate WAV still write the file first, since those need the whole mix.
+- Hardware encoders now get NV12 straight from the engine instead of FFmpeg converting it to planar YUV first.
+
+With NVENC, the 1080p export lands at about the same time as x264 superfast on this laptop (RTX 3070 Ti, 16 threads). Decoding is the limit: FFmpeg alone takes 3.1 s to decode the 24 s of 1080p60 source on NVDEC, against 1.4 s on the CPU. Decoding on the CPU during hardware exports was tried, but it starved FFmpeg of CPU and came out slower or no better across runs. Encoding straight from GPU textures would skip a readback that isn't the bottleneck, and the bundled FFmpeg libraries don't include hardware encoders anyway.

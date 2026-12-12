@@ -67,8 +67,8 @@ public static class Program
             case "export":
                 typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
                 Window.Close();
-                (double Cuts, double Layers) = ExportTimes(Assets[0]);
-                Console.WriteLine($"exportCutsSeconds {Cuts:F2}\nexportLayersSeconds {Layers:F2}\nexportSmartSeconds {SmartExportTime(Assets[0]):F2}\nlookFrameMs {LookFrame():F2}\nmixMinuteMs {MixMinute(Assets[0]):F2}");
+                (double Cuts, double Layers, double Hardware) = ExportTimes(Assets[0]);
+                Console.WriteLine($"exportCutsSeconds {Cuts:F2}\nexportLayersSeconds {Layers:F2}\nexportHardwareSeconds {Hardware:F2} ({HardwareEncoder})\nexportSmartSeconds {SmartExportTime(Assets[0]):F2}\nlookFrameMs {LookFrame():F2}\nmixMinuteMs {MixMinute(Assets[0]):F2}");
                 Application.Shutdown();
                 return 0;
         }
@@ -120,7 +120,7 @@ public static class Program
         Results["idleCpuPercent"] = IdleCpu();
         typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
         Window.Close();
-        (Results["exportCutsSeconds"], Results["exportLayersSeconds"]) = ExportTimes(Assets[0]);
+        (Results["exportCutsSeconds"], Results["exportLayersSeconds"], Results["exportHardwareSeconds"]) = ExportTimes(Assets[0]);
         Results["exportSmartSeconds"] = SmartExportTime(Assets[0]);
         Results["lookFrameMs"] = LookFrame();
         Results["mixMinuteMs"] = MixMinute(Assets[0]);
@@ -594,7 +594,9 @@ public static class Program
         return Steps.Average();
     }
 
-    private static (double Cuts, double Layers) ExportTimes(MediaAsset Source)
+    private static string HardwareEncoder = "";
+
+    private static (double Cuts, double Layers, double Hardware) ExportTimes(MediaAsset Source)
     {
         ProjectState Cuts = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 30, EncoderPreference = "CPU (libx264)" };
         Cuts.Assets.Add(Source);
@@ -617,7 +619,9 @@ public static class Program
         Track Titles = new() { Name = "V2", Kind = TrackKind.Video };
         Layers.Tracks.Insert(0, Titles);
         Titles.Clips.Add(new TimelineClip { Kind = MediaKind.Text, Text = "Benchmark", Start = 2, OutPoint = 8 });
-        return (Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Cuts))), Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Layers))));
+        double CutsSeconds = Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Cuts)));
+        Cuts.EncoderPreference = "Auto";
+        return (CutsSeconds, Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Layers))), Median(Enumerable.Range(0, Repeats).Select(_ => ExportSeconds(Cuts))));
     }
 
     private static double SmartExportTime(MediaAsset Source)
@@ -645,6 +649,11 @@ public static class Program
         if (Preset.Speed == ExportSpeed.Fastest && !Exporter.ActiveEncoderName.StartsWith("Smart"))
         {
             throw new InvalidOperationException($"The smart export benchmark fell back to {Exporter.ActiveEncoderName}");
+        }
+
+        if (Project.EncoderPreference == "Auto" && Preset.Speed != ExportSpeed.Fastest)
+        {
+            HardwareEncoder = Exporter.ActiveEncoderName;
         }
 
         return Clock.Elapsed.TotalSeconds;

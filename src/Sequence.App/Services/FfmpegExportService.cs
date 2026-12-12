@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Pipes;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -76,6 +77,7 @@ public sealed partial class FfmpegExportService
         string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
         IReadOnlyList<string> Arguments;
         string? MixPath = null;
+        NamedPipeServerStream? MixPipe = null;
         bool AudioCopySeparately = false;
         bool Video = false;
         if (AudioCopyPath is not null && AudioExtensions.Contains(Extension))
@@ -114,7 +116,13 @@ public sealed partial class FfmpegExportService
                 : await ResolveVideoEncoderAsync(Project, Plan, FfmpegPath, CancellationToken);
             ActiveEncoderName = Encoder.DisplayName;
             MixPath = Path.Combine(Path.GetTempPath(), $"SequenceMix-{Guid.NewGuid():N}.wav");
-            if (!Plan.Sequence || AudioCopyPath is not null)
+            if (!AudioExtensions.Contains(Extension) && !Plan.Sequence && AudioCopyPath is null && Project.LoudnessTarget >= 0)
+            {
+                string Name = Path.GetFileNameWithoutExtension(MixPath);
+                MixPipe = new NamedPipeServerStream(Name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                MixPath = $@"\\.\pipe\{Name}";
+            }
+            else if (!Plan.Sequence || AudioCopyPath is not null)
             {
                 await AudioMixer.RenderFileAsync(Project, MixPath, CancellationToken);
             }
@@ -169,6 +177,8 @@ public sealed partial class FfmpegExportService
         Scheduler.Lower(Process, ProcessPriorityClass.BelowNormal);
         Control?.Attach(Process);
         Process.BeginErrorReadLine();
+        using CancellationTokenSource MixStop = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
+        Task Mixing = MixPipe is null ? Task.CompletedTask : StreamMixAsync(Project, MixPipe, MixStop.Token);
         try
         {
             if (Video)
@@ -177,6 +187,8 @@ public sealed partial class FfmpegExportService
             }
 
             await Process.WaitForExitAsync(CancellationToken);
+            MixStop.Cancel();
+            await Mixing;
         }
         catch (OperationCanceledException)
         {
@@ -191,7 +203,9 @@ public sealed partial class FfmpegExportService
         finally
         {
             Control?.Detach(Process);
-            if (MixPath is not null)
+            MixStop.Cancel();
+            MixPipe?.Dispose();
+            if (MixPath is not null && MixPipe is null)
             {
                 File.Delete(MixPath);
             }
@@ -211,6 +225,23 @@ public sealed partial class FfmpegExportService
         if (AudioCopySeparately)
         {
             await new FfmpegExportService().ExportAsync(Project, AudioCopyPath!, Preset, new Progress<double>(), CancellationToken, null, Control);
+        }
+    }
+
+    private static async Task StreamMixAsync(ProjectState Project, NamedPipeServerStream Pipe, CancellationToken Cancellation)
+    {
+        try
+        {
+            await Pipe.WaitForConnectionAsync(Cancellation);
+            await AudioMixer.RenderStreamAsync(Project, Pipe, Cancellation);
+            await Task.Run(Pipe.WaitForPipeDrain, Cancellation);
+        }
+        catch (Exception Error) when (Error is IOException or OperationCanceledException)
+        {
+        }
+        finally
+        {
+            Pipe.Dispose();
         }
     }
 
@@ -503,7 +534,7 @@ public sealed partial class FfmpegExportService
         "mjpeg" => "yuvj420p",
         "libvpx-vp9" => Plan.Alpha ? "yuva420p" : "yuv420p",
         _ when Plan.Deep => Encoder.Codec.StartsWith("lib", StringComparison.Ordinal) ? "yuv420p10le" : "p010le",
-        _ => "yuv420p"
+        _ => Encoder.Codec.StartsWith("lib", StringComparison.Ordinal) ? "yuv420p" : "nv12"
     };
 
     private static void AddQuality(List<string> Arguments, ProjectState Project, ExportPreset Preset, VideoEncoder Encoder, DeliveryPlan Plan)
