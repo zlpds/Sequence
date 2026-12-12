@@ -74,6 +74,19 @@ internal static class DeliveryChecks
         }
 
         Check(Refused, "ProRes in an MP4 should be refused with a reason");
+        string Camera = Path.Combine(Folder, "quick.mp4");
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=10", "-f", "lavfi", "-i", "sine=frequency=330:duration=10", "-shortest",
+            "-c:v", "libx264", "-preset", "veryfast", "-g", "60", "-pix_fmt", "yuv420p", "-c:a", "aac", Camera);
+        MediaAsset Clip = new() { FilePath = Camera, Kind = MediaKind.Video };
+        await MediaImportService.ProbeAsync(Clip);
+        string Trimmed = Path.Combine(Folder, "quick trimmed.mp4");
+        Stopwatch Timer = Stopwatch.StartNew();
+        string How = await QuickTrim.SaveAsync(Clip, 2.3, 6.7, Trimmed, new Progress<double>(), CancellationToken.None);
+        Timer.Stop();
+        MediaAsset Cut = new() { FilePath = Trimmed, Kind = MediaKind.Video };
+        await MediaImportService.ProbeAsync(Cut);
+        Check(How.StartsWith("Smart", StringComparison.Ordinal) && Timer.Elapsed.TotalSeconds < 10 && Math.Abs(Cut.Duration - 4.4) < 0.05 && Cut.HasAudio,
+            $"A quick trim should copy the picture and finish in under 10 seconds, it took {Timer.Elapsed.TotalSeconds:0.0} s via {How} and lasts {Cut.Duration:0.00} s");
         Console.WriteLine("Delivery checks passed");
     }
 

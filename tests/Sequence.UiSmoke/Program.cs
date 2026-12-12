@@ -26,6 +26,7 @@ public static class Program
         }
 
         Environment.SetEnvironmentVariable("SEQUENCE_DATA_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceUiData-{Environment.ProcessId}"));
+        Environment.SetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceUiProjects-{Environment.ProcessId}"));
         Sequence.App.App Application = new();
         Application.InitializeComponent();
         CheckPlaybackResume();
@@ -54,6 +55,11 @@ public static class Program
         }
 
         Render(Window, Path.ChangeExtension(Arguments[0], ".library.png"));
+        if (Arguments.Length > 3)
+        {
+            CheckQuickOpen(Arguments[3], Path.ChangeExtension(Arguments[0], ".quick.png"));
+        }
+
         Window.ShowEditor();
 
         MainViewModel Editor = Window.Editor;
@@ -465,6 +471,34 @@ public static class Program
             {
             }
         }
+    }
+
+    private static void CheckQuickOpen(string Video, string Shot)
+    {
+        MainWindow Host = new() { Width = 1400, Height = 900, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10_000, Top = -10_000, ShowInTaskbar = false };
+        Host.Show();
+        Pump(200);
+        Wait(Dispatcher.CurrentDispatcher.InvokeAsync(() => Host.QuickOpenAsync(Video)).Task.Unwrap());
+        Pump(300);
+        QuickOpenWindow Quick = Application.Current.Windows.OfType<QuickOpenWindow>().Last(Item => Item.Owner == Host);
+        Quick.Left = -10_000;
+        Quick.Mark(1, 3.5);
+        Pump(400);
+        Render(Quick, Shot);
+        Check(Quick.Marked == (1, 3.5), "Quick open should keep the marks");
+        Wait(Dispatcher.CurrentDispatcher.InvokeAsync(() => Host.StartProjectFromAsync(Quick.Asset, Quick.Marked.In, Quick.Marked.Out)).Task.Unwrap());
+        Quick.Close();
+        TimelineClip Placed = Host.Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Check(Host.IsEditing && Placed.InPoint == 1 && Math.Abs(Placed.Duration - 2.5) < 1e-6 && Host.Editor.Project.CanvasWidth == Quick.Asset.Width
+            && Host.Editor.Project.AllClips.Count(Clip => Clip.Kind == MediaKind.Audio) == 1,
+            "A quick-opened clip should land on a new project's timeline with its marks and sound");
+        Host.Close();
+        foreach (QuickOpenWindow Left in Application.Current.Windows.OfType<QuickOpenWindow>().ToList())
+        {
+            Left.Close();
+        }
+
+        Pump(200);
     }
 
     private static void CheckShaderPlugin(PluginService Plugins)

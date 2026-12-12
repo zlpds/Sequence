@@ -62,6 +62,7 @@
                             <MenuItem Tag="save-version" Header="Save a numbered version" Click="CommandClick" />
                             <MenuItem Tag="versions" Header="Versions and backups…" Click="CommandClick" />
                             <Separator />
+                            <MenuItem Tag="quick-open" Header="Quick open a video…" Click="CommandClick" />
                             <MenuItem Tag="import" Header="Import media…" Click="ImportClick" />
                             <MenuItem Tag="import-captions" Header="Import captions…" Click="CommandClick" />
                             <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />

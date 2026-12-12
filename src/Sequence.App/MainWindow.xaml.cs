@@ -369,12 +369,19 @@ public partial class MainWindow : Window
         string? ProjectPath = Environment.GetCommandLineArgs()
             .Skip(1)
             .FirstOrDefault(Argument => Path.GetExtension(Argument).Equals(Config.ProjectExtension, StringComparison.OrdinalIgnoreCase));
+        string? VideoPath = Environment.GetCommandLineArgs()
+            .Skip(1)
+            .FirstOrDefault(Argument => QuickTrim.Extensions.Contains(Path.GetExtension(Argument)) && File.Exists(Argument));
         AutosaveTimer.Start();
         UpdateService.DeleteDownloads();
         ShowLibrary();
         if (ProjectPath is not null && File.Exists(ProjectPath))
         {
             await OpenProjectAsync(ProjectPath);
+        }
+        else if (VideoPath is not null)
+        {
+            await QuickOpenAsync(VideoPath);
         }
 
         if (ShowInTaskbar && UpdateService.CheckAutomatically)
@@ -1080,6 +1087,7 @@ public partial class MainWindow : Window
             Make("add-shape", "Add shape", "Timeline", ViewModel.AddShape, []),
             Make("add-null", "Add null object", "Timeline", ViewModel.AddNull, []),
             Make("import-captions", "Import captions", "File", ImportCaptionsFromDialog, []),
+            Make("quick-open", "Quick open a video", "File", () => _ = QuickOpenFromDialog(), ["Ctrl+Shift+O"], Anywhere: true),
             Make("insert-template", "Insert a template", "Timeline", InsertTemplate, []),
             Make("save-template", "Save selection as a template", "Timeline", SaveTemplate, []),
             Make("export-captions", "Export captions", "File", ExportCaptionsToDialog, []),
@@ -1124,6 +1132,60 @@ public partial class MainWindow : Window
         {
             ViewModel.SaveTemplate(Dialog.FileName);
         }
+    }
+
+    public async Task QuickOpenAsync(string FilePath)
+    {
+        MediaAsset Asset = MediaImportService.CreateAssets([FilePath]).Single();
+        await MediaImportService.ProbeAsync(Asset);
+        if (Asset.Kind != MediaKind.Video || Asset.Width == 0)
+        {
+            ViewModel.Status = $"{Path.GetFileName(FilePath)} isn't a video Sequence can open";
+            return;
+        }
+
+        new QuickOpenWindow(Asset, this) { Owner = this }.Show();
+    }
+
+    private async Task QuickOpenFromDialog()
+    {
+        OpenFileDialog Dialog = new() { Title = "Quick open a video", Filter = $"Video|{string.Join(';', QuickTrim.Extensions.Select(Extension => $"*{Extension}"))}" };
+        if (Dialog.ShowDialog(this) == true)
+        {
+            await QuickOpenAsync(Dialog.FileName);
+        }
+    }
+
+    public async Task<bool> StartProjectFromAsync(MediaAsset Asset, double In, double Out)
+    {
+        if (!await ConfirmLeaveAsync())
+        {
+            return false;
+        }
+
+        ProjectState Project = new()
+        {
+            ProjectName = Path.GetFileNameWithoutExtension(Asset.FilePath),
+            CanvasWidth = Math.Max(16, Asset.Width),
+            CanvasHeight = Math.Max(16, Asset.Height),
+            FramesPerSecond = Asset.FramesPerSecond > 0 ? Math.Round(Asset.FramesPerSecond, 3) : 30
+        };
+        string FilePath = ProjectLibrary.UniquePath(ProjectLibrary.DefaultFolder, Project.ProjectName);
+        await ProjectService.CreateAsync(Project, FilePath);
+        ProjectLibrary.Add(FilePath);
+        ViewModel.LoadProject(Project);
+        ShowEditor();
+        await AddClipToProjectAsync(Asset, In, Out);
+        await ProjectService.SaveAsync(ViewModel.Project, false);
+        return true;
+    }
+
+    public async Task AddClipToProjectAsync(MediaAsset Asset, double In, double Out)
+    {
+        MediaAsset Fresh = MediaImportService.CreateAssets([Asset.FilePath]).Single();
+        await ViewModel.ImportAsync([Fresh]);
+        MediaAsset Placed = ViewModel.Project.Assets.FirstOrDefault(Item => Item.FilePath == Asset.FilePath) ?? Fresh;
+        ViewModel.AppendRange(Placed, In, Out);
     }
 
     private ScopesWindow? ScopesPanel;

@@ -379,6 +379,16 @@ public sealed partial class MainViewModel : ObservableObject
         PlaceAsset(Asset, Target, Start);
     }
 
+    public void AppendRange(MediaAsset Asset, double In, double Out)
+    {
+        Track Target = VideoTrack(0);
+        double Start = Project.Tracks.SelectMany(Track => Track.Clips).Select(Clip => Clip.End).DefaultIfEmpty(0).Max();
+        TimelineClip? Placed = null;
+        Checkpoint(() => Placed = PlaceClip(Asset, Target, Start, In, Out, true));
+        Select([Placed!], Placed);
+        Status = $"Added {Asset.Name} from {Timecode.Short(In)} to {Timecode.Short(Out)}";
+    }
+
     public void PlaceAsset(MediaAsset Asset, Track Target, double Start)
     {
         if ((Asset.Kind == MediaKind.Audio) != (Target.Kind == TrackKind.Audio))

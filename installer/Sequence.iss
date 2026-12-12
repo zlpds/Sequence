@@ -70,4 +70,29 @@ Root: HKA; Subkey: "Software\Sequence\Capabilities"; ValueType: string; ValueNam
 Root: HKA; Subkey: "Software\Sequence\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#AppExeName},0"
 Root: HKA; Subkey: "Software\Sequence\Capabilities\FileAssociations"; ValueType: string; ValueName: ".sequence"; ValueData: "Sequence.Project"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Sequence"; ValueData: "Software\Sequence\Capabilities"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Sequence.Video"; ValueType: string; ValueName: ""; ValueData: "Video"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Sequence.Video"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "Video"
+Root: HKA; Subkey: "Software\Classes\Sequence.Video\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"
+Root: HKA; Subkey: "Software\Classes\Sequence.Video\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\video\shell\EditInSequence"; ValueType: string; ValueName: ""; ValueData: "Edit in Sequence"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\video\shell\EditInSequence"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#AppExeName},0"
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\video\shell\EditInSequence\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.mp4\OpenWithProgids"; ValueType: string; ValueName: "Sequence.Video"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".mp4"; ValueData: ""
+Root: HKA; Subkey: "Software\Sequence\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mp4"; ValueData: "Sequence.Video"
+Root: HKA; Subkey: "Software\Classes\.mov\OpenWithProgids"; ValueType: string; ValueName: "Sequence.Video"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".mov"; ValueData: ""
+Root: HKA; Subkey: "Software\Sequence\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mov"; ValueData: "Sequence.Video"
+Root: HKA; Subkey: "Software\Classes\.m4v\OpenWithProgids"; ValueType: string; ValueName: "Sequence.Video"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".m4v"; ValueData: ""
+Root: HKA; Subkey: "Software\Sequence\Capabilities\FileAssociations"; ValueType: string; ValueName: ".m4v"; ValueData: "Sequence.Video"
+Root: HKA; Subkey: "Software\Classes\.mkv\OpenWithProgids"; ValueType: string; ValueName: "Sequence.Video"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".mkv"; ValueData: ""
+Root: HKA; Subkey: "Software\Sequence\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mkv"; ValueData: "Sequence.Video"
+Root: HKA; Subkey: "Software\Classes\.webm\OpenWithProgids"; ValueType: string; ValueName: "Sequence.Video"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".webm"; ValueData: ""
+Root: HKA; Subkey: "Software\Sequence\Capabilities\FileAssociations"; ValueType: string; ValueName: ".webm"; ValueData: "Sequence.Video"
+Root: HKA; Subkey: "Software\Classes\.avi\OpenWithProgids"; ValueType: string; ValueName: "Sequence.Video"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".avi"; ValueData: ""
+Root: HKA; Subkey: "Software\Sequence\Capabilities\FileAssociations"; ValueType: string; ValueName: ".avi"; ValueData: "Sequence.Video"
 

@@ -32,7 +32,9 @@ public static class ProjectLibrary
 {
     private static readonly string IndexPath = Path.Combine(Config.DataFolder, "Library.txt");
 
-    public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sequence Projects");
+    public static string DefaultFolder => Environment.GetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER") is { Length: > 0 } Override
+        ? Override
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sequence Projects");
 
     public static string CoverFolder => Path.Combine(Config.DataFolder, "Covers");
 
