@@ -9,6 +9,7 @@
   <a href="https://github.com/zlpds/Sequence/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/zlpds/Sequence?label=release"></a>
   <a href="https://github.com/zlpds/Sequence/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/zlpds/Sequence/actions/workflows/tests.yml/badge.svg"></a>
   <img alt="Windows 10 and 11, x64" src="https://img.shields.io/badge/platform-Windows%20x64-blue">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
 </p>
 
 <p align="center">
@@ -149,6 +150,10 @@ The benchmark makes its own 1080p60 test video and measures playback across cuts
 | `installer` | The Inno Setup script |
 
 Releases are built by GitHub Actions from a version tag. [docs/UPDATING.md](docs/UPDATING.md) has the checklist.
+
+## License
+
+Sequence is free software under the [GNU Affero General Public License v3.0](LICENSE). If you distribute Sequence or anything built from it, or run a modified copy as a service, you have to release your source under the same license. Plugins run inside Sequence, so a plugin you distribute is covered too.
 
 ## Third-party software
 

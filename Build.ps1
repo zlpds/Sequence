@@ -147,6 +147,7 @@ if ($LASTEXITCODE -ne 0) {
 
 Copy-Item (Join-Path $ProjectRoot "target\release\sequence_media_core.dll") $OutputPath -Force
 Copy-Item (Join-Path $ProjectRoot "THIRD_PARTY_NOTICES.md") $OutputPath -Force
+Copy-Item (Join-Path $ProjectRoot "LICENSE") (Join-Path $OutputPath "LICENSE.txt") -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $OutputPath "plugins") | Out-Null
 
 $ToolsPath = Join-Path $OutputPath "tools"

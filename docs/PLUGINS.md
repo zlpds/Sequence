@@ -117,6 +117,8 @@ dotnet build
 
 Open Sequence and a project with a few clips on the timeline. Run **Plugins > Commands > Mark the cuts**. A marker appears at every cut, and **Ctrl+Z** takes them all away again.
 
+Anything a plugin passes to `Host.WriteLog` shows up in the log at the bottom of **Plugins > Manage plugins**, which is handy for quick debugging.
+
 **Plugins > Manage plugins** lists every plugin with its version and state, and has a button that opens the plugins folder. If a plugin fails to load, the reason is shown there.
 
 ## When things go wrong
@@ -127,6 +129,8 @@ Open Sequence and a project with a few clips on the timeline. Run **Plugins > Co
 - **Debugging.** Build in Debug, start Sequence, then attach your debugger to `Sequence.exe`. Breakpoints in your plugin work as usual.
 
 Plugins run inside Sequence with the user's permissions. Only install plugins you trust, and tell your users the same.
+
+Sequence is licensed under the [AGPL-3.0](../LICENSE). A plugin runs in the same process and uses the SDK's types, so if you distribute one, release its source under the AGPL-3.0 as well.
 
 ## Where to go next
 
