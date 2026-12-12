@@ -111,4 +111,13 @@ The trigger was micro freezes at cuts between different kinds of clip. A benchma
 - Undo deserialized a new project and rebuilt every panel. It now copies into the open project, and snapshots for undo use compact, source-generated JSON.
 - Mixing copies samples straight from the cache when a clip plays at normal speed, adds and measures peaks with vector instructions, and writes the WAV in blocks.
 
-What's left: a skipped refresh now and then while WPF composes the window, which costs no picture at 30 fps, and undo still deserializes the snapshot, which runs at full speed only once the runtime has tiered that code up.
+### Follow-up for 0.9.1
+
+- The viewer waited up to 50 ms for WPF to hand back the surface it shows frames on. It now waits at most a millisecond and tries again on the next tick. A lock attempt that fails still has to be released, which the old code never did because the long wait hid it.
+- Undo prepares the next undo and redo in the background as soon as an edit lands, so pressing Ctrl+Z only copies a ready project in. Undo on 600 clips went from a 30 to 50 ms median to 25 ms, and its 95th percentile from about 100 ms to 50 ms, even with undo pressed straight after each edit.
+- Autosave every 30 seconds serialized the project twice and compressed the whole undo history on the UI thread, which hitched playback in long sessions. The UI thread now only takes the quick snapshot and the rest runs in the background. Older history files still load.
+- Text keys for titles are cached per clip and only rebuilt when the clip changes.
+
+Measured on a 150 Hz screen: 14 to 25 of about 2,770 refreshes in the 18 s transitions run arrive more than 24 ms after the one before. No slow UI-thread work or GC pause lines up with them. Collections during playback are background or ephemeral ones of 2 ms or less. They come from WPF's render thread and the desktop compositor. Rendering only on project frames was tried and made pacing worse, so preview still draws every refresh.
+
+Export is now bound by the encoder. The cuts-only export takes 4.8 s against 4.9 s for FFmpeg's own decode and encode of the same footage at the same settings, and the export also mixes, encodes and muxes the sound. Going further means a hardware encoder.

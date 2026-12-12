@@ -220,10 +220,39 @@ public static class Program
         Engine.SlowTicks.Clear();
         Engine.Misses.Clear();
         Engine.GpuTimes.Clear();
+        Dictionary<DispatcherOperation, long> Running = [];
+        List<(double Milliseconds, double Playhead, string Name)> Busy = [];
+        FieldInfo? MethodField = typeof(DispatcherOperation).GetField("_method", BindingFlags.Instance | BindingFlags.NonPublic);
+        DispatcherHookEventHandler Started = (_, Event) => Running[Event.Operation] = Stopwatch.GetTimestamp();
+        DispatcherHookEventHandler Completed = (_, Event) =>
+        {
+            if (Running.Remove(Event.Operation, out long Begun) && Stopwatch.GetElapsedTime(Begun).TotalMilliseconds is double Spent && Spent > 8)
+            {
+                Delegate? Method = MethodField?.GetValue(Event.Operation) as Delegate;
+                Busy.Add((Spent, Window.Editor.PlayheadSeconds, $"{Event.Operation.Priority} {Method?.Method.DeclaringType?.Name}.{Method?.Method.Name}"));
+            }
+        };
+        TimeSpan PausedBefore = GC.GetTotalPauseDuration();
+        int[] CollectionsBefore = [GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)];
+        long AllocatedBefore = GC.GetTotalAllocatedBytes();
+        Window.Dispatcher.Hooks.OperationStarted += Started;
+        Window.Dispatcher.Hooks.OperationCompleted += Completed;
         Engine.Play();
         CompositionTarget.Rendering += Record;
         Pump(18_500);
         CompositionTarget.Rendering -= Record;
+        Window.Dispatcher.Hooks.OperationStarted -= Started;
+        Console.WriteLine($"  gc during playback: {(GC.GetTotalPauseDuration() - PausedBefore).TotalMilliseconds:F1} ms paused, collections {GC.CollectionCount(0) - CollectionsBefore[0]}/{GC.CollectionCount(1) - CollectionsBefore[1]}/{GC.CollectionCount(2) - CollectionsBefore[2]}, {(GC.GetTotalAllocatedBytes() - AllocatedBefore) / 1048576.0:F0} MB allocated");
+        foreach (GCKind Kind in new[] { GCKind.FullBlocking, GCKind.Background, GCKind.Ephemeral })
+        {
+            GCMemoryInfo Info = GC.GetGCMemoryInfo(Kind);
+            Console.WriteLine($"  last {Kind} gc: index {Info.Index}, generation {Info.Generation}, pause {string.Join("+", Info.PauseDurations.ToArray().Select(Pause => Pause.TotalMilliseconds.ToString("F1")))} ms, heap {Info.HeapSizeBytes / 1048576} MB");
+        }
+        Window.Dispatcher.Hooks.OperationCompleted -= Completed;
+        foreach (IGrouping<string, (double Milliseconds, double Playhead, string Name)> Group in Busy.GroupBy(Item => Item.Name).OrderByDescending(Group => Group.Max(Item => Item.Milliseconds)))
+        {
+            Console.WriteLine($"  slow operation {Group.Key}: {Group.Count()} times, worst {Group.Max(Item => Item.Milliseconds):F1} ms at {Group.MaxBy(Item => Item.Milliseconds).Playhead:F2} s");
+        }
         Engine.Pause();
         Window.Editor.LoadProject(Saved);
         Pump(500);
@@ -247,7 +276,14 @@ public static class Program
             }
         }
 
+        if (Samples.Count > 0 && Samples[^1].Wall - Samples[Since].Wall > Freeze && Samples[Since].Playhead < 17.8)
+        {
+            Freeze = Samples[^1].Wall - Samples[Since].Wall;
+            FreezeAt = Samples[Since].Playhead;
+        }
+
         Console.WriteLine($"  longest freeze {Freeze:F1} ms from {FreezeAt:F2} s");
+        Console.WriteLine($"  refreshes: {Gaps.Count}, skipped (gap over 24 ms): {Gaps.Count(Gap => Gap.Gap > 24)}");
         if (Engine.GpuTimes.Count > 0)
         {
             Console.WriteLine($"  gpu per frame: median {Engine.GpuTimes.Order().ElementAt(Engine.GpuTimes.Count / 2):F2} ms, 95th {Engine.GpuTimes.Order().ElementAt(Engine.GpuTimes.Count * 95 / 100):F2} ms, max {Engine.GpuTimes.Max():F2} ms");
