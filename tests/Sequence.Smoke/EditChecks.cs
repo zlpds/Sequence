@@ -8,6 +8,7 @@ internal static class EditChecks
 {
     public static void Run()
     {
+        CheckProjectImport();
         Retiming();
         SelectionAndRipple();
         SourceEdits();
@@ -79,6 +80,36 @@ internal static class EditChecks
 
     private static List<string> Sounds(ProjectState Project) => Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).SelectMany(Track => Track.Clips)
         .Select(Clip => $"{Clip.Start:0.###}/{Clip.InPoint:0.###}/{Clip.OutPoint:0.###}").Order().ToList();
+
+    private static void CheckProjectImport()
+    {
+        MainViewModel Editor = Timeline((0, 0, 2));
+        MediaAsset Shared = Editor.Project.Assets[0];
+        ProjectState Other = new() { ProjectName = "Harbour cut" };
+        MediaAsset Same = new() { Name = "Camera", FilePath = Shared.FilePath, Kind = MediaKind.Video, Duration = 100 };
+        MediaAsset Fresh = new() { Name = "Drone", FilePath = Path.Combine(AppContext.BaseDirectory, "drone.mp4"), Kind = MediaKind.Video, Duration = 50 };
+        Other.Assets.Add(Same);
+        Other.Assets.Add(Fresh);
+        Other.Tracks[0].Clips.Add(new TimelineClip { AssetId = Same.Id, FilePath = Same.FilePath, Kind = MediaKind.Video, Start = 0, OutPoint = 3 });
+        Other.Tracks[0].Clips.Add(new TimelineClip { AssetId = Fresh.Id, FilePath = Fresh.FilePath, Kind = MediaKind.Video, Start = 3, OutPoint = 2 });
+        Other.Tracks[0].Clips.Add(new TimelineClip { Kind = MediaKind.Text, Text = "Welcome to the harbour", Start = 5, OutPoint = 2 });
+        Editor.ImportProject(ProjectService.Relink(Other));
+        SequenceState Brought = Editor.Project.Sequences.Single();
+        Check(Editor.Project.Assets.Count == 2 && Brought.Tracks[0].Clips[0].Asset == Shared && Brought.Tracks[0].Clips[1].Asset == Fresh,
+            "Importing a project should bring its timeline and only the media this project doesn't have yet");
+        Check(Editor.FindNext("harbour") && Editor.Project.OpenSequenceId == Brought.Id && Editor.SelectedClip?.Text.Contains("harbour") == true,
+            "Search should find a word in a text clip on another timeline and open it");
+
+        Editor.Project.FramesPerSecond = 25;
+        Editor.Project.Buses.Add(new AudioBus { Name = "Dialogue" });
+        string PresetPath = Path.Combine(ProjectPresets.Folder, $"Smoke preset{Config.ProjectExtension}");
+        ProjectPresets.Save(Editor.Project, PresetPath);
+        PlatformPreset Listed = ProjectPresets.All().Single(Preset => Preset.FilePath == PresetPath);
+        ProjectState Started = ProjectPresets.Start(Listed, "From preset");
+        Check(Started.ProjectName == "From preset" && Started.FramesPerSecond == 25 && Started.Buses.Single().Name == "Dialogue" && !Started.EveryClip.Any() && Started.Assets.Count == 0,
+            "A project preset should keep the settings, tracks and buses but none of the media or clips");
+        File.Delete(PresetPath);
+    }
 
     private static MainViewModel Timeline(params (double Start, double In, double Out)[] Clips)
     {

@@ -23,6 +23,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
         {
             "looks" => LookChecks.RunAsync(FfmpegPath, Scratch),
             "motion" => Task.Run(MotionChecks.Run),
+            "edit" => Task.Run(EditChecks.Run),
             "text" => TextChecks.RunAsync(Scratch),
             "delivery" => DeliveryChecks.RunAsync(FfmpegPath, Scratch),
             "audio" => AudioChecks.RunAsync(FfmpegPath, Scratch),

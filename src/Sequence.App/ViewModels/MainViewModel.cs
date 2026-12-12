@@ -908,6 +908,9 @@ public sealed partial class MainViewModel : ObservableObject
         return TimelineIndex.TryGetValue(Track, out TimelineClip[]? Clips) ? Clips.FirstOrDefault(Clip => Clip.Start > Seconds) : null;
     }
 
+    private static bool Matches(TimelineClip Clip, string Query) =>
+        Clip.Name.Contains(Query, StringComparison.CurrentCultureIgnoreCase) || Clip.Kind == MediaKind.Text && Clip.Text.Contains(Query, StringComparison.CurrentCultureIgnoreCase);
+
     public bool FindNext(string Query)
     {
         Query = Query.Trim();
@@ -917,7 +920,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         var Hits = Project.AllClips
-            .Where(Clip => Clip.Name.Contains(Query, StringComparison.CurrentCultureIgnoreCase) || Clip.Kind == MediaKind.Text && Clip.Text.Contains(Query, StringComparison.CurrentCultureIgnoreCase))
+            .Where(Clip => Matches(Clip, Query))
             .Select(Clip => (Time: Clip.Start, Clip: (TimelineClip?)Clip, Label: Clip.Kind == MediaKind.Text ? $"text “{Clip.Text.ReplaceLineEndings(" ")}”" : Clip.Name))
             .Concat(Project.Markers
                 .Where(Marker => Marker.Name.Contains(Query, StringComparison.CurrentCultureIgnoreCase))
@@ -927,7 +930,13 @@ public sealed partial class MainViewModel : ObservableObject
             .ToList();
         if (Hits.Count == 0)
         {
-            Status = $"Nothing on the timeline matches “{Query}”";
+            if (Project.Sequences.FirstOrDefault(Other => Other.Tracks.SelectMany(Track => Track.Clips).Any(Clip => Matches(Clip, Query))) is { } Elsewhere)
+            {
+                OpenSequence(Elsewhere.Id);
+                return FindNext(Query);
+            }
+
+            Status = $"Nothing on any timeline matches “{Query}”";
             return false;
         }
 

@@ -2182,5 +2182,7 @@ public sealed record PlatformPreset(
     int VideoBitrateKbps,
     int AudioBitrateKbps)
 {
+    public string? FilePath { get; init; }
+
     public string SizeLabel => $"{Width} × {Height}";
 }

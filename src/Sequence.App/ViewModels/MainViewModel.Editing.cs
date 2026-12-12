@@ -377,6 +377,61 @@ public sealed partial class MainViewModel
         OpenSequence(Created.Id);
     }
 
+    public void ImportProject(ProjectState Other)
+    {
+        Dictionary<string, MediaAsset> Known = Project.Assets.Where(Asset => Asset.FilePath.Length > 0)
+            .GroupBy(Asset => Asset.FilePath, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(Group => Group.Key, Group => Group.First(), StringComparer.OrdinalIgnoreCase);
+        List<MediaAsset> Added = [];
+        Dictionary<Guid, MediaAsset> Mapped = [];
+        foreach (MediaAsset Asset in Other.Assets)
+        {
+            if (Asset.FilePath.Length > 0 && Known.TryGetValue(Asset.FilePath, out MediaAsset? Existing))
+            {
+                Mapped[Asset.Id] = Existing;
+                continue;
+            }
+
+            Added.Add(Asset);
+            Mapped[Asset.Id] = Asset;
+        }
+
+        List<SequenceState> Timelines = [new SequenceState { Id = Other.OpenSequenceId == Guid.Empty ? Guid.NewGuid() : Other.OpenSequenceId, Name = Other.ProjectName, Tracks = Other.Tracks }, .. Other.Sequences];
+        foreach (Track Lane in Timelines.SelectMany(Timeline => Timeline.Tracks))
+        {
+            Lane.OutputBus = Guid.Empty;
+            Lane.Sends.Clear();
+            foreach (TimelineClip Clip in Lane.Clips)
+            {
+                Clip.Asset = Mapped.GetValueOrDefault(Clip.AssetId);
+                Clip.AssetId = Clip.Asset?.Id ?? Clip.AssetId;
+            }
+        }
+
+        Timelines.RemoveAll(Timeline => Timeline.Tracks.All(Lane => Lane.Clips.Count == 0));
+        Checkpoint(() =>
+        {
+            foreach (MediaAsset Asset in Added)
+            {
+                Project.Assets.Add(Asset);
+            }
+
+            foreach (SequenceState Timeline in Timelines)
+            {
+                Project.Sequences.Add(Timeline);
+            }
+        });
+        foreach (MediaAsset Asset in Added)
+        {
+            MediaImportService.RestoreCached(Asset);
+            _ = MediaImportService.ProbeAsync(Asset);
+        }
+
+        OnPropertyChanged(nameof(Timelines));
+        OnPropertyChanged(nameof(MissingMediaCount));
+        Status = $"Brought in {Added.Count} file{(Added.Count == 1 ? "" : "s")} and {Timelines.Count} timeline{(Timelines.Count == 1 ? "" : "s")} from {Other.ProjectName}";
+    }
+
     public void RenameTimeline(string Name)
     {
         if (Name.Trim().Length == 0)

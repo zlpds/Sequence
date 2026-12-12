@@ -4,6 +4,58 @@ namespace Sequence.App.Services;
 
 public sealed record TemplateField(Guid ClipId, string Label, string Text);
 
+public static class ProjectPresets
+{
+    public static string Folder => Path.Combine(Config.DataFolder, "Presets");
+
+    public static IReadOnlyList<PlatformPreset> All()
+    {
+        List<PlatformPreset> Found = [];
+        if (Directory.Exists(Folder))
+        {
+            foreach (string FilePath in Directory.GetFiles(Folder, $"*{Config.ProjectExtension}").Order())
+            {
+                try
+                {
+                    ProjectState Saved = ProjectService.Deserialize(File.ReadAllText(FilePath));
+                    Found.Add(new PlatformPreset(Path.GetFileNameWithoutExtension(FilePath), "Your preset", Saved.CanvasWidth, Saved.CanvasHeight, Saved.FramesPerSecond, Saved.VideoBitrateKbps, Saved.AudioBitrateKbps) { FilePath = FilePath });
+                }
+                catch (Exception Error) when (Error is IOException or System.Text.Json.JsonException or InvalidDataException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        return Found;
+    }
+
+    public static void Save(ProjectState Project, string FilePath)
+    {
+        ProjectState Preset = ProjectService.Deserialize(ProjectService.Serialize(Project));
+        Preset.Assets.Clear();
+        Preset.Sequences.Clear();
+        Preset.Markers.Clear();
+        Preset.OpenSequenceId = Guid.Empty;
+        Preset.OpenSequenceName = "Main timeline";
+        Preset.RangeIn = Preset.RangeOut = null;
+        Preset.CoverImagePath = null;
+        foreach (Track Lane in Preset.Tracks)
+        {
+            Lane.Clips.Clear();
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, ProjectService.Serialize(Preset));
+    }
+
+    public static ProjectState Start(PlatformPreset Preset, string Name)
+    {
+        ProjectState Project = ProjectService.Deserialize(File.ReadAllText(Preset.FilePath!));
+        Project.ProjectName = Name;
+        return Project;
+    }
+}
+
 public static class Templates
 {
     public static string Folder => Path.Combine(Config.DataFolder, "Templates");

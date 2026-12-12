@@ -1088,6 +1088,8 @@ public partial class MainWindow : Window
             Make("add-shape", "Add shape", "Timeline", ViewModel.AddShape, []),
             Make("add-null", "Add null object", "Timeline", ViewModel.AddNull, []),
             Make("import-captions", "Import captions", "File", ImportCaptionsFromDialog, []),
+            Make("import-project", "Import from another project", "File", ImportProjectFromDialog, []),
+            Make("save-project-preset", "Save project settings as a preset", "File", SaveProjectPreset, []),
             Make("run-script", "Run a C# script", "File", () => _ = RunScriptFromDialogAsync(), []),
             Make("quick-open", "Quick open a video", "File", () => _ = QuickOpenFromDialog(), ["Ctrl+Shift+O"], Anywhere: true),
             Make("insert-template", "Insert a template", "Timeline", InsertTemplate, []),
@@ -1123,6 +1125,34 @@ public partial class MainWindow : Window
         if (Output.ToString().Trim() is { Length: > 0 } Printed)
         {
             MessageBox.Show(this, Printed, Path.GetFileName(Dialog.FileName), MessageBoxButton.OK, Worked ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+    }
+
+    private void ImportProjectFromDialog()
+    {
+        if (ProjectService.ChooseProject() is not { } FilePath)
+        {
+            return;
+        }
+
+        try
+        {
+            ViewModel.ImportProject(ProjectService.Relink(ProjectService.Deserialize(File.ReadAllText(FilePath))));
+        }
+        catch (Exception Exception) when (Exception is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            ShowError("Couldn't read that project", Exception);
+        }
+    }
+
+    private void SaveProjectPreset()
+    {
+        Directory.CreateDirectory(ProjectPresets.Folder);
+        SaveFileDialog Dialog = new() { Title = "Save project settings as a preset", Filter = $"Sequence project|*{Config.ProjectExtension}", InitialDirectory = ProjectPresets.Folder, FileName = ViewModel.Project.ProjectName };
+        if (Dialog.ShowDialog(this) == true)
+        {
+            ProjectPresets.Save(ViewModel.Project, Dialog.FileName);
+            ViewModel.Status = $"Saved preset {Path.GetFileNameWithoutExtension(Dialog.FileName)}. It's listed under New project";
         }
     }
 

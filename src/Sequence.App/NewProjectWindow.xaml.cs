@@ -10,7 +10,7 @@ public partial class NewProjectWindow : Window
     public NewProjectWindow()
     {
         InitializeComponent();
-        Presets.ItemsSource = Config.PlatformPresets;
+        Presets.ItemsSource = Config.PlatformPresets.Concat(ProjectPresets.All()).ToList();
         Presets.SelectedIndex = 0;
         Folder.Text = ProjectLibrary.DefaultFolder;
         ProjectName.Text = "Untitled project";
@@ -37,7 +37,7 @@ public partial class NewProjectWindow : Window
     {
         PlatformPreset Preset = (PlatformPreset)Presets.SelectedItem;
         string Name = string.IsNullOrWhiteSpace(ProjectName.Text) ? "Untitled project" : ProjectName.Text.Trim();
-        Project = new ProjectState
+        Project = Preset.FilePath is not null ? ProjectPresets.Start(Preset, Name) : new ProjectState
         {
             ProjectName = Name,
             CanvasWidth = Preset.Width,
@@ -46,7 +46,7 @@ public partial class NewProjectWindow : Window
             VideoBitrateKbps = Preset.VideoBitrateKbps,
             AudioBitrateKbps = Preset.AudioBitrateKbps
         };
-        if (Preset.Height > Preset.Width)
+        if (Preset.FilePath is null && Preset.Height > Preset.Width)
         {
             Project.DefaultFit = FitMode.Fill;
         }
