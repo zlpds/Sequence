@@ -29,6 +29,15 @@ public partial class PluginsWindow : Window
         int Loaded = Plugins.Records.Count(Record => Record.State == PluginState.Loaded);
         int Failed = Plugins.Records.Count(Record => Record.State == PluginState.Failed);
         Summary.Text = $"{Loaded} running, {Failed} failed, {Plugins.Records.Count - Loaded - Failed} turned off · plugin API {Plugins.ApiVersion}";
+        ShowLog();
+    }
+
+    private void ShowLog()
+    {
+        IReadOnlyList<string> Lines = Plugins.Log;
+        LogSection.Visibility = Lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LogText.Text = string.Join(Environment.NewLine, Lines);
+        LogText.ScrollToEnd();
     }
 
     private void EnabledChanged(object Sender, RoutedEventArgs Event)
@@ -36,6 +45,7 @@ public partial class PluginsWindow : Window
         if (Sender is CheckBox { DataContext: Row Row } Box)
         {
             Plugins.SetEnabled(Row.Record, Box.IsChecked == true);
+            ShowLog();
         }
     }
 

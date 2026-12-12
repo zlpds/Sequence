@@ -29,7 +29,7 @@
                             <DataTemplate>
                                 <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,10">
                                     <DockPanel>
-                                        <CheckBox DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,2,0,0" IsChecked="{Binding Enabled, Mode=OneTime}" ToolTip="Load this plugin when Sequence starts"
+                                        <CheckBox DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,2,0,0" IsChecked="{Binding Enabled, Mode=OneTime}" ToolTip="Turn this plugin on or off"
                                                   Checked="EnabledChanged" Unchecked="EnabledChanged" />
                                         <StackPanel>
                                             <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}">
@@ -45,12 +45,17 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
+                <StackPanel x:Name="LogSection">
+                    <TextBlock Text="Log" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
+                    <TextBox x:Name="LogText" IsReadOnly="True" Height="140" VerticalContentAlignment="Top" TextWrapping="NoWrap" FontFamily="{StaticResource MonoFont}" FontSize="11"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Plugin log" />
+                </StackPanel>
             </StackPanel>
 
             <DockPanel Margin="20,18,20,18" LastChildFill="False">
                 <Button DockPanel.Dock="Right" Content="Done" Style="{StaticResource AccentButton}" Padding="20,0" Height="30" Margin="8,0,0,0" IsDefault="True" IsCancel="True" />
                 <Button DockPanel.Dock="Right" Content="Open plugins folder" Height="30" Padding="12,0" Click="OpenFolderClick" />
-                <TextBlock Text="Turning a plugin on or off takes effect the next time Sequence starts." Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300" />
+                <TextBlock Text="Turning a plugin on or off takes effect right away." Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300" />
             </DockPanel>
         </StackPanel>
     </Border>

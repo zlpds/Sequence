@@ -142,7 +142,9 @@ public static class Program
         Render(new ProjectSettingsWindow(Editor, false), Path.ChangeExtension(Arguments[0], ".settings.png"));
         Render(new SettingsWindow(new UpdateService(), Window.Commands), Path.ChangeExtension(Arguments[0], ".app-settings.png"));
         Render(new NewProjectWindow(), Path.ChangeExtension(Arguments[0], ".new.png"));
-        Render(new PluginsWindow(new PluginService(Path.GetTempPath()), Path.GetTempPath()), Path.ChangeExtension(Arguments[0], ".plugins.png"));
+        PluginService LoggedPlugins = new(Path.GetTempPath());
+        LoggedPlugins.WriteLog("Marked 12 cuts");
+        Render(new PluginsWindow(LoggedPlugins, Path.GetTempPath()), Path.ChangeExtension(Arguments[0], ".plugins.png"));
         RenderQueue Sample = new(Path.Combine(Path.GetTempPath(), $"SequenceQueueShot-{Guid.NewGuid():N}"));
         Sample.Jobs.Add(new RenderJob { Name = "Trailer", OutputPath = @"C:\Exports\Trailer.mp4", State = RenderState.Rendering, Progress = 0.43, Message = "NVIDIA NVENC" });
         Sample.Jobs.Add(new RenderJob { Name = "Trailer", OutputPath = @"C:\Exports\Trailer vertical.mp4", State = RenderState.Queued });

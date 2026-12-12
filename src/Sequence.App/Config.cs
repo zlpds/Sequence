@@ -12,6 +12,7 @@ public static class Config
     public const string TemplateExtension = ".sequencetemplate";
     public const int ProjectFormatVersion = 2;
     public const string PluginFolderName = "plugins";
+    public const int PluginLogLines = 500;
     public const string DefaultTheme = "Dark";
     public const string RepositoryUrl = "https://github.com/zlpds/Sequence";
     public const string ReleasesUrl = "https://github.com/zlpds/Sequence/releases";

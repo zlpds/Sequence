@@ -65,7 +65,16 @@ public sealed class PluginService : IPluginHost
     public IReadOnlyList<IMediaImporter> Importers => ImportersValue;
     public IReadOnlyList<IEditorCommand> Commands => CommandsValue;
     public IReadOnlyList<IWorkspaceDescriptor> Workspaces => WorkspacesValue;
-    public IReadOnlyList<string> Log => LogValue;
+    public IReadOnlyList<string> Log
+    {
+        get
+        {
+            lock (LogValue)
+            {
+                return [.. LogValue];
+            }
+        }
+    }
 
     public IProjectAccess Project
     {
@@ -203,7 +212,14 @@ public sealed class PluginService : IPluginHost
 
     public void WriteLog(string Message)
     {
-        LogValue.Add(Message);
+        lock (LogValue)
+        {
+            LogValue.Add($"{DateTime.Now:HH:mm:ss}  {Message}");
+            if (LogValue.Count > Config.PluginLogLines)
+            {
+                LogValue.RemoveRange(0, LogValue.Count - Config.PluginLogLines);
+            }
+        }
     }
 
     private void TryLoad(string FilePath)

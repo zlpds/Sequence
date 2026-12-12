@@ -62,7 +62,7 @@ In the project file, reference the SDK without copying it, so the plugin always 
 | `RegisterEffect` | `IAudioEffect` | A sound effect in the inspector, the bus effects and the master, run by the mixer in preview and export |
 | `RegisterWorkspace` | `IWorkspaceDescriptor` | Workspace layouts, stored for future use |
 
-`WriteLog` adds a line to the plugin log, and `PluginDataPath` is a folder where a plugin can keep its own files.
+`WriteLog` adds a timestamped line to the log at the bottom of Plugins > Manage plugins, which keeps the last 500 lines. `PluginDataPath` is a folder where a plugin can keep its own files.
 
 ## Shader effects (API 1.4)
 
