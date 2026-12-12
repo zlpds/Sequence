@@ -23,6 +23,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
             "looks" => LookChecks.RunAsync(FfmpegPath, Scratch),
             "motion" => Task.Run(MotionChecks.Run),
             "text" => TextChecks.RunAsync(Scratch),
+            "delivery" => DeliveryChecks.RunAsync(FfmpegPath, Scratch),
             _ => throw new ArgumentException($"There's no check group called {Only}.")
         };
         await Single;
@@ -228,6 +229,8 @@ try
     await LookChecks.RunAsync(FfmpegPath, TestPath);
     EngineChecks.Step("Text checks");
     await TextChecks.RunAsync(TestPath);
+    EngineChecks.Step("Delivery checks");
+    await DeliveryChecks.RunAsync(FfmpegPath, TestPath);
     Console.WriteLine($"Smoke test passed: {new FileInfo(OutputPath).Length:N0} bytes, {Output.Width}x{Output.Height}, {Output.Duration:0.00}s, smart copy {SmartExportTime.Elapsed.TotalSeconds:0.00}s, {Exporter.ActiveEncoderName} {ExportTime.Elapsed.TotalSeconds:0.00}s");
 }
 finally

@@ -133,6 +133,7 @@
                             <MenuItem Tag="mixer" Header="Mixer" IsCheckable="True" IsChecked="{Binding ShowMixer}" />
                             <MenuItem Tag="safe-zones" Header="Safe zones" IsCheckable="True" IsChecked="{Binding Project.ShowSafeAreas}" />
                             <MenuItem Tag="graph-editor" Header="Graph editor" Click="CommandClick" />
+                            <MenuItem Tag="scopes" Header="Scopes" Click="CommandClick" />
                             <Separator />
                             <MenuItem x:Name="ThemeMenu" Header="Theme">
                                 <MenuItem Header="Dark" Tag="Dark" Click="ThemeClick" />

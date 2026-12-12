@@ -75,6 +75,45 @@ public sealed class PlaybackEngine : IDisposable
 
     public event Action? FramePresented;
 
+    private Scopes? Scope;
+    private ViewerSurface? ScopeSurface;
+
+    public ScopeKind ScopeKind { get; set; }
+
+    public System.Windows.Media.ImageSource? ShowScopes()
+    {
+        if (!EnsureVideo())
+        {
+            return null;
+        }
+
+        Scope ??= new Scopes();
+        ScopeSurface ??= new ViewerSurface { Copying = Gpu.IsSoftware };
+        DrawScopes();
+        return ScopeSurface.Source;
+    }
+
+    public void HideScopes()
+    {
+        Scope?.Dispose();
+        ScopeSurface?.Dispose();
+        (Scope, ScopeSurface) = (null, null);
+    }
+
+    public void DrawScopes()
+    {
+        if (Scope is null || ScopeSurface is null || Surface?.Picture is not { } Picture)
+        {
+            return;
+        }
+
+        ScopeSurface.Present(Config.ScopeWidth, Config.ScopeHeight, Target =>
+        {
+            Scope.Draw(Picture, Surface.Width, Surface.Height, Target, Config.ScopeWidth, Config.ScopeHeight, ScopeKind);
+            return true;
+        });
+    }
+
     public bool HasVideo => EnsureVideo();
     internal FrameServer? FrameServer => Frames;
     public long PresentedFrames => Surface?.Presented ?? 0;
@@ -115,14 +154,15 @@ public sealed class PlaybackEngine : IDisposable
                 Refresh();
             }
         });
-        Compositor = new Compositor(Frames) { TextImage = TextImage };
+        Compositor = new Compositor(Frames) { TextImage = TextImage, Display = true };
         Surface = new ViewerSurface();
         if (Gpu.Notice is { } Notice)
         {
             ViewModel.Status = Notice;
         }
 
-        Screen.Source = Surface.Image;
+        Surface.Copying = Gpu.IsSoftware;
+        Screen.Source = Surface.Source;
         return true;
     }
 
@@ -246,6 +286,7 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         Compositor?.Dispose();
+        HideScopes();
         Surface?.Dispose();
     }
 
@@ -426,6 +467,11 @@ public sealed class PlaybackEngine : IDisposable
         FrameWaiting = false;
         long Started = Stopwatch.GetTimestamp();
         bool Complete = Surface.Present(Width, Height, Target => Compositor.Render(Project, Layers, Target, Width, Height, (Clip, SourceTime) => Frames.Find(Clip.FilePath, SourceTime)));
+        if (Screen is not null && Screen.Source != Surface.Source)
+        {
+            Screen.Source = Surface.Source;
+        }
+
         LastComplete = Complete;
         if (Playing && Complete)
         {
@@ -440,6 +486,7 @@ public sealed class PlaybackEngine : IDisposable
         {
             LastSignature = Current;
             ShownSeconds = Compositor.ShownTime;
+            DrawScopes();
             FramePresented?.Invoke();
         }
     }

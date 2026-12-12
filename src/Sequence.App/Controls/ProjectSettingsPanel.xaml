@@ -25,6 +25,47 @@
         <x:Array x:Key="ColorSpaces" Type="sys:String">
             <sys:String>Rec. 709</sys:String>
             <sys:String>sRGB</sys:String>
+            <sys:String>Rec. 2020 PQ</sys:String>
+            <sys:String>Rec. 2020 HLG</sys:String>
+        </x:Array>
+        <x:Array x:Key="Codecs" Type="sys:String">
+            <sys:String>H.264</sys:String>
+            <sys:String>HEVC</sys:String>
+            <sys:String>AV1</sys:String>
+            <sys:String>ProRes 422</sys:String>
+            <sys:String>ProRes 4444</sys:String>
+            <sys:String>VP9</sys:String>
+        </x:Array>
+        <x:Array x:Key="Profiles" Type="sys:String">
+            <sys:String>Auto</sys:String>
+            <sys:String>Baseline</sys:String>
+            <sys:String>Main</sys:String>
+            <sys:String>High</sys:String>
+        </x:Array>
+        <x:Array x:Key="RateControls" Type="sys:String">
+            <sys:String>Variable bitrate</sys:String>
+            <sys:String>Constant bitrate</sys:String>
+            <sys:String>Constant quality</sys:String>
+        </x:Array>
+        <x:Array x:Key="BitDepths" Type="sys:Int32">
+            <sys:Int32>8</sys:Int32>
+            <sys:Int32>10</sys:Int32>
+        </x:Array>
+        <x:Array x:Key="ExportRates" Type="sys:Double">
+            <sys:Double>0</sys:Double>
+            <sys:Double>23.976</sys:Double>
+            <sys:Double>24</sys:Double>
+            <sys:Double>25</sys:Double>
+            <sys:Double>29.97</sys:Double>
+            <sys:Double>30</sys:Double>
+            <sys:Double>50</sys:Double>
+            <sys:Double>60</sys:Double>
+        </x:Array>
+        <x:Array x:Key="AudioCodecs" Type="sys:String">
+            <sys:String>Auto</sys:String>
+            <sys:String>AAC</sys:String>
+            <sys:String>Opus</sys:String>
+            <sys:String>PCM</sys:String>
         </x:Array>
         <x:Array x:Key="Encoders" Type="sys:String">
             <sys:String>Auto</sys:String>
@@ -96,6 +137,60 @@
 
         <StackPanel Grid.Column="2">
             <TextBlock Text="Delivery" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Codec" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{StaticResource Codecs}" SelectedItem="{Binding VideoCodec}" AutomationProperties.Name="Codec" ToolTip="WebM files always use VP9 or AV1, and image sequences use the image format you save as" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Profile" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{StaticResource Profiles}" SelectedItem="{Binding CodecProfile}" AutomationProperties.Name="Profile" ToolTip="H.264 only. Baseline plays on the oldest devices, High compresses best." />
+                </StackPanel>
+            </Grid>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Rate control" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{StaticResource RateControls}" SelectedItem="{Binding RateControl}" AutomationProperties.Name="Rate control" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Quality (lower is better)" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding Quality, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Quality" ToolTip="Used by constant quality. Around 18 to 23 looks good for most footage." />
+                </StackPanel>
+            </Grid>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Bit depth" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{StaticResource BitDepths}" SelectedItem="{Binding BitDepth}" AutomationProperties.Name="Bit depth" ItemStringFormat="{}{0}-bit" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Export frame rate" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{StaticResource ExportRates}" SelectedItem="{Binding ExportFrameRate}" AutomationProperties.Name="Export frame rate">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding StringFormat={}{0:#.### fps;;Same as project}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="Audio codec" Style="{StaticResource Label}" />
+            <ComboBox ItemsSource="{StaticResource AudioCodecs}" SelectedItem="{Binding AudioCodec}" AutomationProperties.Name="Audio codec" ToolTip="PCM is uncompressed and needs a MOV or MKV file" />
+            <CheckBox Content="Keep transparency" IsChecked="{Binding ExportAlpha}" Margin="0,10,0,0" ToolTip="For ProRes 4444, VP9 WebM, and PNG or TIFF image sequences" />
             <TextBlock Text="Video bitrate (kbps)" Style="{StaticResource Label}" />
             <TextBox Text="{Binding VideoBitrateKbps, UpdateSourceTrigger=LostFocus}" />
             <TextBlock Text="Audio bitrate (kbps)" Style="{StaticResource Label}" />

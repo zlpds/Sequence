@@ -42,6 +42,8 @@ internal sealed class GpuFrame : IDisposable
     public int Rotation { get; init; }
     public bool IsFirst { get; init; }
     public IReadOnlyList<System.Windows.Rect> Units { get; init; } = [];
+    public int Transfer { get; init; }
+    public bool Wide { get; init; }
     public bool IsLast { get; set; }
     public long LastUsed { get; set; }
 

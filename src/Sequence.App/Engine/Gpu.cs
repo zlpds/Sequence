@@ -20,6 +20,7 @@ internal static unsafe class Gpu
     public static AVBufferRef* HardwareDevice { get; private set; }
     public static bool IsReady { get; private set; }
     public static bool IsHardware { get; private set; }
+    public static bool IsSoftware => IsReady && !IsHardware;
     public static string? Failure { get; private set; }
 
     public static string? Notice { get; private set; }
@@ -122,6 +123,11 @@ internal static unsafe class Gpu
     }
 
     public static void CountReadback() => Interlocked.Increment(ref ReadbackCount);
+
+    private static bool? P010Value;
+
+    public static bool SupportsP010 => P010Value ??= Device.CheckFormatSupport(Vortice.DXGI.Format.P010) is var Support
+        && Support.HasFlag(FormatSupport.Texture2D) && Support.HasFlag(FormatSupport.ShaderSample);
 
     internal static AVBufferRef* CreateHardwareDevice(ID3D11Device Device, ID3D11DeviceContext Context)
     {

@@ -27,7 +27,62 @@ internal sealed partial class Compositor : IDisposable
         public Vector4 Size;
     }
 
-    private const string Source = """
+
+    internal const string ColorFunctions = """
+        static const float M1 = 0.1593017578125;
+        static const float M2 = 78.84375;
+        static const float C1 = 0.8359375;
+        static const float C2 = 18.8515625;
+        static const float C3 = 18.6875;
+        static const float3x3 Widen = float3x3(0.6274, 0.3293, 0.0433, 0.0691, 0.9195, 0.0114, 0.0164, 0.0880, 0.8956);
+        static const float3x3 Narrow = float3x3(1.6605, -0.5876, -0.0728, -0.1246, 1.1329, -0.0083, -0.0182, -0.1006, 1.1187);
+
+        float3 ToNits(float3 Encoded, float Code)
+        {
+            Encoded = saturate(Encoded);
+            if (Code < 0.5) return pow(Encoded, 2.4) * 203;
+            if (Code < 1.5)
+            {
+                float3 Raised = pow(Encoded, 1 / M2);
+                return pow(max(Raised - C1, 0) / (C2 - C3 * Raised), 1 / M1) * 10000;
+            }
+
+            float3 Scene = lerp((exp((Encoded - 0.55991073) / 0.17883277) + 0.28466892) / 12, Encoded * Encoded / 3, step(Encoded, 0.5));
+            return 1000 * pow(max(Scene, 0), 1.2);
+        }
+
+        float3 FromNits(float3 Nits, float Code)
+        {
+            Nits = max(Nits, 0);
+            if (Code < 0.5) return pow(saturate(Nits / 203), 1 / 2.4);
+            if (Code < 1.5)
+            {
+                float3 Level = pow(saturate(Nits / 10000), M1);
+                return pow((C1 + C2 * Level) / (1 + C3 * Level), M2);
+            }
+
+            float3 Scene = pow(saturate(Nits / 1000), 1 / 1.2);
+            return lerp(0.17883277 * log(max(12 * Scene - 0.28466892, 1e-6)) + 0.55991073, sqrt(3 * Scene), step(Scene, 1.0 / 12));
+        }
+
+        float3 Shoulder(float3 Nits)
+        {
+            float3 Relative = Nits / 203;
+            return lerp(0.8 + 0.2 * (1 - exp(-(Relative - 0.8) / 0.2)), Relative, step(Relative, 0.8)) * 203;
+        }
+
+        float3 Translate(float3 Encoded, float From, float To, float Gamut)
+        {
+            if (From == To && Gamut == 0) return Encoded;
+            float3 Nits = ToNits(Encoded, From);
+            if (Gamut > 0.5) Nits = mul(Widen, Nits);
+            else if (Gamut < -0.5) Nits = mul(Narrow, Nits);
+            if (To < 0.5 && From > 0.5) Nits = Shoulder(Nits);
+            return FromNits(Nits, To);
+        }
+        """;
+
+    private const string Source = ColorFunctions + """
         cbuffer Layer : register(b0)
         {
             float4 Destination;
@@ -76,6 +131,7 @@ internal sealed partial class Compositor : IDisposable
             float2 Dx = ddx(In.Uv) * 0.25;
             float2 Dy = ddy(In.Uv) * 0.25;
             float3 Color = (YuvAt(In.Uv - Dx - Dy) + YuvAt(In.Uv + Dx - Dy) + YuvAt(In.Uv - Dx + Dy) + YuvAt(In.Uv + Dx + Dy)) * 0.25;
+            Color = Translate(saturate(Color), Extra.z, Extra.w, Size.w);
             return float4(saturate(Color + Extra.y) * Extra.x, Extra.x);
         }
 
@@ -84,6 +140,7 @@ internal sealed partial class Compositor : IDisposable
             float2 Dx = ddx(In.Uv) * 0.25;
             float2 Dy = ddy(In.Uv) * 0.25;
             float4 Color = (Plane0.Sample(Linear, In.Uv - Dx - Dy) + Plane0.Sample(Linear, In.Uv + Dx - Dy) + Plane0.Sample(Linear, In.Uv - Dx + Dy) + Plane0.Sample(Linear, In.Uv + Dx + Dy)) * 0.25;
+            if (Color.a > 0) Color.rgb = Translate(Color.rgb / Color.a, Extra.z, Extra.w, Size.w) * Color.a;
             Color.rgb = saturate(Color.rgb + Extra.y * Color.a);
             return Color * Extra.x;
         }
@@ -170,11 +227,20 @@ internal sealed partial class Compositor : IDisposable
         lock (Gpu.Gate)
         {
             ID3D11DeviceContext Context = Gpu.Context;
+            ID3D11RenderTargetView Screen = Target;
+            Surface? Graded = Display && Output > 0 ? Rent() : null;
+            Target = Graded?.Target ?? Target;
             Context.ClearRenderTargetView(Target, new Color4(0, 0, 0, Transparent ? 0 : 1));
             Prepare();
             foreach (Layer Layer in Layers)
             {
                 Complete &= DrawLayer(Layer, Target);
+            }
+
+            if (Graded is not null)
+            {
+                Pass("Display", Screen, [Output], Graded.View);
+                Return(Graded);
             }
 
             Context.OMSetRenderTargets((ID3D11RenderTargetView)null!);
@@ -300,20 +366,29 @@ internal sealed partial class Compositor : IDisposable
         }
     }
 
-    public void Split(ID3D11ShaderResourceView Canvas, ID3D11RenderTargetView Luma, ID3D11RenderTargetView Chroma, int Width, int Height, bool Bt709)
+    public void Split(ID3D11ShaderResourceView Canvas, ID3D11RenderTargetView Luma, ID3D11RenderTargetView Chroma, int Width, int Height, string Matrix, int Bits)
     {
-        (double Kr, double Kb) = Bt709 ? (0.2126, 0.0722) : (0.299, 0.114);
+        (double Kr, double Kb) = Matrix switch
+        {
+            "709" => (0.2126, 0.0722),
+            "2020" => (0.2627, 0.0593),
+            _ => (0.299, 0.114)
+        };
         double Kg = 1 - Kr - Kb;
-        const double LumaScale = 219 / 255.0;
-        const double ChromaScale = 224 / 255.0;
+        double Unit = Bits > 8 ? 64.0 / 65535 : 1 / 255.0;
+        double Top = Bits > 8 ? 1023 : 255;
+        double LumaScale = 219 / 255.0 * Top * Unit;
+        double ChromaScale = 224 / 255.0 * Top * Unit;
+        float LumaFloor = (float)(16 / 255.0 * Top * Unit);
+        float ChromaMiddle = (float)(128 / 255.0 * Top * Unit);
         Parameters Values = new()
         {
             Destination = new Vector4(-1, 1, 1, -1),
             UvTop = new Vector4(0, 0, 1, 0),
             UvBottom = new Vector4(0, 1, 1, 1),
-            Red = new Vector4((float)(Kr * LumaScale), (float)(Kg * LumaScale), (float)(Kb * LumaScale), 16 / 255f),
-            Green = new Vector4((float)(-Kr / (2 * (1 - Kb)) * ChromaScale), (float)(-Kg / (2 * (1 - Kb)) * ChromaScale), (float)(0.5 * ChromaScale), 128 / 255f),
-            Blue = new Vector4((float)(0.5 * ChromaScale), (float)(-Kg / (2 * (1 - Kr)) * ChromaScale), (float)(-Kb / (2 * (1 - Kr)) * ChromaScale), 128 / 255f),
+            Red = new Vector4((float)(Kr * LumaScale), (float)(Kg * LumaScale), (float)(Kb * LumaScale), LumaFloor),
+            Green = new Vector4((float)(-Kr / (2 * (1 - Kb)) * ChromaScale), (float)(-Kg / (2 * (1 - Kb)) * ChromaScale), (float)(0.5 * ChromaScale), ChromaMiddle),
+            Blue = new Vector4((float)(0.5 * ChromaScale), (float)(-Kg / (2 * (1 - Kr)) * ChromaScale), (float)(-Kb / (2 * (1 - Kr)) * ChromaScale), ChromaMiddle),
             Extra = new Vector4(0, 0, 1f / Width, 0),
             Turn = Vector4.UnitX,
             Size = new Vector4(Width, Height, 0, 0)
@@ -369,13 +444,24 @@ internal sealed partial class Compositor : IDisposable
         }
     }
 
-    private readonly record struct Picture(ID3D11ShaderResourceView Plane0, ID3D11ShaderResourceView? Plane1, ColorMatrix Matrix, float Right, float Bottom, int Rotation, float Left = 0, float Top = 0)
+    private readonly record struct Picture(ID3D11ShaderResourceView Plane0, ID3D11ShaderResourceView? Plane1, ColorMatrix Matrix, float Right, float Bottom, int Rotation, float Left = 0, float Top = 0, int Transfer = -1, bool Wide = false)
     {
-        public static Picture Of(GpuFrame Frame) => new(Frame.Plane0, Frame.Plane1, Frame.Matrix, Frame.Width / (float)Frame.TextureWidth, Frame.Height / (float)Frame.TextureHeight, Frame.Rotation);
+        public static Picture Of(GpuFrame Frame) => new(Frame.Plane0, Frame.Plane1, Frame.Matrix, Frame.Width / (float)Frame.TextureWidth, Frame.Height / (float)Frame.TextureHeight, Frame.Rotation, 0, 0, Frame.Transfer, Frame.Wide);
 
         public static Picture Part(GpuFrame Frame, Rect Area) => new(Frame.Plane0, Frame.Plane1, Frame.Matrix,
-            (float)(Area.Right / Frame.TextureWidth), (float)(Area.Bottom / Frame.TextureHeight), 0, (float)(Area.Left / Frame.TextureWidth), (float)(Area.Top / Frame.TextureHeight));
+            (float)(Area.Right / Frame.TextureWidth), (float)(Area.Bottom / Frame.TextureHeight), 0, (float)(Area.Left / Frame.TextureWidth), (float)(Area.Top / Frame.TextureHeight), Frame.Transfer, Frame.Wide);
     }
+
+    public static int OutputOf(ProjectState Project) => Project.ColorSpace switch
+    {
+        "Rec. 2020 PQ" => 1,
+        "Rec. 2020 HLG" => 2,
+        _ => 0
+    };
+
+    private int Output => OutputOf(Canvas.Project);
+
+    public bool Display { get; set; }
 
     private void Draw(Picture Frame, Rect Destination, double Alpha, double Brightness, int TargetWidth, int TargetHeight, ID3D11BlendState State, double Degrees = 0, System.Windows.Point? Pivot = null)
     {
@@ -407,9 +493,9 @@ internal sealed partial class Compositor : IDisposable
             Red = Frame.Matrix.Red,
             Green = Frame.Matrix.Green,
             Blue = Frame.Matrix.Blue,
-            Extra = new Vector4((float)Alpha, (float)Brightness, 0, 0),
+            Extra = new Vector4((float)Alpha, (float)Brightness, Frame.Transfer < 0 ? Output : Frame.Transfer, Output),
             Turn = new Vector4((float)Math.Cos(Degrees * Math.PI / 180), (float)Math.Sin(Degrees * Math.PI / 180), (float)(Pivot?.X ?? 0), (float)(Pivot?.Y ?? 0)),
-            Size = new Vector4(TargetWidth, TargetHeight, Pivot is null ? 0 : 1, 0)
+            Size = new Vector4(TargetWidth, TargetHeight, Pivot is null ? 0 : 1, Frame.Transfer < 0 ? 0 : (Output > 0) == Frame.Wide ? 0 : Output > 0 ? 1 : -1)
         };
         Context.UpdateSubresource(in Values, Constants);
         Context.Draw(4, 0);

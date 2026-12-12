@@ -65,6 +65,14 @@ public sealed partial class FfmpegExportService
             Project = Captions.WithoutCaptions(Project);
         }
 
+        if (Project.ExportFrameRate > 0 && Math.Abs(Project.ExportFrameRate - Project.FramesPerSecond) > 0.001)
+        {
+            ProjectState Retimed = ProjectService.Relink(ProjectService.Deserialize(ProjectService.Serialize(Project)));
+            Retimed.FramesPerSecond = Project.ExportFrameRate;
+            Project = Retimed;
+        }
+
+        DeliveryPlan Plan = Delivery(Project, OutputPath);
         string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
         IReadOnlyList<string> Arguments;
         bool AudioCopySeparately = false;
@@ -74,12 +82,12 @@ public sealed partial class FfmpegExportService
             throw new InvalidOperationException("An audio export already is the sound. Pick a video format to save a WAV alongside it.");
         }
 
-        if (Preset.Speed == ExportSpeed.Fastest
+        if (Preset.Speed == ExportSpeed.Fastest && Plan.Plain
             && !TryBuildSmartCopyArguments(Project, OutputPath, out _)
             && SmartRender.Candidates(Project, OutputPath) is { } Candidates
             && await SmartRender.PlanAsync(Project, Candidates, Path.Combine(Path.GetDirectoryName(FfmpegPath) ?? "", "ffprobe.exe"), CancellationToken) is { } Spans)
         {
-            VideoEncoder Stitcher = await ResolveVideoEncoderAsync(Project, Extension, FfmpegPath, CancellationToken);
+            VideoEncoder Stitcher = await ResolveVideoEncoderAsync(Project, Plan, FfmpegPath, CancellationToken);
             await SmartRender.ExportAsync(Project, Spans, OutputPath, FfmpegPath, Stitcher, Control, async SoundPath =>
             {
                 await new FfmpegExportService().ExportAsync(Project, SoundPath, Preset, new Progress<double>(), CancellationToken, null, Control);
@@ -92,7 +100,7 @@ public sealed partial class FfmpegExportService
             return;
         }
 
-        if (Preset.Speed == ExportSpeed.Fastest && TryBuildSmartCopyArguments(Project, OutputPath, out IReadOnlyList<string>? SmartArguments))
+        if (Preset.Speed == ExportSpeed.Fastest && Plan.Plain && TryBuildSmartCopyArguments(Project, OutputPath, out IReadOnlyList<string>? SmartArguments))
         {
             ActiveEncoderName = "Smart copy · no video re-encode";
             Arguments = SmartArguments;
@@ -102,9 +110,9 @@ public sealed partial class FfmpegExportService
         {
             VideoEncoder Encoder = AudioExtensions.Contains(Extension)
                 ? VideoEncoder.Cpu
-                : await ResolveVideoEncoderAsync(Project, Extension, FfmpegPath, CancellationToken);
+                : await ResolveVideoEncoderAsync(Project, Plan, FfmpegPath, CancellationToken);
             ActiveEncoderName = Encoder.DisplayName;
-            Arguments = BuildArguments(Project, OutputPath, Preset, Encoder, AudioCopyPath);
+            Arguments = BuildArguments(Project, OutputPath, Preset, Encoder, Plan, AudioCopyPath);
             Video = !AudioExtensions.Contains(Extension);
         }
 
@@ -158,7 +166,7 @@ public sealed partial class FfmpegExportService
         {
             if (Video)
             {
-                await RenderFramesAsync(Project, Process, Progress, Control, CancellationToken);
+                await RenderFramesAsync(Project, Process, Plan, Progress, Control, CancellationToken);
             }
 
             await Process.WaitForExitAsync(CancellationToken);
@@ -166,7 +174,11 @@ public sealed partial class FfmpegExportService
         catch (OperationCanceledException)
         {
             Process.Kill(true);
-            File.Delete(OutputPath);
+            if (!Plan.Sequence)
+            {
+                File.Delete(OutputPath);
+            }
+
             throw;
         }
         finally
@@ -285,18 +297,78 @@ public sealed partial class FfmpegExportService
 
     public static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset)
     {
-        string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
-        return BuildArguments(Project, OutputPath, Preset, ResolveConfiguredEncoder(Project, Extension));
+        DeliveryPlan Plan = Delivery(Project, OutputPath);
+        return BuildArguments(Project, OutputPath, Preset, ResolveConfiguredEncoder(Project, Plan), Plan);
     }
 
-    private static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset, VideoEncoder Encoder, string? AudioCopyPath = null)
+    public sealed record DeliveryPlan(string Family, bool Deep, bool Alpha, bool Sequence, bool Hdr, string ImageCodec = "png")
     {
-        bool AudioOnly = AudioExtensions.Contains(Path.GetExtension(OutputPath));
+        public bool Plain => Family == "H.264" && !Deep && !Alpha && !Sequence;
+
+        public string InputFormat => Alpha || Sequence ? "bgra" : Deep ? "p010le" : "nv12";
+    }
+
+    public static readonly IReadOnlySet<string> SequenceExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".png", ".tif", ".tiff", ".jpg", ".jpeg" };
+
+    public static DeliveryPlan Delivery(ProjectState Project, string OutputPath)
+    {
+        string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
+        bool Sequence = SequenceExtensions.Contains(Extension);
+        string Family = Sequence ? "Image"
+            : Extension == ".webm" ? Project.VideoCodec == "AV1" ? "AV1" : "VP9"
+            : Project.VideoCodec;
+        if (Project.IsHdr && Family == "H.264")
+        {
+            Family = "HEVC";
+        }
+
+        if (Family.StartsWith("ProRes", StringComparison.Ordinal) && Extension is not ".mov" and not ".mkv")
+        {
+            throw new InvalidOperationException("ProRes goes in a MOV file. Pick MOV when choosing where to save.");
+        }
+
+        if (Family == "VP9" && Extension is ".mp4" or ".mov")
+        {
+            throw new InvalidOperationException("VP9 goes in a WebM file. Pick WebM, or choose H.264, HEVC or AV1.");
+        }
+
+        bool Alpha = Project.ExportAlpha && (Family is "ProRes 4444" or "VP9" || Sequence && Extension is ".png" or ".tif" or ".tiff");
+        bool Deep = !Sequence && !Alpha && (Project.IsHdr || Project.BitDepth == 10 || Family.StartsWith("ProRes", StringComparison.Ordinal));
+        if (Deep && Family == "VP9")
+        {
+            Deep = false;
+        }
+
+        return new DeliveryPlan(Family, Deep, Alpha, Sequence, Project.IsHdr, Extension switch
+        {
+            ".tif" or ".tiff" => "tiff",
+            ".jpg" or ".jpeg" => "mjpeg",
+            _ => "png"
+        });
+    }
+
+    public static string SequencePattern(string OutputPath) =>
+        Path.Combine(Path.GetDirectoryName(OutputPath) ?? "", $"{Path.GetFileNameWithoutExtension(OutputPath)}_%05d{Path.GetExtension(OutputPath)}");
+
+    private static IReadOnlyList<string> BuildArguments(ProjectState Project, string OutputPath, ExportPreset Preset, VideoEncoder Encoder, DeliveryPlan Plan, string? AudioCopyPath = null)
+    {
+        string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
+        bool AudioOnly = AudioExtensions.Contains(Extension);
+        bool Sound = !Plan.Sequence || AudioCopyPath is not null;
         GraphBuilder Builder = new(ProjectService.Flatten(Project), AudioOnly ? 0 : 1);
         bool AudioCopy = AudioCopyPath is not null && !AudioOnly;
-        string Matrix = Project.ColorSpace == "Rec. 709" ? "bt709" : "smpte170m";
-        string Graph = AudioOnly ? Builder.BuildAudio() : $"[0:v]setparams=range=tv:colorspace={Matrix}:color_primaries={Matrix}:color_trc={Matrix},format=yuv420p[VideoOut];{Builder.BuildAudio()}";
-        if (AudioCopy)
+        (string Matrix, string Primaries, string Transfer) = Project.ColorSpace switch
+        {
+            "Rec. 2020 PQ" => ("bt2020nc", "bt2020", "smpte2084"),
+            "Rec. 2020 HLG" => ("bt2020nc", "bt2020", "arib-std-b67"),
+            "Rec. 709" => ("bt709", "bt709", "bt709"),
+            _ => ("smpte170m", "smpte170m", "smpte170m")
+        };
+        string Picture = Plan.InputFormat == "bgra"
+            ? $"[0:v]format={OutputFormat(Encoder, Plan)}[VideoOut]"
+            : $"[0:v]setparams=range=tv:colorspace={Matrix}:color_primaries={Primaries}:color_trc={Transfer},format={OutputFormat(Encoder, Plan)}[VideoOut]";
+        string Graph = AudioOnly ? Builder.BuildAudio() : Sound ? $"{Picture};{Builder.BuildAudio()}" : Picture;
+        if (AudioCopy && !Plan.Sequence)
         {
             Graph += ";[AudioOut]asplit=2[AudioMain][AudioCopy]";
         }
@@ -305,14 +377,18 @@ public sealed partial class FfmpegExportService
         if (!AudioOnly)
         {
             (int Width, int Height) = FrameSize(Project);
-            Arguments.AddRange(["-f", "rawvideo", "-pix_fmt", "nv12", "-s", $"{Width}x{Height}", "-framerate", Rate(Project.FramesPerSecond), "-i", "pipe:0"]);
+            Arguments.AddRange(["-f", "rawvideo", "-pix_fmt", Plan.InputFormat, "-s", $"{Width}x{Height}", "-framerate", Rate(Project.FramesPerSecond), "-i", "pipe:0"]);
         }
         else
         {
             Arguments.Add("-nostdin");
         }
 
-        Arguments.AddRange(Builder.Inputs);
+        if (Sound)
+        {
+            Arguments.AddRange(Builder.Inputs);
+        }
+
         if (Project.RenderThreads > 0)
         {
             Arguments.AddRange(["-filter_complex_threads", Number(Project.RenderThreads)]);
@@ -324,39 +400,71 @@ public sealed partial class FfmpegExportService
             Arguments.AddRange(["-map", "[VideoOut]"]);
         }
 
+        if (Plan.Sequence)
+        {
+            Arguments.AddRange(["-c:v", Encoder.Codec]);
+            if (Encoder.Codec == "mjpeg")
+            {
+                Arguments.AddRange(["-q:v", "2"]);
+            }
+
+            Arguments.AddRange(["-start_number", "1", "-f", "image2", SequencePattern(OutputPath)]);
+            if (AudioCopy)
+            {
+                Arguments.AddRange(["-map", "[AudioOut]", "-c:a", "pcm_s16le", "-ar", Number(Project.AudioSampleRate), "-ac", Number(AudioChannels(Project)), "-t", Number(Project.Duration), AudioCopyPath!]);
+            }
+
+            return Arguments;
+        }
+
         Arguments.AddRange(["-map", AudioCopy ? "[AudioMain]" : "[AudioOut]"]);
-        string Extension = Path.GetExtension(OutputPath).ToLowerInvariant();
+        string AudioCodec;
         if (AudioOnly)
         {
-            string Codec = Extension switch
+            AudioCodec = Extension switch
             {
                 ".wav" => "pcm_s16le",
                 ".flac" => "flac",
                 ".ogg" => "libvorbis",
                 _ => "libmp3lame"
             };
-            Arguments.AddRange(["-c:a", Codec]);
+            Arguments.AddRange(["-c:a", AudioCodec]);
         }
         else
         {
-            int VideoBitrate = Math.Max(500, (int)Math.Round(Project.VideoBitrateKbps * Preset.BitrateScale));
             Arguments.AddRange(["-c:v", Encoder.Codec]);
             AddEncoderArguments(Arguments, Encoder.Codec, Preset);
+            AddQuality(Arguments, Project, Preset, Encoder, Plan);
+            Arguments.AddRange(["-pix_fmt", OutputFormat(Encoder, Plan)]);
+            if (Encoder.Codec.StartsWith("hevc", StringComparison.Ordinal) || Encoder.Codec == "libx265")
+            {
+                Arguments.AddRange(["-tag:v", "hvc1"]);
+            }
 
-            Arguments.AddRange(["-b:v", $"{VideoBitrate}k", "-pix_fmt", "yuv420p"]);
+            if (Encoder.Codec == "libx265" && Plan.Hdr)
+            {
+                Arguments.AddRange(["-x265-params", $"hdr10=1:repeat-headers=1:colorprim=bt2020:transfer={Transfer}:colormatrix=bt2020nc:range=limited"]);
+            }
+
             if (Extension is ".mp4" or ".mov")
             {
                 Arguments.AddRange(["-movflags", "+faststart"]);
             }
 
-            Arguments.AddRange(["-c:a", Extension == ".webm" ? "libopus" : "aac"]);
-            if (Project.ColorSpace == "Rec. 709")
+            AudioCodec = Project.AudioCodec switch
             {
-                Arguments.AddRange(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]);
+                "PCM" when Extension is ".mov" or ".mkv" => "pcm_s16le",
+                "Opus" when Extension is not ".mov" => "libopus",
+                _ => Extension == ".webm" ? "libopus" : "aac"
+            };
+            Arguments.AddRange(["-c:a", AudioCodec]);
+            if (Plan.InputFormat != "bgra" && Project.ColorSpace != "sRGB")
+            {
+                Arguments.AddRange(["-colorspace", Matrix, "-color_primaries", Primaries, "-color_trc", Transfer]);
             }
         }
 
-        if (Extension is not ".wav" and not ".flac")
+        if (AudioCodec is not "pcm_s16le" and not "flac")
         {
             Arguments.AddRange(["-b:a", $"{Project.AudioBitrateKbps}k"]);
         }
@@ -371,21 +479,112 @@ public sealed partial class FfmpegExportService
         return Arguments;
     }
 
-    private static VideoEncoder ResolveConfiguredEncoder(ProjectState Project, string Extension)
+    private static string OutputFormat(VideoEncoder Encoder, DeliveryPlan Plan) => Encoder.Codec switch
     {
-        if (Extension == ".webm")
+        "prores_ks" => Plan.Alpha ? "yuva444p10le" : Plan.Family == "ProRes 4444" ? "yuv444p10le" : "yuv422p10le",
+        "png" or "tiff" => Plan.Alpha ? "rgba" : "rgb24",
+        "mjpeg" => "yuvj420p",
+        "libvpx-vp9" => Plan.Alpha ? "yuva420p" : "yuv420p",
+        _ when Plan.Deep => Encoder.Codec.StartsWith("lib", StringComparison.Ordinal) ? "yuv420p10le" : "p010le",
+        _ => "yuv420p"
+    };
+
+    private static void AddQuality(List<string> Arguments, ProjectState Project, ExportPreset Preset, VideoEncoder Encoder, DeliveryPlan Plan)
+    {
+        string Codec = Encoder.Codec;
+        if (Codec == "prores_ks")
         {
-            return VideoEncoder.Vp9;
+            Arguments.AddRange(["-profile:v", Plan.Family == "ProRes 4444" ? "4" : "2", "-vendor", "apl0"]);
+            return;
         }
 
-        return Project.EncoderPreference switch
+        string Bitrate = $"{Math.Max(500, (int)Math.Round(Project.VideoBitrateKbps * Preset.BitrateScale))}k";
+        string Quality = Number(Project.Quality);
+        string Mode = Project.RateControl;
+        if (Codec.Contains("nvenc", StringComparison.Ordinal))
         {
-            "NVIDIA NVENC" => VideoEncoder.Nvidia,
-            "Intel Quick Sync" => VideoEncoder.Intel,
-            "AMD AMF" => VideoEncoder.Amd,
-            _ => VideoEncoder.Cpu
-        };
+            Arguments.AddRange(Mode switch
+            {
+                "Constant quality" => ["-rc", "vbr", "-cq", Quality, "-b:v", "0"],
+                "Constant bitrate" => ["-rc", "cbr", "-b:v", Bitrate],
+                _ => ["-rc", "vbr", "-b:v", Bitrate]
+            });
+        }
+        else if (Codec.Contains("qsv", StringComparison.Ordinal))
+        {
+            Arguments.AddRange(Mode switch
+            {
+                "Constant quality" => ["-global_quality", Quality],
+                "Constant bitrate" => ["-b:v", Bitrate, "-maxrate", Bitrate],
+                _ => ["-b:v", Bitrate]
+            });
+        }
+        else if (Codec.Contains("amf", StringComparison.Ordinal))
+        {
+            Arguments.AddRange(Mode switch
+            {
+                "Constant quality" => ["-rc", "cqp", "-qp_i", Quality, "-qp_p", Quality],
+                "Constant bitrate" => ["-rc", "cbr", "-b:v", Bitrate],
+                _ => ["-rc", "vbr_peak", "-b:v", Bitrate]
+            });
+        }
+        else
+        {
+            Arguments.AddRange(Mode switch
+            {
+                "Constant quality" when Codec is "libvpx-vp9" or "libaom-av1" => ["-crf", Quality, "-b:v", "0"],
+                "Constant quality" => ["-crf", Quality],
+                "Constant bitrate" => ["-b:v", Bitrate, "-minrate", Bitrate, "-maxrate", Bitrate, "-bufsize", $"{Math.Max(1000, Project.VideoBitrateKbps * 2)}k"],
+                _ => ["-b:v", Bitrate]
+            });
+        }
+
+        string Profile = Project.CodecProfile.ToLowerInvariant();
+        if (Codec == "libx264" && (Plan.Deep || Profile is "baseline" or "main" or "high"))
+        {
+            Arguments.AddRange(["-profile:v", Plan.Deep ? "high10" : Profile]);
+        }
+        else if (Codec.StartsWith("hevc", StringComparison.Ordinal) && Plan.Deep)
+        {
+            Arguments.AddRange(["-profile:v", "main10"]);
+        }
     }
+
+    private static VideoEncoder ResolveConfiguredEncoder(ProjectState Project, DeliveryPlan Plan)
+    {
+        if (Plan.Sequence)
+        {
+            return Encoders[Plan.ImageCodec];
+        }
+
+        string[] Family = Candidates(Plan);
+        string Codec = Project.EncoderPreference switch
+        {
+            "NVIDIA NVENC" when !Plan.Deep && Family.Length > 1 => Family[1],
+            "Intel Quick Sync" when !Plan.Deep && Family.Length > 2 => Family[2],
+            "AMD AMF" when !Plan.Deep && Family.Length > 3 => Family[3],
+            _ => Family[0]
+        };
+        return Encoders.GetValueOrDefault(Codec) ?? new VideoEncoder(Codec, Codec);
+    }
+
+    private static string[] Candidates(DeliveryPlan Plan) => Plan.Family switch
+    {
+        "HEVC" => ["libx265", "hevc_nvenc", "hevc_qsv", "hevc_amf"],
+        "AV1" => ["libaom-av1", "av1_nvenc", "av1_qsv", "av1_amf"],
+        "VP9" => ["libvpx-vp9"],
+        "ProRes 422" or "ProRes 4444" => ["prores_ks"],
+        "Image" => ["png"],
+        _ => ["libx264", "h264_nvenc", "h264_qsv", "h264_amf"]
+    };
+
+    private static readonly Dictionary<string, VideoEncoder> Encoders = new[]
+    {
+        VideoEncoder.Cpu, VideoEncoder.Nvidia, VideoEncoder.Intel, VideoEncoder.Amd, VideoEncoder.Vp9,
+        new VideoEncoder("libx265", "CPU · x265"), new VideoEncoder("hevc_nvenc", "GPU · NVIDIA NVENC HEVC"), new VideoEncoder("hevc_qsv", "GPU · Intel Quick Sync HEVC"), new VideoEncoder("hevc_amf", "GPU · AMD AMF HEVC"),
+        new VideoEncoder("libaom-av1", "CPU · AV1"), new VideoEncoder("av1_nvenc", "GPU · NVIDIA NVENC AV1"), new VideoEncoder("av1_qsv", "GPU · Intel Quick Sync AV1"), new VideoEncoder("av1_amf", "GPU · AMD AMF AV1"),
+        new VideoEncoder("prores_ks", "CPU · ProRes"), new VideoEncoder("png", "PNG images"), new VideoEncoder("tiff", "TIFF images"), new VideoEncoder("mjpeg", "JPEG images")
+    }.ToDictionary(Encoder => Encoder.Codec);
 
     public static IReadOnlyList<double> FrameTimes(ProjectState Project)
     {
@@ -409,14 +608,14 @@ public sealed partial class FfmpegExportService
         return Number(FramesPerSecond);
     }
 
-    private static async Task RenderFramesAsync(ProjectState Project, Process Encoder, IProgress<double> Progress, ExportControl? Control, CancellationToken CancellationToken)
+    private static async Task RenderFramesAsync(ProjectState Project, Process Encoder, DeliveryPlan Plan, IProgress<double> Progress, ExportControl? Control, CancellationToken CancellationToken)
     {
         Dictionary<TimelineClip, GpuFrame?> Texts = await TextImagesAsync(Project);
         try
         {
             await Task.Run(() =>
             {
-                using OffscreenRenderer Renderer = new(Project, Texts, Nv12: true);
+                using OffscreenRenderer Renderer = new(Project, Texts, Nv12: Plan.InputFormat != "bgra", Deep: Plan.Deep, Alpha: Plan.Alpha);
                 IReadOnlyList<double> Times = FrameTimes(Project);
                 Stream Input = Encoder.StandardInput.BaseStream;
                 try
@@ -477,11 +676,15 @@ public sealed partial class FfmpegExportService
 
     private static void AddEncoderArguments(List<string> Arguments, string Encoder, ExportPreset Preset)
     {
-        if (Encoder == "libx264")
+        if (Encoder is "libx264" or "libx265")
         {
             Arguments.AddRange(["-preset", Preset.CpuPreset]);
         }
-        else if (Encoder == "h264_nvenc")
+        else if (Encoder == "libaom-av1")
+        {
+            Arguments.AddRange(["-cpu-used", Preset.Speed switch { ExportSpeed.Quality => "4", ExportSpeed.Balanced => "6", _ => "8" }, "-row-mt", "1", "-usage", Preset.Speed == ExportSpeed.Quality ? "good" : "realtime"]);
+        }
+        else if (Encoder is "h264_nvenc" or "hevc_nvenc" or "av1_nvenc")
         {
             string Speed = Preset.Speed switch
             {
@@ -492,7 +695,7 @@ public sealed partial class FfmpegExportService
             };
             Arguments.AddRange(["-preset", Speed, "-tune", "hq", "-multipass", "disabled"]);
         }
-        else if (Encoder == "h264_qsv")
+        else if (Encoder is "h264_qsv" or "hevc_qsv" or "av1_qsv")
         {
             string Speed = Preset.Speed switch
             {
@@ -503,7 +706,7 @@ public sealed partial class FfmpegExportService
             };
             Arguments.AddRange(["-preset", Speed]);
         }
-        else if (Encoder == "h264_amf")
+        else if (Encoder is "h264_amf" or "hevc_amf" or "av1_amf")
         {
             string Speed = Preset.Speed == ExportSpeed.Quality ? "quality" : Preset.Speed == ExportSpeed.Balanced ? "balanced" : "speed";
             Arguments.AddRange(["-quality", Speed, "-usage", "transcoding"]);
@@ -522,41 +725,42 @@ public sealed partial class FfmpegExportService
         }
     }
 
-    private static async Task<VideoEncoder> ResolveVideoEncoderAsync(ProjectState Project, string Extension, string FfmpegPath, CancellationToken CancellationToken)
+    private static async Task<VideoEncoder> ResolveVideoEncoderAsync(ProjectState Project, DeliveryPlan Plan, string FfmpegPath, CancellationToken CancellationToken)
     {
-        if (Extension == ".webm")
+        string[] Family = Candidates(Plan);
+        if (Plan.Sequence)
         {
-            return VideoEncoder.Vp9;
+            return Encoders[Plan.ImageCodec];
         }
 
-        if (Project.EncoderPreference == "CPU (libx264)")
+        VideoEncoder Cpu = Encoders[Family[0]];
+        if (Family.Length == 1 || Plan.Deep || Project.EncoderPreference.StartsWith("CPU", StringComparison.Ordinal))
         {
-            return VideoEncoder.Cpu;
+            return Cpu;
         }
 
-        if (Project.EncoderPreference == "Auto" && Project.CanvasWidth * Project.CanvasHeight <= Config.AutoCpuMaxPixels)
+        if (Project.EncoderPreference == "Auto" && Plan.Family != "AV1" && Project.CanvasWidth * Project.CanvasHeight <= Config.AutoCpuMaxPixels)
         {
-            return VideoEncoder.Cpu;
+            return Cpu;
         }
 
         IReadOnlyList<VideoEncoder> Available = await EncoderCache
-            .GetOrAdd(FfmpegPath, DetectHardwareEncodersAsync)
+            .GetOrAdd($"{FfmpegPath}|{Plan.Family}", _ => DetectHardwareEncodersAsync(FfmpegPath, Family[1..]))
             .WaitAsync(CancellationToken);
         if (Project.EncoderPreference == "Auto")
         {
-            return Available.FirstOrDefault() ?? VideoEncoder.Cpu;
+            return Available.FirstOrDefault() ?? Cpu;
         }
 
-        VideoEncoder Requested = ResolveConfiguredEncoder(Project, Extension);
+        VideoEncoder Requested = ResolveConfiguredEncoder(Project, Plan);
         return Available.FirstOrDefault(Encoder => Encoder.Codec == Requested.Codec)
             ?? throw new InvalidOperationException($"{Requested.DisplayName} is not available on this computer. Choose Auto or CPU in Project Settings.");
     }
 
-    private static async Task<IReadOnlyList<VideoEncoder>> DetectHardwareEncodersAsync(string FfmpegPath)
+    private static async Task<IReadOnlyList<VideoEncoder>> DetectHardwareEncodersAsync(string FfmpegPath, string[] Codecs)
     {
-        VideoEncoder[] Candidates = [VideoEncoder.Nvidia, VideoEncoder.Intel, VideoEncoder.Amd];
-        bool[] Results = await Task.WhenAll(Candidates.Select(Encoder => ProbeEncoderAsync(FfmpegPath, Encoder.Codec)));
-        return Candidates.Where((_, Index) => Results[Index]).ToList();
+        bool[] Results = await Task.WhenAll(Codecs.Select(Codec => ProbeEncoderAsync(FfmpegPath, Codec)));
+        return Codecs.Where((_, Index) => Results[Index]).Select(Codec => Encoders[Codec]).ToList();
     }
 
     private static async Task<bool> ProbeEncoderAsync(string FfmpegPath, string Encoder)

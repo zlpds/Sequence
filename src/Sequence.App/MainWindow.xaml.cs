@@ -523,7 +523,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        const string VideoFormats = "MP4 video|*.mp4|MOV video|*.mov|WebM video|*.webm";
+        const string VideoFormats = "MP4 video|*.mp4|MOV video|*.mov|WebM video|*.webm|MKV video|*.mkv|PNG image sequence|*.png|TIFF image sequence|*.tif|JPEG image sequence|*.jpg";
         const string AudioFormats = "MP3 audio|*.mp3|WAV audio|*.wav|FLAC audio|*.flac|Ogg Vorbis audio|*.ogg";
         bool HasPicture = ViewModel.Project.AllClips.Any(Clip => Clip.Kind != MediaKind.Audio);
         SaveFileDialog Dialog = new()
@@ -1084,6 +1084,7 @@ public partial class MainWindow : Window
             Make("save-template", "Save selection as a template", "Timeline", SaveTemplate, []),
             Make("export-captions", "Export captions", "File", ExportCaptionsToDialog, []),
             Make("graph-editor", "Graph editor", "Keyframes", ShowGraphEditor, ["Shift+F3"]),
+            Make("scopes", "Scopes", "View", ShowScopes, ["Ctrl+Shift+W"]),
             Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = ViewModel.StabilizeAsync(), []),
             Make("mask-rectangle", "Add a rectangle mask", "Effects", () => ViewModel.AddMask(ShapeKind.Rectangle), []),
             Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),
@@ -1122,6 +1123,22 @@ public partial class MainWindow : Window
         if (Dialog.ShowDialog(this) == true)
         {
             ViewModel.SaveTemplate(Dialog.FileName);
+        }
+    }
+
+    private ScopesWindow? ScopesPanel;
+
+    public void ShowScopes()
+    {
+        if (ScopesPanel is null)
+        {
+            ScopesPanel = new ScopesWindow(Engine) { Owner = this };
+            ScopesPanel.Closed += (_, _) => ScopesPanel = null;
+            ScopesPanel.Show();
+        }
+        else
+        {
+            ScopesPanel.Activate();
         }
     }
 

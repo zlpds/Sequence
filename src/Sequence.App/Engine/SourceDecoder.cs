@@ -200,7 +200,9 @@ internal sealed unsafe class SourceDecoder : IDisposable
         }
         else
         {
-            Texture = UploadSoftware(EvenWidth, EvenHeight);
+            bool Deep = Gpu.SupportsP010 && av_pix_fmt_desc_get((AVPixelFormat)Frame->format) is var Description && Description != null && Description->comp[0].depth > 8;
+            Texture = UploadSoftware(EvenWidth, EvenHeight, Deep);
+            Bits = Deep ? 10 : 8;
         }
 
         GpuFrame Result = new(Texture, Width, Height, Matrix(Bits, Height))
@@ -208,18 +210,26 @@ internal sealed unsafe class SourceDecoder : IDisposable
             Time = Time,
             Duration = Duration,
             Rotation = Rotation,
-            IsFirst = AtStart
+            IsFirst = AtStart,
+            Transfer = Frame->color_trc switch
+            {
+                AVColorTransferCharacteristic.SMPTE2084 => 1,
+                AVColorTransferCharacteristic.ARIBStdB67 => 2,
+                _ => 0
+            },
+            Wide = Frame->color_primaries == AVColorPrimaries.BT2020
         };
         AtStart = false;
         Position = Time;
         return Result;
     }
 
-    private D3D11Texture UploadSoftware(int Width, int Height)
+    private D3D11Texture UploadSoftware(int Width, int Height, bool Deep)
     {
-        Scaler = sws_getCachedContext(Scaler, Frame->width, Frame->height, (AVPixelFormat)Frame->format, Width, Height, AVPixelFormat.NV12, SwsFlags.Bilinear, null, null, null);
-        Texture2DDescription Description = new(Vortice.DXGI.Format.NV12, (uint)Width, (uint)Height, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Write);
-        if (Upload is null || Upload.Description.Width != Width || Upload.Description.Height != Height)
+        Format Layout = Deep ? Vortice.DXGI.Format.P010 : Vortice.DXGI.Format.NV12;
+        Scaler = sws_getCachedContext(Scaler, Frame->width, Frame->height, (AVPixelFormat)Frame->format, Width, Height, Deep ? AVPixelFormat.P010le : AVPixelFormat.NV12, SwsFlags.Bilinear, null, null, null);
+        Texture2DDescription Description = new(Layout, (uint)Width, (uint)Height, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Write);
+        if (Upload is null || Upload.Description.Width != Width || Upload.Description.Height != Height || Upload.Description.Format != Layout)
         {
             Upload?.Dispose();
             Upload = Gpu.Device.CreateTexture2D(Description);
@@ -235,7 +245,7 @@ internal sealed unsafe class SourceDecoder : IDisposable
         }
 
         Gpu.Context.Unmap(Upload, 0);
-        D3D11Texture Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(Vortice.DXGI.Format.NV12, (uint)Width, (uint)Height, 1, 1, BindFlags.ShaderResource));
+        D3D11Texture Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(Layout, (uint)Width, (uint)Height, 1, 1, BindFlags.ShaderResource));
         Gpu.Context.CopyResource(Texture, Upload);
         return Texture;
     }

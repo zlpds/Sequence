@@ -29,6 +29,14 @@ public sealed class ProjectState : ObservableObject
     private double? RangeOutValue;
     private string? CoverImageValue;
     private string CaptionExportValue = "Burn in";
+    private string VideoCodecValue = "H.264";
+    private string CodecProfileValue = "Auto";
+    private string RateControlValue = "Variable bitrate";
+    private int QualityValue = 20;
+    private int BitDepthValue = 8;
+    private double ExportFrameRateValue;
+    private string AudioCodecValue = "Auto";
+    private bool ExportAlphaValue;
 
     [JsonPropertyOrder(-1)]
     public int FormatVersion
@@ -53,6 +61,57 @@ public sealed class ProjectState : ObservableObject
         get => Name;
         set => SetField(ref Name, value);
     }
+
+    public string VideoCodec
+    {
+        get => VideoCodecValue;
+        set => SetField(ref VideoCodecValue, value);
+    }
+
+    public string CodecProfile
+    {
+        get => CodecProfileValue;
+        set => SetField(ref CodecProfileValue, value);
+    }
+
+    public string RateControl
+    {
+        get => RateControlValue;
+        set => SetField(ref RateControlValue, value);
+    }
+
+    public int Quality
+    {
+        get => QualityValue;
+        set => SetField(ref QualityValue, Math.Clamp(value, 0, 51));
+    }
+
+    public int BitDepth
+    {
+        get => BitDepthValue;
+        set => SetField(ref BitDepthValue, value >= 10 ? 10 : 8);
+    }
+
+    public double ExportFrameRate
+    {
+        get => ExportFrameRateValue;
+        set => SetField(ref ExportFrameRateValue, Math.Max(0, value));
+    }
+
+    public string AudioCodec
+    {
+        get => AudioCodecValue;
+        set => SetField(ref AudioCodecValue, value);
+    }
+
+    public bool ExportAlpha
+    {
+        get => ExportAlphaValue;
+        set => SetField(ref ExportAlphaValue, value);
+    }
+
+    [JsonIgnore]
+    public bool IsHdr => ColorSpace is "Rec. 2020 PQ" or "Rec. 2020 HLG";
 
     public string CaptionExport
     {
@@ -84,6 +143,14 @@ public sealed class ProjectState : ObservableObject
         Target.PreviewQuality = PreviewQuality;
         Target.UseProxies = UseProxies;
         Target.CaptionExport = CaptionExport;
+        Target.VideoCodec = VideoCodec;
+        Target.CodecProfile = CodecProfile;
+        Target.RateControl = RateControl;
+        Target.Quality = Quality;
+        Target.BitDepth = BitDepth;
+        Target.ExportFrameRate = ExportFrameRate;
+        Target.AudioCodec = AudioCodec;
+        Target.ExportAlpha = ExportAlpha;
     }
 
     public int CanvasWidth

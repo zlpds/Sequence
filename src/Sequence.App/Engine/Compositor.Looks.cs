@@ -75,7 +75,14 @@ internal sealed partial class Compositor
         float2 PixelSize() { return 1 / Info.xy; }
         """;
 
-    private const string LookSource = LookHeader + """
+    private const string LookSource = ColorFunctions + LookHeader + """
+
+        float4 Display(Vertex In) : SV_Target
+        {
+            float4 Color = Here(In);
+            float3 Nits = mul(Narrow, ToNits(Color.rgb, P(0)));
+            return float4(FromNits(Shoulder(Nits), 0), 1);
+        }
 
         float4 Plain(Vertex In) : SV_Target { return Here(In); }
 
@@ -401,7 +408,7 @@ internal sealed partial class Compositor
 
     private void CreateLooks(ID3D11Device Device)
     {
-        foreach (string Entry in new[] { "Plain", "Over", "Blur", "Bright", "AddMix", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Grade", "Lut", "Key", "Mask", "Shape", "Matte", "Blend" })
+        foreach (string Entry in new[] { "Display", "Plain", "Over", "Blur", "Bright", "AddMix", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Grade", "Lut", "Key", "Mask", "Shape", "Matte", "Blend" })
         {
             LookShaders[Entry] = Device.CreatePixelShader(Compiler.Compile(LookSource, Entry, "Looks.hlsl", "ps_4_0").ToArray());
         }
@@ -813,11 +820,23 @@ internal sealed partial class Compositor
             Paths++;
         }
 
-        Values.Fill = Premultiplied(Style.Fill, Style.FillOpacity);
-        Values.Stroke = Premultiplied(Style.Stroke, 1);
+        Values.Fill = Premultiplied(Style.Fill, Style.FillOpacity, Output);
+        Values.Stroke = Premultiplied(Style.Stroke, 1, Output);
         Values.Extra = new Vector4((float)(Style.StrokeWidth * Canvas.ScaleX * Layer.Clip.ValueAt("Zoom", Layer.Local, Layer.Clip.Zoom)), Paths, 0, 0);
         Gpu.Context.UpdateSubresource(in Values, ShapeConstants);
         Pass("Shape", Work.Target, [], null);
+    }
+
+    private static Vector4 Premultiplied(string Hex, double Opacity, int Output)
+    {
+        Vector4 Plain = Premultiplied(Hex, Opacity);
+        if (Output == 0 || Plain.W <= 0)
+        {
+            return Plain;
+        }
+
+        Vector3 Encoded = HdrColor.Encode(new Vector3(Plain.X, Plain.Y, Plain.Z) / Plain.W, Output);
+        return new Vector4(Encoded * Plain.W, Plain.W);
     }
 
     private static Vector4 Premultiplied(string Hex, double Opacity)
@@ -925,7 +944,7 @@ internal sealed partial class Compositor
         {
             try
             {
-                string Wrapped = LookHeader + "\n#line 1 \"" + Definition.Kind + "\"\n" + Code + "\nfloat4 PluginMain(Vertex In) : SV_Target { return Effect(UvOf(In), Here(In)); }\n";
+                string Wrapped = ColorFunctions + LookHeader + "\n#line 1 \"" + Definition.Kind + "\"\n" + Code + "\nfloat4 PluginMain(Vertex In) : SV_Target { return Effect(UvOf(In), Here(In)); }\n";
                 Shader = Gpu.Device.CreatePixelShader(Compiler.Compile(Wrapped, "PluginMain", $"{Definition.Kind}.hlsl", "ps_4_0").ToArray());
             }
             catch (Exception Error) when (Error is SharpGen.Runtime.SharpGenException or InvalidOperationException)

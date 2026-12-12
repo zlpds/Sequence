@@ -19,7 +19,7 @@ internal sealed class OffscreenRenderer : IDisposable
     private readonly ID3D11RenderTargetView? ChromaTarget;
     private readonly ID3D11Texture2D[][] Staging = new ID3D11Texture2D[Ring][];
 
-    public OffscreenRenderer(ProjectState Project, IReadOnlyDictionary<TimelineClip, GpuFrame?> Texts, bool AllowHardware = true, bool Nv12 = false)
+    public OffscreenRenderer(ProjectState Project, IReadOnlyDictionary<TimelineClip, GpuFrame?> Texts, bool AllowHardware = true, bool Nv12 = false, bool Deep = false, bool Alpha = false)
     {
         if (!Gpu.Start())
         {
@@ -27,19 +27,21 @@ internal sealed class OffscreenRenderer : IDisposable
         }
 
         this.Project = Project;
-        this.Nv12 = Nv12;
+        this.Nv12 = Nv12 && !Alpha;
+        this.Deep = this.Nv12 && (Deep || Compositor.OutputOf(Project) > 0);
+        Nv12 = this.Nv12;
         Width = Project.CanvasWidth + (Project.CanvasWidth & 1);
         Height = Project.CanvasHeight + (Project.CanvasHeight & 1);
         Frames = new FrameServer(Config.ExportCacheMegabytes * 1024L * 1024, ThreadPriority.BelowNormal) { AllowHardware = AllowHardware };
-        Compositor = new Compositor(Frames) { TextImage = Clip => Texts.GetValueOrDefault(Clip) };
+        Compositor = new Compositor(Frames) { TextImage = Clip => Texts.GetValueOrDefault(Clip), Transparent = Alpha };
         ID3D11Device Device = Gpu.Device;
-        Canvas = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+        Canvas = Device.CreateTexture2D(new Texture2DDescription(this.Deep ? Format.R16G16B16A16_Float : Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
         Target = Device.CreateRenderTargetView(Canvas);
         CanvasView = Device.CreateShaderResourceView(Canvas);
         if (Nv12)
         {
-            Luma = Device.CreateTexture2D(new Texture2DDescription(Format.R8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget));
-            Chroma = Device.CreateTexture2D(new Texture2DDescription(Format.R8G8_UNorm, (uint)Width / 2, (uint)Height / 2, 1, 1, BindFlags.RenderTarget));
+            Luma = Device.CreateTexture2D(new Texture2DDescription(this.Deep ? Format.R16_UNorm : Format.R8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget));
+            Chroma = Device.CreateTexture2D(new Texture2DDescription(this.Deep ? Format.R16G16_UNorm : Format.R8G8_UNorm, (uint)Width / 2, (uint)Height / 2, 1, 1, BindFlags.RenderTarget));
             LumaTarget = Device.CreateRenderTargetView(Luma);
             ChromaTarget = Device.CreateRenderTargetView(Chroma);
         }
@@ -59,7 +61,8 @@ internal sealed class OffscreenRenderer : IDisposable
     public int Height { get; }
     public string? DecodeError => Frames.LastError;
     public bool Nv12 { get; }
-    public int FrameBytes => Nv12 ? Width * Height * 3 / 2 : Width * Height * 4;
+    public bool Deep { get; }
+    public int FrameBytes => Nv12 ? Width * Height * 3 / 2 * (Deep ? 2 : 1) : Width * Height * 4;
 
     public static Dictionary<TimelineClip, GpuFrame?> RasterizeTexts(ProjectState Project)
     {
@@ -145,7 +148,7 @@ internal sealed class OffscreenRenderer : IDisposable
         Compositor.Render(Project, Layers, Target, Width, Height, (Clip, SourceTime) => Fetched.GetValueOrDefault((Clip, SourceTime)));
         if (Nv12)
         {
-            Compositor.Split(CanvasView, LumaTarget!, ChromaTarget!, Width, Height, Project.ColorSpace == "Rec. 709");
+            Compositor.Split(CanvasView, LumaTarget!, ChromaTarget!, Width, Height, Compositor.OutputOf(Project) > 0 ? "2020" : Project.ColorSpace == "Rec. 709" ? "709" : "601", Deep ? 10 : 8);
         }
     }
 
@@ -184,7 +187,12 @@ internal sealed class OffscreenRenderer : IDisposable
             try
             {
                 Texture2DDescription Description = Plane.Description;
-                int Row = (int)Description.Width * (Description.Format == Format.B8G8R8A8_UNorm ? 4 : Description.Format == Format.R8G8_UNorm ? 2 : 1);
+                int Row = (int)Description.Width * Description.Format switch
+                {
+                    Format.B8G8R8A8_UNorm or Format.R16G16_UNorm => 4,
+                    Format.R8G8_UNorm or Format.R16_UNorm => 2,
+                    _ => 1
+                };
                 fixed (byte* Destination = Buffer)
                 {
                     for (int Line = 0; Line < Description.Height; Line++)

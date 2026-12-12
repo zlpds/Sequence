@@ -58,13 +58,17 @@ public partial class ProjectSettingsWindow : Window
         }
 
         uint VideoKbps = (uint)Math.Max(500, Math.Round(Project.VideoBitrateKbps * ViewModel.SelectedPreset.BitrateScale));
+        string Codec = Project.IsHdr && Project.VideoCodec == "H.264" ? "HEVC (HDR needs it)" : Project.VideoCodec;
         Summary.Text = string.Join("  ·  ", new[]
         {
-            Project.FormatLabel,
-            $"H.264 ({Project.EncoderPreference}), VP9 for WebM",
-            $"{VideoKbps:N0} kb/s video",
-            $"AAC {Project.AudioBitrateKbps} kb/s, {Project.AudioSampleRate / 1000.0:0.#} kHz {Project.ChannelLayout}",
+            Project.ExportFrameRate > 0 ? Project.FormatLabel.Replace($"{Project.FramesPerSecond:0.###} fps", $"{Project.ExportFrameRate:0.###} fps") : Project.FormatLabel,
+            $"{Codec}{(Project.CodecProfile != "Auto" && Codec == "H.264" ? $" {Project.CodecProfile}" : "")} ({Project.EncoderPreference}), VP9 for WebM",
+            Project.IsHdr || Project.BitDepth == 10 || Codec.StartsWith("ProRes", StringComparison.Ordinal) ? "10-bit" : "8-bit",
+            Codec.StartsWith("ProRes", StringComparison.Ordinal) ? "" : Project.RateControl == "Constant quality" ? $"constant quality {Project.Quality}" : $"{VideoKbps:N0} kb/s {Project.RateControl.ToLowerInvariant()}",
+            $"{(Project.AudioCodec == "Auto" ? "AAC" : Project.AudioCodec)} {Project.AudioBitrateKbps} kb/s, {Project.AudioSampleRate / 1000.0:0.#} kHz {Project.ChannelLayout}",
             Project.ColorSpace,
+            Project.ExportAlpha ? "with transparency" : "",
+            Project.Tracks.Any(Track => Track.IsCaptions) ? $"captions {Project.CaptionExport.ToLowerInvariant()}" : "",
             ViewModel.ExportAudioCopy ? "plus a WAV of the sound" : ""
         }.Where(Part => Part.Length > 0));
 
