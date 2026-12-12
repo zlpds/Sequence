@@ -147,11 +147,11 @@ public static class Config
 
     public static readonly IReadOnlyList<PlatformPreset> PlatformPresets =
     [
-        new("Widescreen 1080p", "YouTube and most players", 1920, 1080, 30, 8_000, 384),
-        new("Vertical short", "Shorts, Reels, TikTok", 1080, 1920, 30, 10_000, 256),
-        new("Portrait 4:5", "Instagram and Facebook feed", 1080, 1350, 30, 8_000, 256),
-        new("Square", "Feeds and ads", 1080, 1080, 30, 8_000, 256),
-        new("4K UHD", "Masters and big screens", 3840, 2160, 30, 45_000, 384),
+        new("Widescreen 1080p", "YouTube and most players", 1920, 1080, 60, 12_000, 384),
+        new("Vertical short", "Shorts, Reels, TikTok", 1080, 1920, 60, 12_000, 256),
+        new("Portrait 4:5", "Instagram and Facebook feed", 1080, 1350, 60, 10_000, 256),
+        new("Square", "Feeds and ads", 1080, 1080, 60, 10_000, 256),
+        new("4K UHD", "Masters and big screens", 3840, 2160, 60, 68_000, 384),
         new("Cinema 2.39:1", "Letterboxed scope look", 1920, 804, 24, 8_000, 384)
     ];
 }

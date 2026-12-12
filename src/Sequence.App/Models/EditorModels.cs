@@ -12,8 +12,8 @@ public sealed class ProjectState : ObservableObject
     private string Name = "Untitled";
     private int Width = 1920;
     private int Height = 1080;
-    private double FrameRate = 30;
-    private int VideoBitrate = 8_000;
+    private double FrameRate = 60;
+    private int VideoBitrate = 12_000;
     private int AudioBitrate = 384;
     private int SampleRate = 48_000;
     private string ChannelLayoutValue = "Stereo";

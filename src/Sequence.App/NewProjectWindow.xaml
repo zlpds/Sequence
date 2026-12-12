@@ -46,7 +46,14 @@
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
                                     <TextBlock Text="{Binding Category}" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                    <TextBlock Text="{Binding SizeLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextDimBrush}" Margin="0,2,0,0" />
+                                    <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextDimBrush}" Margin="0,2,0,0">
+                                        <TextBlock.Text>
+                                            <MultiBinding StringFormat="{}{0} · {1:0.##} fps">
+                                                <Binding Path="SizeLabel" />
+                                                <Binding Path="FramesPerSecond" />
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
                                 </StackPanel>
                             </DockPanel>
                         </DataTemplate>
