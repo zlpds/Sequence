@@ -106,6 +106,19 @@ public static class Program
             Editor.AddEffect("AudioEq");
             Pump(500);
             Render(Window, Path.ChangeExtension(Arguments[0], ".audio.png"));
+            Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Text);
+            Editor.SelectedClip.Animation.Add(new PropertyKeyframe("Opacity", 0, 0));
+            Editor.SelectedClip.Animation.Add(new PropertyKeyframe("Opacity", 1.5, 1, KeyEasing.Bezier, 0.5, 0, 0.5, 0));
+            Editor.SelectedClip.Animation.Add(new PropertyKeyframe("Opacity", 4, 0.4));
+            Render(new GraphEditorWindow(Editor) { Width = 900, Height = 520 }, Path.ChangeExtension(Arguments[0], ".graph.png"));
+            Render(new ScopesWindow((PlaybackEngine)typeof(MainWindow).GetField("Engine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Window)!), Path.ChangeExtension(Arguments[0], ".scopes.png"));
+            Render(new TemplateWindow(Editor), Path.ChangeExtension(Arguments[0], ".templates.png"));
+            Editor.AddBus();
+            AudioBus Bus = Editor.Project.Buses[0];
+            Bus.Effects.Add(new ClipEffect { Kind = "AudioReverb" });
+            Render(new BusEffectsWindow(Editor, Bus.Effects, Bus.Name), Path.ChangeExtension(Arguments[0], ".bus.png"));
+            Pump(300);
+            Render(Window, Path.ChangeExtension(Arguments[0], ".mixer.png"));
         }
 
         Render(new FormatWindow(Editor), Path.ChangeExtension(Arguments[0], ".format.png"));

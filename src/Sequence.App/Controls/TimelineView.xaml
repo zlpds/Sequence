@@ -48,7 +48,7 @@
         </Grid.ColumnDefinitions>
 
         <Border Grid.ColumnSpan="2" Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-            <DockPanel Margin="6,0" LastChildFill="False">
+            <DockPanel Margin="6,0">
                 <TextBlock Text="{Binding PlayheadLabel}" FontFamily="{StaticResource MonoFont}" FontSize="15" Margin="6,0,14,0" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
                 <Button Content="&#xE7A7;" Style="{StaticResource IconButton}" ToolTip="Undo (Ctrl+Z)" Click="UndoClick" IsEnabled="{Binding CanUndo}" />
                 <Button Content="&#xE7A6;" Style="{StaticResource IconButton}" ToolTip="Redo (Ctrl+Shift+Z)" Click="RedoClick" IsEnabled="{Binding CanRedo}" />
@@ -76,8 +76,6 @@
                 </ToggleButton>
 
                 <Button DockPanel.Dock="Right" Content="&#xE9A6;" Style="{StaticResource IconButton}" ToolTip="Zoom to fit (Shift+Z)" Click="ZoomFitClick" />
-                <TextBox x:Name="Search" DockPanel.Dock="Right" Width="180" Height="24" Margin="8,0" VerticalContentAlignment="Center"
-                         ToolTip="Find clips, text and markers. Enter jumps to the next match (Ctrl+F)" AutomationProperties.Name="Find on the timeline" KeyDown="SearchKeyDown" />
                 <Button DockPanel.Dock="Right" Content="&#xE8A3;" Style="{StaticResource IconButton}" ToolTip="Zoom in (+)" Click="ZoomInClick" />
                 <Slider DockPanel.Dock="Right" Width="120" VerticalAlignment="Center" Margin="4,0" AutomationProperties.Name="Timeline zoom"
                         Minimum="{Binding MinimumZoomLevel, Mode=OneTime}" Maximum="{Binding MaximumZoomLevel, Mode=OneTime}" Value="{Binding ZoomLevel}" />
@@ -89,6 +87,8 @@
                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="Auto" Padding="8,0" ToolTip="Add a video track" Click="AddVideoTrackClick">
                     <TextBlock Text="+ Video track" FontFamily="{StaticResource UiFont}" FontSize="11" />
                 </Button>
+                <TextBox x:Name="Search" MinWidth="80" MaxWidth="180" Height="24" Margin="8,0" HorizontalAlignment="Right" VerticalContentAlignment="Center"
+                         ToolTip="Find clips, text and markers. Enter jumps to the next match (Ctrl+F)" AutomationProperties.Name="Find on the timeline" KeyDown="SearchKeyDown" />
             </DockPanel>
         </Border>
 
