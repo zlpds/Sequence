@@ -7,7 +7,7 @@ namespace Sequence.App.Services;
 public static class MotionTracker
 {
     private const int WorkingWidth = 480;
-    private const int Patch = 10;
+    private const int Patch = 15;
     private const int Search = 28;
 
     public sealed record Frames(int Width, int Height, IReadOnlyList<byte[]> Pictures);
@@ -68,9 +68,20 @@ public static class MotionTracker
         List<(double X, double Y)?> Path = [(StartX, StartY)];
         double X = StartX * Clip.Width;
         double Y = StartY * Clip.Height;
+        (double X, double Y) Velocity = (0, 0);
+        (byte[] Picture, double X, double Y) Reference = (Clip.Pictures[0], X, Y);
         for (int Index = 1; Index < Clip.Pictures.Count; Index++)
         {
-            if (Step(Clip.Pictures[Index - 1], Clip.Pictures[Index], Clip.Width, Clip.Height, X, Y) is not { } Found)
+            double GuessX = X + Velocity.X;
+            double GuessY = Y + Velocity.Y;
+            (double X, double Y, double Score)? Found = Match(Reference.Picture, Reference.X, Reference.Y, Clip.Pictures[Index], Clip.Width, Clip.Height, GuessX, GuessY);
+            if (Found is not { Score: >= 0.8 } && Reference.Picture != Clip.Pictures[Index - 1])
+            {
+                Reference = (Clip.Pictures[Index - 1], X, Y);
+                Found = Match(Reference.Picture, Reference.X, Reference.Y, Clip.Pictures[Index], Clip.Width, Clip.Height, GuessX, GuessY);
+            }
+
+            if (Found is not { Score: >= 0.5 } Hit)
             {
                 for (int Rest = Index; Rest < Clip.Pictures.Count; Rest++)
                 {
@@ -80,18 +91,21 @@ public static class MotionTracker
                 break;
             }
 
-            (X, Y) = Found;
+            Velocity = (Hit.X - X, Hit.Y - Y);
+            (X, Y) = (Hit.X, Hit.Y);
             Path.Add((X / Clip.Width, Y / Clip.Height));
         }
 
         return Path;
     }
 
-    private static (double X, double Y)? Step(byte[] Before, byte[] After, int Width, int Height, double X, double Y)
+    private static (double X, double Y, double Score)? Match(byte[] Reference, double ReferenceX, double ReferenceY, byte[] After, int Width, int Height, double GuessX, double GuessY)
     {
-        int CentreX = (int)Math.Round(X);
-        int CentreY = (int)Math.Round(Y);
-        if (CentreX < Patch || CentreY < Patch || CentreX >= Width - Patch || CentreY >= Height - Patch)
+        int FromX = (int)Math.Round(ReferenceX);
+        int FromY = (int)Math.Round(ReferenceY);
+        int CentreX = (int)Math.Round(GuessX);
+        int CentreY = (int)Math.Round(GuessY);
+        if (!Inside(FromX, FromY, Width, Height) || !Inside(CentreX, CentreY, Width, Height))
         {
             return null;
         }
@@ -105,10 +119,11 @@ public static class MotionTracker
             {
                 int CandidateX = CentreX + OffsetX;
                 int CandidateY = CentreY + OffsetY;
-                double Score = CandidateX < Patch || CandidateY < Patch || CandidateX >= Width - Patch || CandidateY >= Height - Patch
-                    ? double.NegativeInfinity
-                    : Correlation(Before, After, Width, CentreX, CentreY, CandidateX, CandidateY);
+                double Score = Inside(CandidateX, CandidateY, Width, Height)
+                    ? Correlation(Reference, After, Width, FromX, FromY, CandidateX, CandidateY)
+                    : double.NegativeInfinity;
                 Scores[OffsetY + Search, OffsetX + Search] = Score;
+                Score -= 0.002 * Math.Sqrt(OffsetX * OffsetX + OffsetY * OffsetY);
                 if (Score > Best)
                 {
                     Best = Score;
@@ -117,17 +132,15 @@ public static class MotionTracker
             }
         }
 
-        if (Best < 0.5)
-        {
-            return null;
-        }
-
         int GridX = Where.X - CentreX + Search;
         int GridY = Where.Y - CentreY + Search;
-        double FineX = Refine(GridX > 0 ? Scores[GridY, GridX - 1] : Best, Best, GridX < Search * 2 ? Scores[GridY, GridX + 1] : Best);
-        double FineY = Refine(GridY > 0 ? Scores[GridY - 1, GridX] : Best, Best, GridY < Search * 2 ? Scores[GridY + 1, GridX] : Best);
-        return (Where.X + FineX + (X - CentreX), Where.Y + FineY + (Y - CentreY));
+        double Peak = Scores[GridY, GridX];
+        double FineX = Refine(GridX > 0 ? Scores[GridY, GridX - 1] : Peak, Peak, GridX < Search * 2 ? Scores[GridY, GridX + 1] : Peak);
+        double FineY = Refine(GridY > 0 ? Scores[GridY - 1, GridX] : Peak, Peak, GridY < Search * 2 ? Scores[GridY + 1, GridX] : Peak);
+        return (Where.X + FineX + (ReferenceX - FromX), Where.Y + FineY + (ReferenceY - FromY), Peak);
     }
+
+    private static bool Inside(int X, int Y, int Width, int Height) => X >= Patch && Y >= Patch && X < Width - Patch && Y < Height - Patch;
 
     private static double Refine(double Left, double Middle, double Right)
     {

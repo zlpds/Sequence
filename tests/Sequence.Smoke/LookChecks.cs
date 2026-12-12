@@ -117,12 +117,54 @@ internal static class LookChecks
         TimelineClip Saved = Copy.Tracks[1].Clips[0];
         Check(Saved.Effects.Count == 2 && Saved.Masks.Count == 1 && Copy.Tracks[0].Clips[0].Shape?.Width == 100 && Saved.Effects[0].Value("Radius") == 6, "Effects, masks and shapes should survive saving");
 
+        await CheckTrackingAsync(Ffmpeg, Folder);
+
         string Output = Path.Combine(Folder, "looks.mp4");
         Stopwatch Timer = Stopwatch.StartNew();
         Project.EncoderPreference = "CPU (libx264)";
         await new FfmpegExportService().ExportAsync(Project, Output, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None);
         Check(new FileInfo(Output).Length > 1000, "A project with effects, masks and shapes should export");
         Console.WriteLine($"Looks exported in {Timer.Elapsed.TotalSeconds:0.00}s");
+    }
+
+    private static async Task CheckTrackingAsync(string Ffmpeg, string Folder)
+    {
+        string Background = Path.Combine(Folder, "track-background.png");
+        string Patch = Path.Combine(Folder, "track-patch.png");
+        string Moving = Path.Combine(Folder, "moving.mp4");
+        string Shaky = Path.Combine(Folder, "shaky.mp4");
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360", "-frames:v", "1", Background);
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc=s=80x80", "-frames:v", "1", Patch);
+        await Run(Ffmpeg, "-y", "-loop", "1", "-i", Background, "-loop", "1", "-i", Patch, "-filter_complex", "[0][1]overlay=x='100+t*120':y='140+t*20',format=yuv420p",
+            "-t", "2", "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", Moving);
+        await Run(Ffmpeg, "-y", "-loop", "1", "-i", Background, "-vf", "crop=600:320:'20+10*sin(t*20)':'20+8*cos(t*17)',format=yuv420p",
+            "-t", "2", "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", Shaky);
+
+        MotionTracker.Frames Frames = await MotionTracker.ReadAsync(Moving, 0, 2, 30, CancellationToken.None);
+        Check(Frames.Pictures.Count >= 58, $"Tracking should read every frame, got {Frames.Pictures.Count}");
+        List<PathPoint> Box = ClipMask.Rectangle(100 / 640.0, 140 / 360.0, 180 / 640.0, 220 / 360.0);
+        List<PathKey> Keys = MotionTracker.TrackMask(Frames, Box, 0, 30);
+        Check(Keys.Count >= 58, $"The mask should be tracked through the whole clip, got {Keys.Count} keys");
+        PathKey Late = Keys.First(Key => Math.Abs(Key.Time - 1.5) < 0.02);
+        double CentreX = Late.Points.Average(Point => Point.X) * 640;
+        double CentreY = Late.Points.Average(Point => Point.Y) * 360;
+        Check(Math.Abs(CentreX - 320) < 4 && Math.Abs(CentreY - 210) < 4, $"A tracked mask should follow the subject to (320, 210), it reached ({CentreX:0.0}, {CentreY:0.0})");
+
+        MotionTracker.Frames Shake = await MotionTracker.ReadAsync(Shaky, 0, 2, 30, CancellationToken.None);
+        List<(double Local, double X, double Y, double Turn)> Corrections = MotionTracker.Steady(Shake, 0, 30);
+        double[] Expected = Corrections.Select(Item => 10 * Math.Sin(20 * Item.Local)).ToArray();
+        double[] Found = Corrections.Select(Item => Item.X * 600).ToArray();
+        double Match = Correlation(Expected, Found);
+        Check(Match > 0.9, $"Stabilizing should counter the shake, the correction only matches it by {Match:0.00}");
+    }
+
+    private static double Correlation(double[] Left, double[] Right)
+    {
+        double MeanLeft = Left.Average();
+        double MeanRight = Right.Average();
+        double Top = Left.Zip(Right, (A, B) => (A - MeanLeft) * (B - MeanRight)).Sum();
+        double Bottom = Math.Sqrt(Left.Sum(A => (A - MeanLeft) * (A - MeanLeft)) * Right.Sum(B => (B - MeanRight) * (B - MeanRight)));
+        return Bottom == 0 ? 0 : Top / Bottom;
     }
 
     private static ClipEffect Effect(string Kind, params (string Name, double Value)[] Values) =>
