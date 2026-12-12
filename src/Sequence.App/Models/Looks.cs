@@ -9,6 +9,7 @@ public sealed class ClipEffect : ObservableObject
     private bool EnabledValue = true;
 
     public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid LinkId { get; set; }
     public string Kind { get; set; } = "";
     public Dictionary<string, double> Values { get; set; } = [];
     public string Path { get; set; } = "";
@@ -28,9 +29,19 @@ public sealed class ClipEffect : ObservableObject
 
     public string Key(string Name) => $"fx:{Id:N}:{Name}";
 
+    public void Follow(ClipEffect Source)
+    {
+        Enabled = Source.Enabled;
+        Values = new Dictionary<string, double>(Source.Values);
+        Path = Source.Path;
+        LimitToMask = Source.LimitToMask;
+        Curves = Source.Curves.ToDictionary(Pair => Pair.Key, Pair => Pair.Value.ToList());
+    }
+
     public ClipEffect Copy() => new()
     {
         Id = Id,
+        LinkId = LinkId,
         Kind = Kind,
         Enabled = Enabled,
         Values = new Dictionary<string, double>(Values),

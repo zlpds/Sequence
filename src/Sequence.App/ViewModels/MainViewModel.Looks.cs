@@ -30,7 +30,8 @@ public sealed partial class MainViewModel
         {
             foreach (ClipEffect Effect in Clip.Effects)
             {
-                EffectViews.Add(new EffectView(this, Clip, Effect));
+                int Linked = LinkedCount(Effect);
+                EffectViews.Add(new EffectView(this, Clip, Effect) { SharedLabel = Linked == 0 ? "" : $"Shared with {Linked} other clip{(Linked == 1 ? "" : "s")}" });
             }
 
             foreach (ClipMask Mask in Clip.Masks)
@@ -122,6 +123,7 @@ public sealed partial class MainViewModel
             {
                 Change(Effect);
                 Clip.NotifyLook();
+                Propagate(Effect);
             });
         }
     }
@@ -132,7 +134,132 @@ public sealed partial class MainViewModel
         {
             Effect.Curves[Channel] = Points;
             Clip.NotifyLook();
+            Propagate(Effect);
         }
+    }
+
+    internal void Propagate(ClipEffect Source)
+    {
+        if (Source.LinkId == Guid.Empty)
+        {
+            return;
+        }
+
+        foreach (TimelineClip Other in Project.EveryClip.Where(CanEdit))
+        {
+            foreach (ClipEffect Twin in Other.Effects.Where(Effect => Effect.LinkId == Source.LinkId && Effect != Source))
+            {
+                Twin.Follow(Source);
+                Other.NotifyLook();
+            }
+        }
+    }
+
+    internal void PropagateScoped(string Property)
+    {
+        if (TimelineClip.IsScoped(Property) && Property.StartsWith("fx:", StringComparison.Ordinal) && SelectedClip?.Effects.FirstOrDefault(Effect => Property.Contains(Effect.Id.ToString("N"), StringComparison.Ordinal)) is { } Effect)
+        {
+            Propagate(Effect);
+        }
+    }
+
+    public int LinkedCount(ClipEffect Effect) => Effect.LinkId == Guid.Empty ? 0 : Project.EveryClip.Sum(Clip => Clip.Effects.Count(Other => Other.LinkId == Effect.LinkId && Other != Effect));
+
+    public void ShareEffect(ClipEffect Effect)
+    {
+        List<TimelineClip> Others = SelectionSet.Where(Clip => Clip != SelectedClip && (Clip.IsVisual || Clip.Kind == MediaKind.Text) && CanEdit(Clip)).ToList();
+        if (Others.Count == 0)
+        {
+            Status = "Select the other clips too, then share the effect with them";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            if (Effect.LinkId == Guid.Empty)
+            {
+                Effect.LinkId = Guid.NewGuid();
+            }
+
+            foreach (TimelineClip Other in Others)
+            {
+                ClipEffect Copy = Effect.Copy();
+                Copy.Id = Guid.NewGuid();
+                Other.Effects.Add(Copy);
+                Other.NotifyLook();
+            }
+        });
+        RebuildLook();
+        Status = $"Shared {Effect.Definition?.Name ?? Effect.Kind} with {Others.Count} clip{(Others.Count == 1 ? "" : "s")}. Changing it on one changes them all.";
+    }
+
+    public void UnlinkEffect(ClipEffect Effect)
+    {
+        SetEffectFlag(Effect, Item => Item.LinkId = Guid.Empty);
+        RebuildLook();
+    }
+
+    private static string EffectPresetFolder => Path.Combine(Config.DataFolder, "Presets", "Effects");
+
+    public IReadOnlyList<string> EffectPresets => Directory.Exists(EffectPresetFolder)
+        ? Directory.GetFiles(EffectPresetFolder, "*.json").Select(Path.GetFileNameWithoutExtension).OfType<string>().Order().ToList()
+        : [];
+
+    public static string EffectPresetDirectory()
+    {
+        Directory.CreateDirectory(EffectPresetFolder);
+        return EffectPresetFolder;
+    }
+
+    public void SaveEffectPreset(string FilePath)
+    {
+        if (SelectedClip is not { Effects.Count: > 0 } Clip)
+        {
+            Status = "Add effects to this clip before saving them as a preset";
+            return;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, System.Text.Json.JsonSerializer.Serialize(Clip.Effects.Select(Effect => Effect.Copy()).ToList()));
+        Status = $"Saved {Clip.Effects.Count} effect{(Clip.Effects.Count == 1 ? "" : "s")} as {Path.GetFileNameWithoutExtension(FilePath)}";
+    }
+
+    public void ApplyEffectPreset(string Name)
+    {
+        List<ClipEffect>? Saved;
+        try
+        {
+            Saved = System.Text.Json.JsonSerializer.Deserialize<List<ClipEffect>>(File.ReadAllText(Path.Combine(EffectPresetFolder, $"{Name}.json")));
+        }
+        catch (Exception Error) when (Error is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            Status = $"The preset {Name} couldn't be read: {Error.Message}";
+            return;
+        }
+
+        List<TimelineClip> Targets = SelectionSet.Where(Clip => (Clip.IsVisual || Clip.Kind == MediaKind.Text) && CanEdit(Clip)).ToList();
+        if (Saved is null || Targets.Count == 0)
+        {
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Target in Targets)
+            {
+                foreach (ClipEffect Effect in Saved)
+                {
+                    ClipEffect Copy = Effect.Copy();
+                    Copy.Id = Guid.NewGuid();
+                    Copy.LinkId = Guid.Empty;
+                    Target.Effects.Add(Copy);
+                }
+
+                Target.NotifyLook();
+            }
+        });
+        RebuildLook();
+        Status = $"Applied {Name} to {Targets.Count} clip{(Targets.Count == 1 ? "" : "s")}";
     }
 
     public void SetLut(ClipEffect Effect, string FilePath)
@@ -453,6 +580,8 @@ public sealed class EffectView : ObservableObject
     public bool IsColor => Effect.Kind == "Color";
     public bool IsLut => Effect.Kind == "Lut";
     public bool CanLimit { get; }
+    public string SharedLabel { get; init; } = "";
+    public bool IsShared => SharedLabel.Length > 0;
     public bool ShowQualifier => IsColor && Effect.Value("Qualify") > 0.5;
     public string LutName => Effect.Path.Length == 0 ? "No LUT chosen" : System.IO.Path.GetFileName(Effect.Path);
 

@@ -55,7 +55,7 @@ public sealed class PluginService : IPluginHost
     private readonly HashSet<string> Disabled;
     private IProjectAccess? ProjectValue;
 
-    public Version ApiVersion { get; } = new(1, 3);
+    public Version ApiVersion { get; } = new(1, 4);
     public string PluginDataPath { get; }
     public IReadOnlyList<ISequencePlugin> LoadedPlugins => LoadedPluginsValue;
     public IReadOnlyList<PluginRecord> Records => RecordsValue;
@@ -118,6 +118,12 @@ public sealed class PluginService : IPluginHost
         CommandsValue.RemoveAll(Command => Command.GetType().Assembly == Record.Assembly);
         ExportersValue.RemoveAll(Exporter => Exporter.GetType().Assembly == Record.Assembly);
         ImportersValue.RemoveAll(Importer => Importer.GetType().Assembly == Record.Assembly);
+        foreach (IEffectDescriptor Effect in EffectsValue.Where(Effect => Effect.GetType().Assembly == Record.Assembly))
+        {
+            Models.EffectCatalog.Unregister($"plugin:{Effect.Id}");
+        }
+
+        EffectsValue.RemoveAll(Effect => Effect.GetType().Assembly == Record.Assembly);
         WriteLog($"Turned off {Record.Name}: {Reason}");
     }
 
@@ -134,6 +140,11 @@ public sealed class PluginService : IPluginHost
     public void RegisterEffect(IEffectDescriptor Effect)
     {
         AddUnique(EffectsValue, Effect, Item => Item.Id, "effect");
+        if (Effect is IShaderEffect { Shader.Length: > 0 } Shaded && Effect.Target != EffectTarget.Audio)
+        {
+            Models.EffectCatalog.Register(new Models.EffectDefinition($"plugin:{Effect.Id}", Effect.DisplayName, $"{Effect.Category} effect from a plugin",
+                Effect.Parameters.Select(Item => new Models.EffectParameter(Item.Id, Item.DisplayName, Item.Minimum, Item.Maximum, Item.DefaultValue)).Take(32).ToList(), Shaded.Shader));
+        }
     }
 
     public void RegisterImporter(IMediaImporter Importer)
@@ -231,6 +242,11 @@ public sealed class PluginService : IPluginHost
         catch (Exception Exception)
         {
             RemoveFrom(ExportersValue, Exporters);
+            foreach (IEffectDescriptor Rolled in EffectsValue.Skip(Effects))
+            {
+                Models.EffectCatalog.Unregister($"plugin:{Rolled.Id}");
+            }
+
             RemoveFrom(EffectsValue, Effects);
             RemoveFrom(ImportersValue, Importers);
             RemoveFrom(CommandsValue, Commands);

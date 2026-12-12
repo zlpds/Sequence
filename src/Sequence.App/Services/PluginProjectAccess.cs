@@ -62,7 +62,12 @@ internal sealed class PluginProjectAccess(MainViewModel Editor) : IProjectAccess
         Clip.Text,
         Clip.IsLinked ? Clip.LinkId.ToString() : "",
         Properties.ToDictionary(Pair => Pair.Key, Pair => (double)Pair.Value.GetValue(Clip)!),
-        Clip.Keyframes.Select(Key => new KeyframeSnapshot(Key.Time, Key.X, Key.Y)).ToList());
+        Clip.Keyframes.Select(Key => new KeyframeSnapshot(Key.Time, Key.X, Key.Y)).ToList())
+    {
+        Animation = Clip.Animation.OrderBy(Key => Key.Property).ThenBy(Key => Key.Time).Select(Key => new PropertyKeySnapshot(Key.Property, Key.Time, Key.Value, Key.Easing.ToString())).ToList(),
+        Effects = Clip.Effects.Select(Effect => new EffectSnapshot(Effect.Id.ToString("N"), Effect.Kind.StartsWith("plugin:", StringComparison.Ordinal) ? Effect.Kind[7..] : Effect.Kind, Effect.Enabled,
+            Effect.Definition?.Parameters.ToDictionary(Parameter => Parameter.Name, Parameter => Effect.Value(Parameter.Name)) ?? new Dictionary<string, double>())).ToList()
+    };
 
     private sealed class Session(PluginProjectAccess Owner) : IProjectEditor
     {
@@ -191,6 +196,60 @@ internal sealed class PluginProjectAccess(MainViewModel Editor) : IProjectAccess
         }
 
         public void SetPlayhead(double Seconds) => Editor.PlayheadSeconds = Math.Max(0, Seconds);
+
+        public void AddKeyframe(string ClipId, string Property, double Time, double Value, string Easing = "Smooth")
+        {
+            TimelineClip Clip = ClipWith(ClipId);
+            if (!TimelineClip.IsScoped(Property) && typeof(TimelineClip).GetProperty(Property)?.PropertyType != typeof(double))
+            {
+                throw new ArgumentException($"{Property} isn't a setting that can be animated.");
+            }
+
+            if (!Enum.TryParse(Easing, true, out KeyEasing Shape))
+            {
+                throw new ArgumentException($"Easing can be Smooth, Linear, Hold or Bezier, not {Easing}.");
+            }
+
+            CheckTiming(Time, 0, 0, null);
+            foreach (PropertyKeyframe Clash in Clip.Animation.Where(Key => Key.Property == Property && Math.Abs(Key.Time - Time) < 1e-6).ToList())
+            {
+                Clip.Animation.Remove(Clash);
+            }
+
+            Clip.Animation.Add(new PropertyKeyframe(Property, Time, Value, Shape));
+        }
+
+        public void ClearKeyframes(string ClipId, string Property)
+        {
+            TimelineClip Clip = ClipWith(ClipId);
+            foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property == Property).ToList())
+            {
+                Clip.Animation.Remove(Key);
+            }
+        }
+
+        public string AddEffect(string ClipId, string EffectId)
+        {
+            TimelineClip Clip = ClipWith(ClipId);
+            string Kind = EffectCatalog.Find(EffectId) is not null ? EffectId : EffectCatalog.Find($"plugin:{EffectId}") is not null ? $"plugin:{EffectId}"
+                : throw new ArgumentException($"There's no effect called {EffectId}.");
+            ClipEffect Effect = new() { Kind = Kind };
+            Clip.Effects.Add(Effect);
+            Clip.NotifyLook();
+            return Effect.Id.ToString("N");
+        }
+
+        public void SetEffectValue(string ClipId, string EffectInstanceId, string Parameter, double Value)
+        {
+            TimelineClip Clip = ClipWith(ClipId);
+            ClipEffect Effect = Clip.Effects.FirstOrDefault(Item => Item.Id.ToString("N") == EffectInstanceId) ?? throw new ArgumentException($"There's no effect {EffectInstanceId} on {Clip.Name}.");
+            if (Effect.Definition?.Parameter(Parameter) is null)
+            {
+                throw new ArgumentException($"{Effect.Definition?.Name ?? Effect.Kind} has no setting called {Parameter}.");
+            }
+
+            Clip.Set(Effect.Key(Parameter), Value);
+        }
 
         private Track TrackAt(int Index) => Index >= 0 && Index < Project.Tracks.Count
             ? Project.Tracks[Index]

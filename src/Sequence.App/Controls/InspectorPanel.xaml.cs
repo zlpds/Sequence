@@ -258,6 +258,38 @@ public partial class InspectorPanel : UserControl
         }
     }
 
+    private void ShareEffectClick(object Sender, RoutedEventArgs Event) => ViewModel.ShareEffect(Tagged<ClipEffect>(Sender));
+
+    private void UnlinkEffectClick(object Sender, RoutedEventArgs Event) => ViewModel.UnlinkEffect(Tagged<ClipEffect>(Sender));
+
+    private void SaveEffectPresetClick(object Sender, RoutedEventArgs Event)
+    {
+        Microsoft.Win32.SaveFileDialog Dialog = new() { Filter = "Effect preset (*.json)|*.json", InitialDirectory = MainViewModel.EffectPresetDirectory(), FileName = "My look", Title = "Save effects as a preset" };
+        if (Dialog.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            ViewModel.SaveEffectPreset(Dialog.FileName);
+        }
+    }
+
+    private void EffectPresetsClick(object Sender, RoutedEventArgs Event)
+    {
+        EffectPresetMenu.Items.Clear();
+        foreach (string Name in ViewModel.EffectPresets)
+        {
+            MenuItem Item = new() { Header = Name };
+            Item.Click += (_, _) => ViewModel.ApplyEffectPreset(Name);
+            EffectPresetMenu.Items.Add(Item);
+        }
+
+        if (EffectPresetMenu.Items.Count == 0)
+        {
+            EffectPresetMenu.Items.Add(new MenuItem { Header = "No effect presets saved yet", IsEnabled = false });
+        }
+
+        EffectPresetMenu.PlacementTarget = (Button)Sender;
+        EffectPresetMenu.IsOpen = true;
+    }
+
     private void AddMaskClick(object Sender, RoutedEventArgs Event) => ViewModel.AddMask(Enum.Parse<ShapeKind>(Tagged<string>(Sender)));
 
     private void RemoveMaskClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveMask(Tagged<ClipMask>(Sender));

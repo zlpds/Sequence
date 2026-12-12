@@ -46,6 +46,10 @@ public interface IProjectEditor
     void RemoveMarker(string MarkerId);
     void SetRange(double? In, double? Out);
     void SetPlayhead(double Seconds);
+    void AddKeyframe(string ClipId, string Property, double Time, double Value, string Easing = "Smooth") => throw new NotSupportedException();
+    void ClearKeyframes(string ClipId, string Property) => throw new NotSupportedException();
+    string AddEffect(string ClipId, string EffectId) => throw new NotSupportedException();
+    void SetEffectValue(string ClipId, string EffectInstanceId, string Parameter, double Value) => throw new NotSupportedException();
 }
 
 public sealed record ProjectSnapshot(
@@ -79,9 +83,15 @@ public sealed record ClipSnapshot(
 {
     public double Duration => OutPoint - InPoint;
     public double End => Start + Duration;
+    public IReadOnlyList<PropertyKeySnapshot> Animation { get; init; } = [];
+    public IReadOnlyList<EffectSnapshot> Effects { get; init; } = [];
 }
 
 public sealed record KeyframeSnapshot(double SourceTime, double X, double Y);
+
+public sealed record PropertyKeySnapshot(string Property, double Time, double Value, string Easing);
+
+public sealed record EffectSnapshot(string InstanceId, string EffectId, bool Enabled, IReadOnlyDictionary<string, double> Values);
 
 public sealed record MarkerSnapshot(string Id, double Time, string Name);
 
@@ -133,6 +143,11 @@ public interface IEffectDescriptor
     EffectTarget Target { get; }
     string Category => "General";
     IReadOnlyList<EffectParameter> Parameters { get; }
+}
+
+public interface IShaderEffect : IEffectDescriptor
+{
+    string Shader { get; }
 }
 
 public sealed record EffectParameter(

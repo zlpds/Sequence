@@ -25,6 +25,7 @@ public static class Program
             throw new ArgumentException("Pass a PNG output path, then optionally a theme name, a format preset index and media files.");
         }
 
+        Environment.SetEnvironmentVariable("SEQUENCE_DATA_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceUiData-{Environment.ProcessId}"));
         Sequence.App.App Application = new();
         Application.InitializeComponent();
         CheckPlaybackResume();
@@ -403,6 +404,7 @@ public static class Program
         try
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "RoughCutPlugin.dll"), Path.Combine(Folder, "RoughCutPlugin.dll"));
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "DuotonePlugin.dll"), Path.Combine(Folder, "DuotonePlugin.dll"));
             File.WriteAllBytes(Path.Combine(Folder, "Broken.dll"), [1, 2, 3, 4]);
 
             MainViewModel Editor = new();
@@ -447,6 +449,7 @@ public static class Program
 
             Check(Refused && Editor.Project.Markers.Count == 3, "A plugin edit that fails partway should leave the project as it was");
 
+            CheckShaderPlugin(Plugins);
             Plugins.SetEnabled(Plugins.Records.Single(Record => Record.FileName == "RoughCutPlugin.dll"), false);
             PluginService Restarted = new(Root);
             Restarted.LoadFrom(Folder);
@@ -462,6 +465,42 @@ public static class Program
             {
             }
         }
+    }
+
+    private static void CheckShaderPlugin(PluginService Plugins)
+    {
+        Check(Plugins.Records.Single(Record => Record.FileName == "DuotonePlugin.dll").State == PluginState.Loaded && EffectCatalog.Find("plugin:sample.duotone") is not null,
+            "A third-party shader effect should load into the effect list");
+        ProjectState Project = new() { CanvasWidth = 160, CanvasHeight = 90, FramesPerSecond = 10 };
+        TimelineClip Card = new() { Kind = MediaKind.Shape, OutPoint = 1, Shape = new ShapeStyle { Width = 160, Height = 90, Fill = "#4DD6FF" } };
+        Project.Tracks[0].Clips.Add(Card);
+        byte[] Plain;
+        using (OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>()))
+        {
+            Plain = Renderer.RenderOne(0.5);
+        }
+
+        Card.Effects.Add(new ClipEffect { Kind = "plugin:sample.duotone" });
+        using (OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>()))
+        {
+            byte[] Toned = Renderer.RenderOne(0.5);
+            Check(!Toned.AsSpan().SequenceEqual(Plain) && !Compositor.ShaderErrors.ContainsKey("plugin:sample.duotone"), "A third-party shader effect should render");
+        }
+
+        string Output = Path.Combine(Path.GetTempPath(), $"SequenceDuotone-{Guid.NewGuid():N}.mp4");
+        try
+        {
+            Project.EncoderPreference = "CPU (libx264)";
+            Wait(new FfmpegExportService().ExportAsync(Project, Output, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None));
+            Check(new FileInfo(Output).Length > 500, "A third-party shader effect should export");
+        }
+        finally
+        {
+            File.Delete(Output);
+        }
+
+        Plugins.TurnOff(Plugins.Records.Single(Record => Record.FileName == "DuotonePlugin.dll"), "Smoke test");
+        Check(EffectCatalog.Find("plugin:sample.duotone") is null, "Turning a plugin off should take its effects away");
     }
 
     private static void CheckProjectFormat()

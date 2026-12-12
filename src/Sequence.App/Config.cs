@@ -20,7 +20,7 @@ public static class Config
     public const string UpdateFolderPrefix = "SequenceUpdate-";
     public const int UpdateTimeoutSeconds = 15;
     public const int UpdateNoteLines = 12;
-    public static readonly string DataFolder = Path.Combine(
+    public static readonly string DataFolder = Environment.GetEnvironmentVariable("SEQUENCE_DATA_FOLDER") is { Length: > 0 } Override ? Override : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } Local ? Local : Path.GetTempPath(), AppName);
 
     public const double DefaultClipSeconds = 10;

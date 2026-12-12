@@ -118,6 +118,7 @@ internal static class LookChecks
         Check(Saved.Effects.Count == 2 && Saved.Masks.Count == 1 && Copy.Tracks[0].Clips[0].Shape?.Width == 100 && Saved.Effects[0].Value("Radius") == 6, "Effects, masks and shapes should survive saving");
 
         await CheckTrackingAsync(Ffmpeg, Folder);
+        CheckSharing();
 
         string Output = Path.Combine(Folder, "looks.mp4");
         Stopwatch Timer = Stopwatch.StartNew();
@@ -156,6 +157,33 @@ internal static class LookChecks
         double[] Found = Corrections.Select(Item => Item.X * 600).ToArray();
         double Match = Correlation(Expected, Found);
         Check(Match > 0.9, $"Stabilizing should counter the shake, the correction only matches it by {Match:0.00}");
+    }
+
+    private static void CheckSharing()
+    {
+        Sequence.App.ViewModels.MainViewModel Editor = new();
+        TimelineClip First = new() { Kind = MediaKind.Shape, Name = "One", OutPoint = 3, Shape = new ShapeStyle() };
+        TimelineClip Second = new() { Kind = MediaKind.Shape, Name = "Two", OutPoint = 3, Start = 3, Shape = new ShapeStyle() };
+        Editor.Project.Tracks[0].Clips.Add(First);
+        Editor.Project.Tracks[0].Clips.Add(Second);
+        Editor.Select([First, Second], First);
+        Editor.AddEffect("Blur");
+        ClipEffect Shared = First.Effects.Single();
+        Editor.ShareEffect(Shared);
+        Editor.Select([First], First);
+        Editor.Animated[Shared.Key("Radius")] = 40;
+        Check(Second.Effects.Single().Value("Radius") == 40 && Second.Effects.Single().LinkId == Shared.LinkId, "A shared effect should follow changes made on another clip");
+        Editor.UnlinkEffect(Shared);
+        Editor.Animated[Shared.Key("Radius")] = 5;
+        Check(Second.Effects.Single().Value("Radius") == 40, "An unlinked effect should stop following");
+
+        string Preset = Path.Combine(Sequence.App.ViewModels.MainViewModel.EffectPresetDirectory(), "Smoke look.json");
+        Editor.SaveEffectPreset(Preset);
+        Editor.Select([Second], Second);
+        Editor.ApplyEffectPreset("Smoke look");
+        Check(Second.Effects.Count == 2 && Second.Effects[1].Value("Radius") == 5 && Second.Effects[1].Id != Shared.Id, "An effect preset should add copies of the saved effects");
+        Editor.Undo();
+        Check(Editor.Project.EveryClip.Single(Clip => Clip.Name == "Two").Effects.Count == 1, "Applying a preset should be one undo step");
     }
 
     private static double Correlation(double[] Left, double[] Right)

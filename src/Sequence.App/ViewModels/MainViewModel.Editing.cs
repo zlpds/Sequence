@@ -1250,6 +1250,7 @@ public sealed partial class MainViewModel
             Write(Clip, Property, Value);
         }
 
+        PropagateScoped(Property);
         Animated.Refresh();
     }
 

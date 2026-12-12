@@ -9,6 +9,7 @@ if (args.Length != 1 || !File.Exists(args[0]))
     throw new ArgumentException("Pass the full path to ffmpeg.exe.");
 }
 
+Environment.SetEnvironmentVariable("SEQUENCE_DATA_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceSmokeData-{Environment.ProcessId}"));
 string FfmpegPath = Path.GetFullPath(args[0]);
 Environment.SetEnvironmentVariable("PATH", $"{Path.GetDirectoryName(FfmpegPath)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}");
 
