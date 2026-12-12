@@ -26,6 +26,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] Arguments)
     {
+        Environment.SetEnvironmentVariable("SEQUENCE_DATA_FOLDER", Path.Combine(Path.GetTempPath(), "SequenceBench", "Data"));
+        Environment.SetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER", Path.Combine(Path.GetTempPath(), "SequenceBench", "Projects"));
         string Output = Value(Arguments, "--out") ?? "bench-results.json";
         string? Baseline = Value(Arguments, "--baseline");
         string Fixture = MakeFixture(Value(Arguments, "--ffmpeg") ?? "ffmpeg");
@@ -50,6 +52,34 @@ public static class Program
         Dictionary<string, double> Results = [];
         string Player = Engine.HasVideo ? "Compositor" : "None";
         Pump(2000);
+        switch (Value(Arguments, "--only"))
+        {
+            case "transitions":
+                (double Stall, double Freeze) = Transitions(Window, Engine, Value(Arguments, "--ffmpeg") ?? "ffmpeg", Assets[0]);
+                Console.WriteLine($"transitionsLongestStallMs {Stall:F2}\ntransitionsLongestFreezeMs {Freeze:F2}");
+                break;
+            case "edit":
+                ScrollStep(Window, Assets[0]);
+                Console.WriteLine($"editActionMs {EditAction(Window):F2}");
+                (double Scroll, double Zoom) = LargeTimeline(Window, Assets[0]);
+                Console.WriteLine($"scroll10kStepMs {Scroll:F2}\nzoom10kStepMs {Zoom:F2}");
+                break;
+            case "export":
+                typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
+                Window.Close();
+                (double Cuts, double Layers) = ExportTimes(Assets[0]);
+                Console.WriteLine($"exportCutsSeconds {Cuts:F2}\nexportLayersSeconds {Layers:F2}\nexportSmartSeconds {SmartExportTime(Assets[0]):F2}\nlookFrameMs {LookFrame():F2}");
+                Application.Shutdown();
+                return 0;
+        }
+
+        if (Value(Arguments, "--only") is not null)
+        {
+            typeof(MainWindow).GetField("CloseConfirmed", Private)!.SetValue(Window, true);
+            Window.Close();
+            Application.Shutdown();
+            return 0;
+        }
 
         foreach (double Cut in new[] { ClipSeconds, ClipSeconds * 2 })
         {
@@ -69,6 +99,7 @@ public static class Program
             Results[$"{Name}LongestFreezeMs"] = Median(Runs.Select(Run => Run.Freeze));
         }
 
+        (Results["transitionsLongestStallMs"], Results["transitionsLongestFreezeMs"]) = Transitions(Window, Engine, Value(Arguments, "--ffmpeg") ?? "ffmpeg", Assets[0]);
         Results["importPlaybackLongestFreezeMs"] = ImportWhilePlaying(Window, Engine, Shown, Value(Arguments, "--ffmpeg") ?? "ffmpeg");
         (Results["play4kLongestFreezeMs"], Results["play4kReadbacks"]) = Play4k(Window, Engine, Shown, Value(Arguments, "--ffmpeg") ?? "ffmpeg");
 
@@ -120,6 +151,123 @@ public static class Program
         CompositionTarget.Rendering -= Record;
         Engine.Pause();
         return Samples;
+    }
+
+    private static (double Stall, double Freeze) Transitions(MainWindow Window, PlaybackEngine Engine, string Ffmpeg, MediaAsset First)
+    {
+        string Folder = Path.Combine(Path.GetTempPath(), "SequenceBench");
+        string SecondPath = Path.Combine(Folder, "fixture-b-1080p30.mp4");
+        string StillPath = Path.Combine(Folder, "fixture-still-4000.jpg");
+        if (!File.Exists(SecondPath))
+        {
+            Encode(Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30:duration=20", "-f", "lavfi", "-i", "sine=frequency=550:duration=20",
+                "-vf", "hue=h=120", "-c:v", "libx264", "-preset", "veryfast", "-g", "60", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", SecondPath]);
+        }
+
+        if (!File.Exists(StillPath))
+        {
+            Encode(Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=size=4000x3000", "-frames:v", "1", "-q:v", "3", StillPath]);
+        }
+
+        IReadOnlyList<MediaAsset> Added = MediaImportService.CreateAssets([SecondPath, StillPath]);
+        Wait(Task.WhenAll(Added.Select(MediaImportService.ProbeAsync)));
+        MediaAsset Second = Added[0];
+        MediaAsset Still = Added[1];
+        ProjectState Saved = Window.Editor.Project;
+        ProjectState Mixed = new() { CanvasWidth = 1920, CanvasHeight = 1080, FramesPerSecond = 30, PreviewQuality = "Full" };
+        Mixed.Assets.Add(First);
+        Mixed.Assets.Add(Second);
+        Mixed.Assets.Add(Still);
+        TimelineClip Piece(MediaAsset Asset, MediaKind Kind, double Start, double In, double Length) =>
+            new() { Asset = Asset, AssetId = Asset.Id, FilePath = Asset.FilePath, Name = Asset.Name, Kind = Kind, Start = Start, InPoint = In, OutPoint = In + Length };
+        Track Pictures = Mixed.Tracks[0];
+        Track Sound = Mixed.Tracks[1];
+        Pictures.Clips.Add(Piece(First, MediaKind.Video, 0, 5, 3));
+        Pictures.Clips.Add(Piece(Second, MediaKind.Video, 3, 2, 3));
+        Pictures.Clips[1].Transition = TransitionKind.Dissolve;
+        Pictures.Clips[1].TransitionSeconds = 1;
+        Pictures.Clips.Add(Piece(Still, MediaKind.Image, 6, 0, 3));
+        TimelineClip Slid = Piece(First, MediaKind.Video, 9, 20, 3);
+        Slid.Transition = TransitionKind.SlideLeft;
+        Slid.TransitionSeconds = 0.5;
+        Pictures.Clips.Add(Slid);
+        TimelineClip Graded = Piece(Second, MediaKind.Video, 12, 9, 3);
+        foreach (string Kind in new[] { "Color", "Blur", "Glow" })
+        {
+            Graded.Effects.Add(new ClipEffect { Kind = Kind });
+        }
+
+        Graded.Masks.Add(new ClipMask { Points = ClipMask.Ellipse(0.5, 0.5, 0.35, 0.35), Feather = 30 });
+        Pictures.Clips.Add(Graded);
+        Pictures.Clips.Add(Piece(First, MediaKind.Video, 15, 40, 3));
+        Track Titles = new() { Name = "V2", Kind = TrackKind.Video };
+        Mixed.Tracks.Insert(0, Titles);
+        Titles.Clips.Add(new TimelineClip { Kind = MediaKind.Text, Text = "Every cut should be smooth", Start = 4, OutPoint = 4, FontSize = 90, TextReveal = TextReveal.Typewriter, TextRevealSeconds = 1.5 });
+        Titles.Clips.Add(new TimelineClip { Kind = MediaKind.Shape, Start = 10, OutPoint = 3, Shape = new ShapeStyle { Width = 600, Height = 300, Fill = "#FF5A5F" } });
+        Titles.Clips.Add(new TimelineClip { Kind = MediaKind.Text, Text = "Second title", Start = 14, OutPoint = 3, FontSize = 70, TextShadow = true });
+        foreach ((MediaAsset Asset, double Start, double In) in new[] { (First, 0.0, 5.0), (Second, 3.0, 2.0), (First, 9.0, 20.0), (Second, 12.0, 9.0), (First, 15.0, 40.0) })
+        {
+            Sound.Clips.Add(Piece(Asset, MediaKind.Audio, Start, In, 3));
+        }
+
+        Window.Editor.LoadProject(Mixed);
+        Window.Editor.PlayheadSeconds = 0;
+        Pump(2000);
+        List<(double Wall, double Playhead, long Presented)> Samples = [];
+        Stopwatch Wall = Stopwatch.StartNew();
+        EventHandler Record = (_, _) => Samples.Add((Wall.Elapsed.TotalMilliseconds, Window.Editor.PlayheadSeconds, Engine.PresentedFrames));
+        Engine.SlowTicks.Clear();
+        Engine.Misses.Clear();
+        Engine.GpuTimes.Clear();
+        Engine.Play();
+        CompositionTarget.Rendering += Record;
+        Pump(18_500);
+        CompositionTarget.Rendering -= Record;
+        Engine.Pause();
+        Window.Editor.LoadProject(Saved);
+        Pump(500);
+
+        List<(double Gap, double At)> Gaps = [];
+        double Freeze = 0;
+        double FreezeAt = 0;
+        int Since = 0;
+        for (int Index = 1; Index < Samples.Count; Index++)
+        {
+            Gaps.Add((Samples[Index].Wall - Samples[Index - 1].Wall, Samples[Index].Playhead));
+            if (Samples[Index].Presented != Samples[Since].Presented)
+            {
+                if (Samples[Index].Playhead > 0.3 && Samples[Index].Playhead < 17.8 && Samples[Index].Wall - Samples[Since].Wall > Freeze)
+                {
+                    Freeze = Samples[Index].Wall - Samples[Since].Wall;
+                    FreezeAt = Samples[Since].Playhead;
+                }
+
+                Since = Index;
+            }
+        }
+
+        Console.WriteLine($"  longest freeze {Freeze:F1} ms from {FreezeAt:F2} s");
+        if (Engine.GpuTimes.Count > 0)
+        {
+            Console.WriteLine($"  gpu per frame: median {Engine.GpuTimes.Order().ElementAt(Engine.GpuTimes.Count / 2):F2} ms, 95th {Engine.GpuTimes.Order().ElementAt(Engine.GpuTimes.Count * 95 / 100):F2} ms, max {Engine.GpuTimes.Max():F2} ms");
+        }
+
+        foreach (IGrouping<string, (double Playhead, string Reason)> Group in Engine.Misses.GroupBy(Miss => Miss.Reason.Split(' ')[0]))
+        {
+            Console.WriteLine($"  {Group.Key}: {Group.Count()} times, {string.Join("; ", Group.Take(12).Select(Miss => $"{Miss.Playhead:F2} {Miss.Reason}"))}");
+        }
+
+        foreach ((double Gap, double At) in Gaps.Where(Gap => Gap.At > 0.3).OrderByDescending(Gap => Gap.Gap).Take(8))
+        {
+            Console.WriteLine($"  stall {Gap,6:F1} ms at {At:F2} s");
+        }
+
+        foreach (PlaybackEngine.SlowTick Slow in Engine.SlowTicks.OrderByDescending(Tick => Tick.Total).Take(10))
+        {
+            Console.WriteLine($"  slow tick {Slow.Total,6:F1} ms at {Slow.Playhead:F2} s: poll {Slow.Poll:F1} (lock {Slow.Lock:F1}), plan {Slow.Plan:F1} (want {Slow.Want:F1}), gc {Slow.Collections}, compose {Slow.Compose:F1} (fetch {Slow.Fetch:F1}), audio {Slow.Audio:F1}");
+        }
+
+        return (Gaps.Where(Gap => Gap.At > 0.3).Select(Gap => Gap.Gap).DefaultIfEmpty(0).Max(), Freeze);
     }
 
     private static double ImportWhilePlaying(MainWindow Window, PlaybackEngine Engine, Func<double> Shown, string Ffmpeg)
@@ -281,6 +429,9 @@ public static class Program
             }
         }
 
+        List<double> Edits = Steps.Where((_, Index) => Index % 2 == 0).Order().ToList();
+        List<double> Undos = Steps.Where((_, Index) => Index % 2 == 1).Order().ToList();
+        Console.WriteLine($"  edits median {Edits[Edits.Count / 2]:F1} ms, 95th {Edits[Edits.Count * 95 / 100]:F1}; undos median {Undos[Undos.Count / 2]:F1} ms, 95th {Undos[Undos.Count * 95 / 100]:F1}");
         return Steps.Order().ElementAt(Steps.Count * 95 / 100);
     }
 
