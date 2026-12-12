@@ -45,13 +45,17 @@ public sealed class ProjectService
     {
         string Target = HistoryPath(CurrentPath);
         Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
-        await using (FileStream Output = new(Target + ".part", FileMode.Create))
-        await using (GZipStream Zip = new(Output, CompressionLevel.Fastest))
+        HistoryFile History = new(Snapshot(Project), [.. Undo], [.. Redo]);
+        await Task.Run(() =>
         {
-            await JsonSerializer.SerializeAsync(Zip, new HistoryFile(Fingerprint(Serialize(Project)), [.. Undo], [.. Redo]));
-        }
+            using (FileStream Output = new(Target + ".part", FileMode.Create))
+            using (GZipStream Zip = new(Output, CompressionLevel.Fastest))
+            {
+                JsonSerializer.Serialize(Zip, History with { Head = Fingerprint(History.Head) });
+            }
 
-        File.Move(Target + ".part", Target, true);
+            File.Move(Target + ".part", Target, true);
+        });
     }
 
     public (List<string> Undo, List<string> Redo)? LoadHistory(ProjectState Project)
@@ -67,7 +71,7 @@ public sealed class ProjectService
             using FileStream Input = new(Source, FileMode.Open, FileAccess.Read);
             using GZipStream Zip = new(Input, CompressionMode.Decompress);
             HistoryFile? History = JsonSerializer.Deserialize<HistoryFile>(Zip);
-            return History is not null && History.Head == Fingerprint(Serialize(Project)) ? (History.Undo, History.Redo) : null;
+            return History is not null && (History.Head == Fingerprint(Snapshot(Project)) || History.Head == Fingerprint(Serialize(Project))) ? (History.Undo, History.Redo) : null;
         }
         catch (Exception Error) when (Error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -151,7 +155,7 @@ public sealed class ProjectService
             : null;
     }
 
-    public bool IsDirty(ProjectState Project) => Serialize(Project) != LastSavedState;
+    public bool IsDirty(ProjectState Project) => Snapshot(Project) != LastSavedState;
 
     public async Task CreateAsync(ProjectState Project, string FilePath)
     {
@@ -166,7 +170,7 @@ public sealed class ProjectService
 
         await WriteAtomicAsync(FilePath, State);
         CurrentPath = FilePath;
-        LastSavedState = State;
+        LastSavedState = Snapshot(Project);
         LastRecoveryState = null;
     }
 
@@ -218,20 +222,21 @@ public sealed class ProjectService
         CurrentPath = FilePath;
         ProjectState SavedProject = Deserialize(Saved);
         ArchiveService.ResolvePaths(SavedProject, FilePath);
-        LastSavedState = FromAutosave ? Serialize(SavedProject) : Serialize(Project);
+        LastSavedState = FromAutosave ? Snapshot(SavedProject) : Snapshot(Project);
         LastRecoveryState = FromAutosave ? State : null;
         return Project;
     }
 
     public async Task<bool> SaveRecoveryAsync(ProjectState Project)
     {
-        string State = Serialize(Project);
+        string State = Snapshot(Project);
         if (State == LastSavedState || State == LastRecoveryState)
         {
             return false;
         }
 
-        await WriteAtomicAsync(RecoveryPath, State);
+        string Target = RecoveryPath;
+        await Task.Run(() => WriteAtomicAsync(Target, State));
         LastRecoveryState = State;
         return true;
     }

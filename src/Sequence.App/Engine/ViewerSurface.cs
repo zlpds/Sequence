@@ -126,8 +126,14 @@ internal sealed class ViewerSurface : IDisposable
         else
         {
             long Locking = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (!Image.IsFrontBufferAvailable || !Image.TryLock(new Duration(TimeSpan.FromMilliseconds(50))))
+            if (!Image.IsFrontBufferAvailable)
             {
+                return false;
+            }
+
+            if (!Image.TryLock(new Duration(TimeSpan.FromMilliseconds(1))))
+            {
+                Image.Unlock();
                 return false;
             }
 

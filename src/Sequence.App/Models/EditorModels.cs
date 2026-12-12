@@ -716,8 +716,12 @@ public sealed class TimelineMarker : ObservableObject
 
 public sealed class TimelineClip : ObservableObject
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Revision { get; private set; }
+
     protected override void OnPropertyChanged(string? PropertyName = null)
     {
+        Revision++;
         if (PropertyName is nameof(Start) or nameof(InPoint) or nameof(OutPoint) or nameof(Speed) or nameof(HoldSeconds) or nameof(Transition) or nameof(TransitionSeconds) or nameof(CrossfadeSeconds))
         {
             TimelineEpoch.Bump();

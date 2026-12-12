@@ -1389,7 +1389,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Guid? Selected = SelectedClip?.Id;
         Dictionary<Guid, MediaAsset> Previous = Project.Assets.ToDictionary(Asset => Asset.Id);
-        ProjectState Restored = ProjectService.Deserialize(State);
+        ProjectState Restored = Prepared.Remove(State, out Task<ProjectState>? Ready) ? Ready.GetAwaiter().GetResult() : ProjectService.Deserialize(State);
         if (RestoreInPlace(Restored))
         {
             SelectedClip = Project.AllClips.FirstOrDefault(Clip => Clip.Id == Selected);
@@ -1569,7 +1569,23 @@ public sealed partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));
+        string? UndoTop = UndoStack.LastOrDefault();
+        string? RedoTop = RedoStack.LastOrDefault();
+        foreach (string Stale in Prepared.Keys.Where(Key => !ReferenceEquals(Key, UndoTop) && !ReferenceEquals(Key, RedoTop)).ToList())
+        {
+            Prepared.Remove(Stale);
+        }
+
+        foreach (string? Top in new[] { UndoTop, RedoTop })
+        {
+            if (Top is not null && !Prepared.ContainsKey(Top))
+            {
+                Prepared[Top] = Task.Run(() => ProjectService.Deserialize(Top));
+            }
+        }
     }
+
+    private readonly Dictionary<string, Task<ProjectState>> Prepared = new(ReferenceEqualityComparer.Instance);
 }
 
 public sealed record RulerMark(double X, bool IsMajor, string Label);

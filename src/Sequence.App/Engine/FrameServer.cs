@@ -21,6 +21,7 @@ internal sealed class FrameServer : IDisposable
     private readonly object Sync = new();
     private readonly Dictionary<string, SortedList<long, GpuFrame>> Cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Lane> Lanes = [];
+    private readonly HashSet<Lane> Claimed = [];
     private readonly List<GpuFrame> Doomed = [];
     private readonly ThreadPriority Priority;
     private long Bytes;
@@ -86,7 +87,8 @@ internal sealed class FrameServer : IDisposable
         lock (Sync)
         {
             WantLockMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(Asked).TotalMilliseconds;
-            HashSet<Lane> Claimed = [];
+            HashSet<Lane> Claimed = this.Claimed;
+            Claimed.Clear();
             foreach (Demand Demand in Demands)
             {
                 Lane? Best = null;

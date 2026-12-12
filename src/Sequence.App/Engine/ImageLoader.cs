@@ -106,7 +106,21 @@ internal static class ImageLoader
         return Upload(Bitmap, Units);
     }
 
-    public static string TextKey(TimelineClip Clip) => string.Join('|', Clip.Text, Clip.FontFamily, Clip.FontSize, Clip.TextColor, Clip.TextBold, Clip.TextItalic,
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TimelineClip, Tuple<int, string>> Keys = [];
+
+    public static string TextKey(TimelineClip Clip)
+    {
+        if (Keys.TryGetValue(Clip, out Tuple<int, string>? Known) && Known.Item1 == Clip.Revision)
+        {
+            return Known.Item2;
+        }
+
+        string Key = BuildKey(Clip);
+        Keys.AddOrUpdate(Clip, Tuple.Create(Clip.Revision, Key));
+        return Key;
+    }
+
+    private static string BuildKey(TimelineClip Clip) => string.Join('|', Clip.Text, Clip.FontFamily, Clip.FontSize, Clip.TextColor, Clip.TextBold, Clip.TextItalic,
         Clip.TextAlignment, Clip.TextBackground, Clip.TextBackgroundColor, Clip.TextBackgroundOpacity, Clip.TextPadding, Clip.TextOutline, Clip.Outline,
         Clip.TextTracking, Clip.TextLineSpacing, Clip.TextKerning, Clip.TextGradient, Clip.TextColor2, Clip.TextGradientAngle, Clip.TextOutlineColor, Clip.TextStroke2, Clip.TextStroke2Color,
         Clip.TextShadow, Clip.TextShadowColor, Clip.TextShadowOpacity, Clip.TextShadowBlur, Clip.TextShadowDistance, Clip.TextShadowAngle, Clip.TextReveal == TextReveal.None ? "" : Clip.TextRevealUnit.ToString());
