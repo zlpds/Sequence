@@ -714,10 +714,29 @@ public partial class MainWindow : Window
             }
 
             ViewModel.Status = $"Downloading Sequence {Release.Version}…";
-            Progress<double> Progress = new(Value => ViewModel.Status = $"Downloading Sequence {Release.Version} · {Value:P0}");
-            string InstallerPath = await UpdateService.DownloadInstallerAsync(Release, Progress);
+            UpdateWindow Updating = new(Release) { Owner = this };
+            Updating.Show();
+            string InstallerPath;
+            try
+            {
+                InstallerPath = await UpdateService.DownloadInstallerAsync(Release, Updating.Progress, Updating.Token);
+            }
+            catch (OperationCanceledException) when (Updating.Token.IsCancellationRequested)
+            {
+                ViewModel.Status = "Update cancelled";
+                return;
+            }
+            catch
+            {
+                Updating.Close();
+                throw;
+            }
+
+            Updating.Finish();
+
             if (!await ConfirmLeaveAsync())
             {
+                Updating.Close();
                 ViewModel.Status = "Update ready when you are";
                 return;
             }

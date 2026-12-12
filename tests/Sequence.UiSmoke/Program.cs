@@ -132,6 +132,13 @@ public static class Program
         Sample.Jobs.Add(new RenderJob { Name = "Trailer", OutputPath = @"C:\Exports\Trailer vertical.mp4", State = RenderState.Queued });
         Sample.Jobs.Add(new RenderJob { Name = "Podcast", OutputPath = @"C:\Exports\Episode 12.wav", State = RenderState.Done, Progress = 1 });
         Render(new RenderQueueWindow(Sample), Path.ChangeExtension(Arguments[0], ".queue.png"));
+        UpdateWindow Updating = new(new UpdateRelease("v9.9.9", new Version(9, 9, 9), "Sequence 9.9.9", "", new Uri(Config.ReleasesUrl), new UpdateAsset(Config.UpdateInstallerName, new Uri(Config.ReleasesUrl), 120 * 1048576, null)));
+        Updating.Progress.Report(0.43);
+        Render(Updating, Path.ChangeExtension(Arguments[0], ".update.png"));
+        Check(Updating.Bar.Value > 0.4 && !Updating.Bar.IsIndeterminate, "The update window should show how far the download has got");
+        Updating.Finish();
+        Check(Updating.Bar.IsIndeterminate && !Updating.CancelButton.IsEnabled, "Once downloaded, the update window should say Sequence is about to close and stop offering Cancel");
+        Updating.Close();
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();

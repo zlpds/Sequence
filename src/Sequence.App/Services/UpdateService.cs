@@ -86,7 +86,7 @@ public sealed class UpdateService
     {
         string AppFolder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         string Script = $"Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; "
-            + $"Start-Process -Wait -FilePath {Quote(InstallerPath)} -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',{Quote($"/DIR=\"{AppFolder}\"")}; "
+            + $"Start-Process -Wait -FilePath {Quote(InstallerPath)} -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',{Quote($"/DIR=\"{AppFolder}\"")}; "
             + $"Start-Process -FilePath {Quote(Environment.ProcessPath!)}";
         ProcessStartInfo Helper = new("powershell.exe") { CreateNoWindow = true, UseShellExecute = false };
         foreach (string Argument in new[] { "-NoProfile", "-NonInteractive", "-Command", Script })
