@@ -42,6 +42,7 @@
     </Style>
 
     <Style TargetType="Button">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Background" Value="{DynamicResource ControlBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}" />
@@ -141,6 +142,7 @@
     </Style>
 
     <Style x:Key="CloseButton" TargetType="Button" BasedOn="{StaticResource ChromeButton}">
+        <Setter Property="AutomationProperties.Name" Value="Close" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -159,6 +161,7 @@
     </Style>
 
     <Style TargetType="ToggleButton">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
@@ -188,6 +191,7 @@
     </Style>
 
     <Style x:Key="TrackToggle" TargetType="ToggleButton">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
         <Setter Property="Background" Value="{DynamicResource ControlBrush}" />
         <Setter Property="FontSize" Value="10" />
@@ -245,6 +249,7 @@
     </Style>
 
     <Style x:Key="Segment" TargetType="RadioButton">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Padding" Value="10,0" />
@@ -279,6 +284,7 @@
     </Style>
 
     <Style TargetType="TextBox">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Background" Value="{DynamicResource ControlBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}" />
@@ -334,6 +340,7 @@
     </Style>
 
     <Style TargetType="ComboBox">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Padding" Value="8,0,26,0" />
         <Setter Property="MinHeight" Value="26" />
@@ -457,6 +464,7 @@
     </Style>
 
     <Style TargetType="Slider">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsMoveToPointEnabled" Value="True" />
         <Setter Property="MinHeight" Value="20" />
@@ -483,6 +491,7 @@
     </Style>
 
     <Style x:Key="Fader" TargetType="Slider">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Orientation" Value="Vertical" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">

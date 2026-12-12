@@ -30,7 +30,7 @@
                 </UniformGrid>
             </Border>
             <Grid Margin="0,8,0,0">
-                <TextBox x:Name="Search" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="26,0,6,0" />
+                <TextBox x:Name="Search" AutomationProperties.Name="Search media" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="26,0,6,0" />
                 <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="11" HorizontalAlignment="Left" Margin="9,0,0,0" Foreground="{DynamicResource TextDimBrush}" IsHitTestVisible="False" />
                 <TextBlock Text="Search" Foreground="{DynamicResource TextDimBrush}" Margin="27,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                     <TextBlock.Style>

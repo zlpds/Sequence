@@ -6,6 +6,24 @@ namespace Sequence.App;
 
 public partial class App : Application
 {
+    static App()
+    {
+        foreach (Type Field in new[] { typeof(System.Windows.Controls.Slider), typeof(System.Windows.Controls.TextBox), typeof(System.Windows.Controls.ComboBox) })
+        {
+            EventManager.RegisterClassHandler(Field, FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(NameFromRow));
+        }
+    }
+
+    private static void NameFromRow(object Sender, SizeChangedEventArgs Event)
+    {
+        if (Sender is FrameworkElement { Parent: System.Windows.Controls.Panel Row } Field
+            && string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(Field))
+            && Row.Children.Cast<UIElement>().TakeWhile(Child => Child != Field).OfType<System.Windows.Controls.TextBlock>().LastOrDefault() is { Text.Length: > 0 } Label)
+        {
+            System.Windows.Automation.AutomationProperties.SetName(Field, Label.Text);
+        }
+    }
+
     protected override void OnStartup(StartupEventArgs Event)
     {
         if (Event.Args.FirstOrDefault() == "--vst-host")

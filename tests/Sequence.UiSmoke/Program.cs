@@ -95,6 +95,19 @@ public static class Program
         ThemeService.Apply(Arguments.Length > 1 ? Arguments[1] : Config.DefaultTheme, false);
         Pump(1000);
         Render(Window, Arguments[0]);
+        if (Arguments.Length > 3)
+        {
+            Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+            Editor.AddEffect("Blur");
+            Editor.AddMask(ShapeKind.Ellipse);
+            Pump(500);
+            Render(Window, Path.ChangeExtension(Arguments[0], ".video.png"));
+            Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Audio);
+            Editor.AddEffect("AudioEq");
+            Pump(500);
+            Render(Window, Path.ChangeExtension(Arguments[0], ".audio.png"));
+        }
+
         Render(new FormatWindow(Editor), Path.ChangeExtension(Arguments[0], ".format.png"));
         Render(new ProjectSettingsWindow(Editor, true), Path.ChangeExtension(Arguments[0], ".export.png"));
         Render(new ProjectSettingsWindow(Editor, false), Path.ChangeExtension(Arguments[0], ".settings.png"));
@@ -109,6 +122,45 @@ public static class Program
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();
+    }
+
+    private static void CheckNames(Window Window)
+    {
+        List<string> Unnamed = [];
+        foreach (Control Item in Visuals(Window).OfType<Control>().Where(Item => Item.IsVisible && Item is System.Windows.Controls.Primitives.ButtonBase or ComboBox or TextBox or Slider))
+        {
+            if (Item.TemplatedParent is Control)
+            {
+                continue;
+            }
+
+            string Name = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(Item)?.GetName() ?? "";
+            if (Name.Trim().Length == 0 || Name.All(Letter => Letter is >= '\uE000' and <= '\uF8FF' || char.IsWhiteSpace(Letter)))
+            {
+                DependencyObject? Up = System.Windows.Media.VisualTreeHelper.GetParent(Item);
+                while (Up is not null and not FrameworkElement { Name.Length: > 0 })
+                {
+                    Up = System.Windows.Media.VisualTreeHelper.GetParent(Up);
+                }
+
+                Unnamed.Add($"{Item.GetType().Name} under {(Up as FrameworkElement)?.Name}");
+            }
+        }
+
+        Check(Unnamed.Count == 0, $"Every control in {Window.GetType().Name} should have a name a screen reader can say, {Unnamed.Count} don't, the first is {Unnamed.FirstOrDefault()}");
+    }
+
+    private static IEnumerable<DependencyObject> Visuals(DependencyObject Root)
+    {
+        for (int Index = 0; Index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(Root); Index++)
+        {
+            DependencyObject Child = System.Windows.Media.VisualTreeHelper.GetChild(Root, Index);
+            yield return Child;
+            foreach (DependencyObject Deeper in Visuals(Child))
+            {
+                yield return Deeper;
+            }
+        }
     }
 
     private static void CheckCommands(MainWindow Window)
@@ -614,6 +666,7 @@ public static class Program
         Encoder.Frames.Add(BitmapFrame.Create(Bitmap));
         using FileStream Stream = File.Create(FilePath);
         Encoder.Save(Stream);
+        CheckNames(Target);
     }
 
     private static void Wait(Task Work)

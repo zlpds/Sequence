@@ -65,7 +65,7 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
                 <StackPanel Margin="14,12" Visibility="{Binding HasSelection, Converter={StaticResource BooleanToVisibility}}">
-                    <TextBox Text="{Binding SelectedClip.Name, UpdateSourceTrigger=PropertyChanged}" FontSize="13" FontWeight="SemiBold" Style="{StaticResource BareTextBox}" Padding="0" />
+                    <TextBox Text="{Binding SelectedClip.Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Clip name" FontSize="13" FontWeight="SemiBold" Style="{StaticResource BareTextBox}" Padding="0" />
                     <TextBlock Text="{Binding SelectionHint}" Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap"
                                Visibility="{Binding HasManySelected, Converter={StaticResource BooleanToVisibility}}" />
                     <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0">

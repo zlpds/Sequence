@@ -79,7 +79,7 @@
                 <TextBox x:Name="Search" DockPanel.Dock="Right" Width="180" Height="24" Margin="8,0" VerticalContentAlignment="Center"
                          ToolTip="Find clips, text and markers. Enter jumps to the next match (Ctrl+F)" AutomationProperties.Name="Find on the timeline" KeyDown="SearchKeyDown" />
                 <Button DockPanel.Dock="Right" Content="&#xE8A3;" Style="{StaticResource IconButton}" ToolTip="Zoom in (+)" Click="ZoomInClick" />
-                <Slider DockPanel.Dock="Right" Width="120" VerticalAlignment="Center" Margin="4,0"
+                <Slider DockPanel.Dock="Right" Width="120" VerticalAlignment="Center" Margin="4,0" AutomationProperties.Name="Timeline zoom"
                         Minimum="{Binding MinimumZoomLevel, Mode=OneTime}" Maximum="{Binding MaximumZoomLevel, Mode=OneTime}" Value="{Binding ZoomLevel}" />
                 <Button DockPanel.Dock="Right" Content="&#xE71F;" Style="{StaticResource IconButton}" ToolTip="Zoom out (-)" Click="ZoomOutClick" />
                 <Border DockPanel.Dock="Right" Width="1" Height="16" Background="{DynamicResource LineStrongBrush}" Margin="6,0" />

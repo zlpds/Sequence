@@ -23,7 +23,7 @@
         <DockPanel Margin="48,28,48,8">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <Grid Width="240" Margin="0,0,12,0">
-                    <TextBox x:Name="Search" Height="32" Padding="28,0,8,0" TextChanged="SearchChanged" />
+                    <TextBox x:Name="Search" AutomationProperties.Name="Search projects" Height="32" Padding="28,0,8,0" TextChanged="SearchChanged" />
                     <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="12" HorizontalAlignment="Left" Margin="10,0,0,0" Foreground="{DynamicResource TextDimBrush}" IsHitTestVisible="False" />
                     <TextBlock x:Name="SearchHint" Text="Search projects" Margin="29,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextDimBrush}" IsHitTestVisible="False" />
                 </Grid>
