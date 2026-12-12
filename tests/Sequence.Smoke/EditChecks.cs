@@ -114,6 +114,7 @@ internal static class EditChecks
     private static MainViewModel Timeline(params (double Start, double In, double Out)[] Clips)
     {
         MainViewModel Editor = new();
+        Editor.Project.FramesPerSecond = 30;
         MediaAsset Asset = new() { Name = "Camera", FilePath = Environment.ProcessPath!, Kind = MediaKind.Video, Duration = 100, HasAudio = true, Width = 1920, Height = 1080, FramesPerSecond = 30 };
         Editor.Project.Assets.Add(Asset);
         foreach ((double Start, double In, double Out) in Clips)
