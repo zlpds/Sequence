@@ -7,9 +7,11 @@ This is the routine we run at the end of each stage, and whenever a benchmark nu
 Build the benchmark and run it against the baseline:
 
 ```
-dotnet build tests\Sequence.Bench -c Release
-tests\Sequence.Bench\bin\Release\net8.0-windows\Sequence.Bench.exe --baseline tests\Sequence.Bench\baseline.json
+dotnet publish tests\Sequence.Bench -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o bench
+bench\Sequence.Bench.exe --baseline tests\Sequence.Bench\baseline.json
 ```
+
+Publish it ReadyToRun like the app ships, or first-use JIT shows up as stalls that users never see. `--only transitions`, `--only edit` and `--only export` run one group in about a minute. The benchmark keeps its settings in `%TEMP%\SequenceBench\Data`, never in your own.
 
 It writes `bench-results.json` and fails if any number is more than 10% worse, plus one frame of slack for timings. Only profile once you know which number you're chasing.
 
@@ -21,6 +23,7 @@ What the numbers mean:
 | `cut*PictureErrorMs` | Worst gap between the frame on screen and the frame the playhead asks for, just after a cut |
 | `cut*LongestFreezeMs` | Longest time one frame stays on screen while playing across a cut. One vsync (about 16 ms at 60 Hz) is a single repeated frame |
 | `importPlaybackLongestFreezeMs` | The same, while 50 files import in the background |
+| `transitionsLongestStallMs`, `transitionsLongestFreezeMs` | Playing 18 s of dissolves between two files, a slide, a 4000 x 3000 still, a typewriter title, a shape and a clip with effects and a mask: the longest the UI thread went without a frame, and the longest with no new picture. It also prints where each slow moment happened and what it was spent on |
 | `play4k*` | Longest freeze and CPU readbacks while playing 4K30 H.264 at full preview quality. A 30 fps source on a 60 Hz screen holds each frame for two vsyncs, so about 33 ms is normal |
 | `scrub*` | Frames missed and settle time while dragging the playhead 26 steps forward or back |
 | `scrollStepMs`, `dragStepMs` | One scroll or clip-drag step on a 600-clip timeline, layout included |
@@ -29,6 +32,7 @@ What the numbers mean:
 | `idleCpuPercent` | CPU use of one core while the editor sits paused |
 | `export*Seconds` | 24 seconds of cuts, the same with a dissolve and a title, and 48 seconds smart rendered from one camera |
 | `lookFrameMs` | One 1080p frame with six effects, a feathered mask and a blended layer above it, readback included |
+| `mixMinuteMs` | Mixing a minute of four audio tracks to the WAV that export reads |
 
 ## 2. CPU
 
@@ -91,3 +95,20 @@ Measured on the main dev machine (16 logical cores, NVIDIA GPU with NVENC) with 
 - The 10,000-clip zoom step measured 10 ms, up from 3.9. Clips now draw effect badges and volume envelopes, which adds some of that; the rest is the machine below.
 - Mixing sound for export costs about 0.4 s per 24 s of four cuts, done before the encode starts.
 - The export rows came out about twice the Stage 2 baseline, and a different number on every run. The GPU on the dev machine was erratic that evening: clearing, copying and reading back one 1080p texture, with none of Sequence's rendering involved, took 4.5 ms on one run and 27 ms on the next, against about 1 ms normally. The same build exported a single static shape in 6.4 s and then 14.7 s. The export rows in the baseline stay at their Stage 2 values until a calm run can replace them.
+
+### Performance pass for 0.9.0, December 2026
+
+The trigger was micro freezes at cuts between different kinds of clip. A benchmark that plays through every kind of cut found UI stalls of 100 to 220 ms and, once those were gone, pictures that didn't change for up to 2.9 s. What was wrong, worst first:
+
+- Decoding and drawing shared one Direct3D 11 context. When a decoder warmed up for the next clip, its seek and burst of decoding sat in the same queue as the viewer's draws, so the viewer waited behind it. The viewer's decoders now run on their own device and hand frames over as shared textures. Export keeps the single device, where nothing is waiting to be shown and the handover would only cost time.
+- The viewer spun on a GPU fence after every frame and polled it outside the GPU lock. It now draws into one of two surfaces and shows the frame on a later tick when the GPU says it's done, and it doesn't draw a new frame while one is still waiting. GPU timestamps feed the automatic preview quality, since that wait no longer shows up as CPU time.
+- Stills were decoded at full size on the UI thread, inside the GPU lock, the first time they appeared. Titles were laid out on the UI thread too. Both are now prepared on background threads two seconds before they're needed, and the viewer decodes stills no larger than the canvas.
+- Seeking converted every frame from the keyframe to the target into a texture. Forward seeks now decode those frames without keeping them.
+- Evicting old frames sorted the whole cache with LINQ while holding the lock the viewer needs, for up to 14 ms. It now builds one list, evicts to 85% so it runs less often, and frees textures eight at a time.
+- Twenty-four shaders compiled from source every time a compositor started. Compiled shaders are cached on disk, and the viewer draws each one once in the background so drivers don't finish compiling in the middle of playback.
+- The first Play built the audio device on the UI thread, and every play, pause and seek started a new audio thread and slept until its buffers drained. The device is created in the background at startup and keeps one feeder thread.
+- Keyframes were filtered and sorted on every lookup, several times a frame per layer. Each clip now keeps its keys sorted by property. Each track keeps its clips sorted until an edit changes them, the render plan and the mixer skip straight to the clips near the playhead, and audio envelopes without keyframes are drawn as one line.
+- Undo deserialized a new project and rebuilt every panel. It now copies into the open project, and snapshots for undo use compact, source-generated JSON.
+- Mixing copies samples straight from the cache when a clip plays at normal speed, adds and measures peaks with vector instructions, and writes the WAV in blocks.
+
+What's left: a skipped refresh now and then while WPF composes the window, which costs no picture at 30 fps, and undo still deserializes the snapshot, which runs at full speed only once the runtime has tiered that code up.

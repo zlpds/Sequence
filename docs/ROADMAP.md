@@ -30,6 +30,21 @@ Measured on 2026-12-09 during the performance pass, on the main dev machine (16 
 
 The gap between the 7.4 s export and the 5.0 s plain encode was the graph overhead that P1 and P10 set out to close. After Stage 2 the same cuts-only export takes 4.4 s and the multi-track one 4.9 s, both now faster than the plain encode because the engine decodes on the GPU and hands NV12 straight to the encoder. The full Stage 2 numbers are in [PROFILING.md](PROFILING.md).
 
+The 0.9.0 performance pass, measured on 2026-12-11 with 0.8.1 and 0.9.0 run back to back on the same machine, both ReadyToRun builds. That evening a plain FFmpeg encode of the 24 s took 6.3 s, against 5.0 s on 2026-12-09, so the machine was running about a quarter slower than when the table above was made.
+
+| Measure | 0.8.1 | 0.9.0 |
+|---|---|---|
+| Longest UI stall playing through dissolves, a slide, a 4000 x 3000 still, a typewriter title, a shape and an effects clip | 100 ms | 32 ms (two refreshes) |
+| Longest gap between new pictures on that timeline | up to 2.9 s while a decoder warmed up | 34 ms, the normal cadence of 30 fps footage on a 60 Hz screen |
+| Edit and undo on 600 clips, 95th percentile | 80 ms | 58 ms |
+| Scroll and zoom step, 10,000 clips | 7.5 ms and 15.6 ms | 2.1 ms and 4.3 ms |
+| Idle CPU, editor open and paused | 2.8% of a core | 1.2% |
+| Cuts-only export, multi-track export, smart export | 6.6 s, 6.2 s, 6.3 s | 5.2 s, 5.1 s, 4.4 s |
+| A 1080p frame with six effects, a mask and a blended layer | 10.6 ms | 8.4 ms |
+| Mixing a minute of four audio tracks to a file | 831 ms | 382 ms |
+
+Against the first table: idle CPU went from 16% of a core to about 1%, the 600-clip scroll step from 7 ms to 0.14 ms, and the cuts-only export from 8.6 s to 5.2 s on a slower day, where a plain encode now takes 6.3 s.
+
 ## Staging
 
 ```
