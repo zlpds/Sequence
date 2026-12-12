@@ -17,6 +17,14 @@ public sealed partial class MainViewModel
 
     public ObservableCollection<ExpressionView> ExpressionViews { get; } = [];
 
+    private string LoudnessValue = "";
+
+    public string Loudness
+    {
+        get => LoudnessValue;
+        set => SetField(ref LoudnessValue, value);
+    }
+
     public IReadOnlyList<ParentChoice> ParentChoices
     {
         get

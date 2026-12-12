@@ -29,6 +29,7 @@ public sealed class ProjectState : ObservableObject
     private double? RangeOutValue;
     private string? CoverImageValue;
     private string CaptionExportValue = "Burn in";
+    private double LoudnessTargetValue;
     private string VideoCodecValue = "H.264";
     private string CodecProfileValue = "Auto";
     private string RateControlValue = "Variable bitrate";
@@ -151,6 +152,7 @@ public sealed class ProjectState : ObservableObject
         Target.ExportFrameRate = ExportFrameRate;
         Target.AudioCodec = AudioCodec;
         Target.ExportAlpha = ExportAlpha;
+        Target.LoudnessTarget = LoudnessTarget;
     }
 
     public int CanvasWidth
@@ -307,6 +309,16 @@ public sealed class ProjectState : ObservableObject
 
     public ObservableCollection<SequenceState> Sequences { get; set; } = [];
 
+    public ObservableCollection<AudioBus> Buses { get; set; } = [];
+
+    public ObservableCollection<ClipEffect> MasterEffects { get; set; } = [];
+
+    public double LoudnessTarget
+    {
+        get => LoudnessTargetValue;
+        set => SetField(ref LoudnessTargetValue, value);
+    }
+
     public Guid OpenSequenceId { get; set; }
 
     public string OpenSequenceName
@@ -378,7 +390,7 @@ public sealed class MediaAsset : ObservableObject
             if (SetField(ref FilePathValue, value))
             {
                 OnPropertyChanged(nameof(IsMissing));
-                AudioProxyPath = null;
+                PcmPath = null;
             }
         }
     }
@@ -417,7 +429,7 @@ public sealed class MediaAsset : ObservableObject
     }
 
     [JsonIgnore]
-    public string? AudioProxyPath { get; set; }
+    public string? PcmPath { get; set; }
 
     [JsonIgnore]
     public string? ThumbnailPath
@@ -492,6 +504,7 @@ public sealed class Track : ObservableObject
 
     private string NameValue = "";
     private bool IsCaptionsValue;
+    private Guid OutputBusValue;
     private double VolumeDbValue;
     private double PanValue;
     private bool MuteValue;
@@ -501,6 +514,14 @@ public sealed class Track : ObservableObject
 
     public TrackKind Kind { get; set; }
     public ObservableCollection<TimelineClip> Clips { get; set; } = [];
+
+    public ObservableCollection<TrackSend> Sends { get; set; } = [];
+
+    public Guid OutputBus
+    {
+        get => OutputBusValue;
+        set => SetField(ref OutputBusValue, value);
+    }
 
     public bool IsCaptions
     {
@@ -696,6 +717,9 @@ public sealed class TimelineClip : ObservableObject
     private TextUnit TextRevealUnitValue = TextUnit.Word;
     private double TextRevealSecondsValue = 1;
 
+    private double PanValue;
+    private FadeCurve FadeInCurveValue;
+    private FadeCurve FadeOutCurveValue;
     private double AnchorXValue = 0.5;
     private double AnchorYValue = 0.5;
     private Guid ParentIdValue;
@@ -931,6 +955,24 @@ public sealed class TimelineClip : ObservableObject
     {
         get => MatteValue;
         set => SetField(ref MatteValue, value);
+    }
+
+    public double Pan
+    {
+        get => PanValue;
+        set => SetField(ref PanValue, Math.Clamp(value, -1, 1));
+    }
+
+    public FadeCurve FadeInCurve
+    {
+        get => FadeInCurveValue;
+        set => SetField(ref FadeInCurveValue, value);
+    }
+
+    public FadeCurve FadeOutCurve
+    {
+        get => FadeOutCurveValue;
+        set => SetField(ref FadeOutCurveValue, value);
     }
 
     public double AnchorX
@@ -1966,6 +2008,109 @@ public enum CrossfadeCurve
     EqualPower,
     Linear,
     Exponential
+}
+
+public enum FadeCurve
+{
+    Linear,
+    EqualPower,
+    Exponential,
+    SCurve
+}
+
+public static class Fades
+{
+    public static double Rise(FadeCurve Curve, double Progress)
+    {
+        Progress = Math.Clamp(Progress, 0, 1);
+        return Curve switch
+        {
+            FadeCurve.EqualPower => Math.Sin(Progress * Math.PI / 2),
+            FadeCurve.Exponential => Progress <= 0 ? 0 : Math.Pow(10, -3 * (1 - Progress)) * Progress,
+            FadeCurve.SCurve => Progress * Progress * (3 - 2 * Progress),
+            _ => Progress
+        };
+    }
+
+    public static double Rise(CrossfadeCurve Curve, double Progress) => Curve switch
+    {
+        CrossfadeCurve.Linear => Math.Clamp(Progress, 0, 1),
+        CrossfadeCurve.Exponential => Math.Pow(10, -5 * (1 - Math.Clamp(Progress, 0, 1))),
+        _ => Math.Sin(Math.Clamp(Progress, 0, 1) * Math.PI / 2)
+    };
+
+    public static double Fall(CrossfadeCurve Curve, double Progress) => Curve switch
+    {
+        CrossfadeCurve.Linear => 1 - Math.Clamp(Progress, 0, 1),
+        CrossfadeCurve.Exponential => Math.Pow(10, -5 * Math.Clamp(Progress, 0, 1)),
+        _ => Math.Cos(Math.Clamp(Progress, 0, 1) * Math.PI / 2)
+    };
+}
+
+public sealed class AudioBus : ObservableObject
+{
+    private string NameValue = "Bus";
+    private double VolumeDbValue;
+    private bool MuteValue;
+    private double MeterValue;
+
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public string Name
+    {
+        get => NameValue;
+        set => SetField(ref NameValue, value);
+    }
+
+    public double VolumeDb
+    {
+        get => VolumeDbValue;
+        set
+        {
+            if (SetField(ref VolumeDbValue, value))
+            {
+                OnPropertyChanged(nameof(VolumeLabel));
+            }
+        }
+    }
+
+    public bool Mute
+    {
+        get => MuteValue;
+        set => SetField(ref MuteValue, value);
+    }
+
+    public ObservableCollection<ClipEffect> Effects { get; set; } = [];
+
+    [JsonIgnore]
+    public double Meter
+    {
+        get => MeterValue;
+        set => SetField(ref MeterValue, value);
+    }
+
+    [JsonIgnore]
+    public string VolumeLabel => Track.FormatDecibels(VolumeDb);
+}
+
+public sealed class TrackSend : ObservableObject
+{
+    private double LevelDbValue = -6;
+    private bool PreFaderValue;
+
+    public Guid BusId { get; set; }
+
+    public double LevelDb
+    {
+        get => LevelDbValue;
+        set => SetField(ref LevelDbValue, value);
+    }
+
+    public bool PreFader
+    {
+        get => PreFaderValue;
+        set => SetField(ref PreFaderValue, value);
+    }
 }
 
 public enum FitMode

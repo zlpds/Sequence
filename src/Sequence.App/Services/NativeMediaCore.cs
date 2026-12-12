@@ -52,3 +52,58 @@ public enum TransitionCurveKind : uint
     Cosine
 }
 
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+internal unsafe struct EffectSlot
+{
+    public uint Kind;
+    public fixed float Values[16];
+}
+
+internal static unsafe class MediaCore
+{
+    private const string LibraryName = "sequence_media_core";
+
+    private static readonly Lazy<bool> Loaded = new(() => NativeLibrary.TryLoad(LibraryName, typeof(MediaCore).Assembly, null, out _));
+
+    public static bool IsAvailable => Loaded.Value;
+
+    [DllImport(LibraryName, EntryPoint = "sequence_chain_new")]
+    public static extern nint ChainNew(double Rate, uint Channels);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_chain_free")]
+    public static extern void ChainFree(nint Chain);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_chain_process")]
+    public static extern void ChainProcess(nint Chain, float* Samples, uint Frames, EffectSlot* Slots, uint Count);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_chain_latency")]
+    public static extern uint ChainLatency(EffectSlot* Slots, uint Count, double Rate);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_loudness_new")]
+    public static extern nint LoudnessNew(double Rate, uint Channels);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_loudness_free")]
+    public static extern void LoudnessFree(nint Meter);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_loudness_add")]
+    public static extern void LoudnessAdd(nint Meter, float* Samples, uint Frames, uint Channels);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_loudness_read")]
+    public static extern double LoudnessRead(nint Meter, uint Which);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_stretch_new")]
+    public static extern nint StretchNew(uint Channels);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_stretch_free")]
+    public static extern void StretchFree(nint Stretcher);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_stretch_reset")]
+    public static extern void StretchReset(nint Stretcher, double Position);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_stretch_render")]
+    public static extern void StretchRender(nint Stretcher, float* Source, ulong SourceFrames, uint Channels, double Rate, float* Output, uint OutputFrames);
+
+    [DllImport(LibraryName, EntryPoint = "sequence_spectrum")]
+    public static extern void Spectrum(float* Samples, uint Size, float* Bins);
+}

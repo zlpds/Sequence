@@ -29,7 +29,6 @@ public static class Program
         Environment.SetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceUiProjects-{Environment.ProcessId}"));
         Sequence.App.App Application = new();
         Application.InitializeComponent();
-        CheckPlaybackResume();
         CheckCuts();
         CheckProjectFormat();
         CheckRippleDelete();
@@ -328,13 +327,6 @@ public static class Program
         Editor.SetRangeOut();
         ProjectState Saved = ProjectService.Deserialize(ProjectService.Serialize(Editor.Project));
         Check(Saved.Markers.Count == 1 && Saved.RangeIn == 0.5 && Saved.RangeOut == 1.5, "Markers and timeline ranges should survive a project round trip");
-    }
-
-    private static void CheckPlaybackResume()
-    {
-        Check(!PlaybackEngine.NeedsStartSeek(true, 4, 4.2, 1d / 30), "Resuming playback should keep a decoder that is already near the paused frame");
-        Check(PlaybackEngine.NeedsStartSeek(true, 4, 4.5, 1d / 30), "Resuming playback should correct meaningful decoder drift");
-        Check(PlaybackEngine.NeedsStartSeek(false, 0, 1, 1d / 30), "Starting a new source should seek to the requested frame");
     }
 
     private static void CheckCuts()

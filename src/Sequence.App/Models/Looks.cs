@@ -333,8 +333,10 @@ public static class CurveMath
 
 public sealed record EffectParameter(string Name, string Label, double Minimum, double Maximum, double Default, string Format = "0.00");
 
-public sealed record EffectDefinition(string Kind, string Name, string Description, IReadOnlyList<EffectParameter> Parameters, string? Shader = null)
+public sealed record EffectDefinition(string Kind, string Name, string Description, IReadOnlyList<EffectParameter> Parameters, string? Shader = null, int Sound = 0)
 {
+    public bool IsAudio => Sound > 0;
+
     public EffectParameter? Parameter(string Name) => Parameters.FirstOrDefault(Item => Item.Name == Name);
 
     public string Label(string Name, double Value)
@@ -391,7 +393,27 @@ public static class EffectCatalog
             [new("Bulge", "Bulge", -1, 1, 0.3), new("Wave", "Wave", 0, 60, 0, "0 px"), new("Wavelength", "Wavelength", 10, 800, 160, "0 px"), new("WaveSpeed", "Wave speed", 0, 10, 1, "0.0")]),
         new("Chromatic", "Chromatic aberration", "Splits red and blue towards the edges", [new("Amount", "Amount", 0, 40, 4, "0.0 px")]),
         new("Key", "Chroma key", "Removes a colour, usually a green or blue screen",
-            [new("Hue", "Key hue", 0, 360, 120, "0°"), new("Tolerance", "Tolerance", 0, 1, 0.3, "0%"), new("Softness", "Softness", 0, 1, 0.12, "0%"), new("Spill", "Spill", 0, 1, 0.6, "0%")])
+            [new("Hue", "Key hue", 0, 360, 120, "0°"), new("Tolerance", "Tolerance", 0, 1, 0.3, "0%"), new("Softness", "Softness", 0, 1, 0.12, "0%"), new("Spill", "Spill", 0, 1, 0.6, "0%")]),
+        new("AudioEq", "Three-band EQ", "Low, mid and high shelves of the old equalizer",
+            [new("Low", "Low", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB"), new("Mid", "Mid", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB"), new("High", "High", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB")], Sound: 1),
+        new("AudioHighPass", "High-pass", "Cuts rumble below a frequency", [new("Frequency", "Frequency", 20, 2000, 80, "0 Hz")], Sound: 2),
+        new("AudioLowPass", "Low-pass", "Cuts hiss above a frequency", [new("Frequency", "Frequency", 500, 20000, 12000, "0 Hz")], Sound: 3),
+        new("AudioGate", "Noise gate", "Mutes the quiet parts between words", [new("Threshold", "Threshold", -80, -1, -45, "0 dB")], Sound: 4),
+        new("AudioCompressor", "Compressor", "Evens out loud and quiet parts",
+            [new("Threshold", "Threshold", -60, 0, -18, "0 dB"), new("Ratio", "Ratio", 1, 20, 4, "0.0:1"), new("Attack", "Attack", 0.1, 200, 20, "0.0 ms"), new("Release", "Release", 5, 2000, 250, "0 ms"), new("Makeup", "Makeup", 0, 24, 0, "0.0 dB")], Sound: 5),
+        new("AudioLimiter", "Limiter", "Stops peaks going over a ceiling", [new("Ceiling", "Ceiling", -20, 0, -1, "0.0 dB")], Sound: 6),
+        new("AudioReverb", "Reverb", "A small room around the sound", [new("Amount", "Amount", 0, 1, 0.3, "0%")], Sound: 7),
+        new("ParametricEq", "Parametric EQ", "Four bands: a low shelf, two bells and a high shelf",
+        [
+            new("LowFrequency", "Low freq", 20, 1000, 100, "0 Hz"), new("LowGain", "Low gain", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB"), new("LowQ", "Low Q", 0.3, 4, 0.7, "0.00"),
+            new("MidFrequency", "Mid freq", 100, 8000, 500, "0 Hz"), new("MidGain", "Mid gain", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB"), new("MidQ", "Mid Q", 0.3, 8, 1, "0.00"),
+            new("PresenceFrequency", "Presence freq", 500, 16000, 3000, "0 Hz"), new("PresenceGain", "Presence gain", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB"), new("PresenceQ", "Presence Q", 0.3, 8, 1, "0.00"),
+            new("HighFrequency", "High freq", 2000, 20000, 10000, "0 Hz"), new("HighGain", "High gain", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB"), new("HighQ", "High Q", 0.3, 4, 0.7, "0.00")
+        ], Sound: 8),
+        new("DeEsser", "De-esser", "Softens sharp s sounds", [new("Frequency", "Frequency", 3000, 12000, 6500, "0 Hz"), new("Threshold", "Threshold", -60, 0, -30, "0 dB"), new("Amount", "Most cut", 0, 24, 8, "0 dB")], Sound: 9),
+        new("NoiseReduction", "Noise reduction", "Learns the steady hiss under the sound and turns it down",
+            [new("Reduction", "Reduction", 0, 40, 12, "0 dB"), new("Sensitivity", "Sensitivity", 0, 20, 6, "0 dB")], Sound: 10),
+        new("Vst3", "VST3 plugin", "Runs a VST3 effect in its own process so a crash can't take Sequence down", [new("Mix", "Mix", 0, 1, 1, "0%")], Sound: 11)
     ];
 
     public static IEnumerable<EffectDefinition> All => BuiltIn.Concat(Registered);

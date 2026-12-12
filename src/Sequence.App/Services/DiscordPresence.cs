@@ -38,7 +38,7 @@ public sealed class DiscordPresence : IDisposable
         return Enabled ? SendAsync() : Task.CompletedTask;
     }
 
-    public void Dispose() => DisconnectAsync().GetAwaiter().GetResult();
+    public void Dispose() => Task.Run(DisconnectAsync).Wait(TimeSpan.FromSeconds(1));
 
     private async Task SendAsync()
     {

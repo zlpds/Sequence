@@ -306,16 +306,7 @@ internal static class EditChecks
         Sounds[0].Animation = [new("Volume", 0, 1), new("Volume", 1, 0), new("LowEq", 0, 0), new("LowEq", 1, 6)];
         IReadOnlyList<string> Arguments = FfmpegExportService.BuildArguments(Editor.Project, @"C:\Out\a.mp4", FfmpegExportService.Presets[1]);
         string Graph = Arguments[Arguments.ToList().IndexOf("-filter_complex") + 1];
-        Check(Graph.Contains("atempo=2") && Graph.Contains("eval=frame") && Graph.Contains("if(lt(t,") && Graph.Contains("asendcmd=") && Graph.Contains("equalizer@") && Graph.Contains(" g 6"),
-            $"The export graph should carry speed, animated volume and animated EQ: {Graph}");
-        Sounds[0].Reverse = true;
-        Sounds[0].PreservePitch = false;
-        Graph = FfmpegExportService.BuildArguments(Editor.Project, @"C:\Out\a.mp4", FfmpegExportService.Presets[1]) is var Next ? Next[Next.ToList().IndexOf("-filter_complex") + 1] : "";
-        Check(Graph.Contains("areverse") && Graph.Contains("asetrate="), "Reversed sound without pitch correction should be reversed and resampled");
-        Sounds[0].Reverse = false;
-        Sounds[0].Animation = [new("Speed", 0, 1, KeyEasing.Linear), new("Speed", 2, 3, KeyEasing.Linear)];
-        Graph = FfmpegExportService.BuildArguments(Editor.Project, @"C:\Out\a.mp4", FfmpegExportService.Presets[1]) is var Ramp ? Ramp[Ramp.ToList().IndexOf("-filter_complex") + 1] : "";
-        Check(Graph.Contains("asplit=") && Graph.Contains(":v=0:a=1"), "A speed ramp should be rendered in short segments");
+        Check(Arguments.Contains(@"C:\Out\a.mix.wav") && Graph.Contains("[1:a]aresample=") && Graph.Contains("apad=whole_dur="), $"The export should read the mixed sound and pad it to the project length: {Graph}");
     }
 
     private static string Describe(IEnumerable<TimelineClip> Clips) => string.Join(" | ", Clips.Select(Clip => $"{Clip.Start:0.###}+{Clip.Duration:0.###} in {Clip.InPoint:0.###}"));

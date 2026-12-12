@@ -108,9 +108,8 @@ public sealed class MediaImportService
             }
 
             Task Thumbnail = Asset.Kind == MediaKind.Audio ? Task.CompletedTask : CreateThumbnailAsync(Asset, FfmpegPath);
-            Task Peaks = Asset.HasAudio ? LoadPeaksAsync(Asset, FfmpegPath) : Task.CompletedTask;
-            Task Proxy = Asset is { Kind: MediaKind.Video, HasAudio: true } ? CreateAudioProxyAsync(Asset, FfmpegPath) : Task.CompletedTask;
-            await Task.WhenAll(Thumbnail, Peaks, Proxy);
+            Task Sound = Asset.HasAudio ? LoadSoundAsync(Asset) : Task.CompletedTask;
+            await Task.WhenAll(Thumbnail, Sound);
         }
         finally
         {
@@ -131,10 +130,16 @@ public sealed class MediaImportService
             Asset.ThumbnailPath = ThumbnailPath;
         }
 
-        string ProxyPath = CachePathFor(Asset.FilePath, AudioFolder, ".m4a");
-        if (File.Exists(ProxyPath))
+        string PcmPath = Engine.AudioCache.PathFor(Asset.FilePath);
+        if (File.Exists(PcmPath))
         {
-            Asset.AudioProxyPath = ProxyPath;
+            Asset.PcmPath = PcmPath;
+        }
+
+        if (Asset.Peaks is null && ReadPeakFile(Asset.FilePath) is { } Saved)
+        {
+            CachePeaks(Asset.FilePath, Saved);
+            Asset.Peaks = Saved;
         }
     }
 
@@ -217,37 +222,60 @@ public sealed class MediaImportService
         }
     }
 
-    private static async Task CreateAudioProxyAsync(MediaAsset Asset, string FfmpegPath)
+    private static async Task LoadSoundAsync(MediaAsset Asset)
     {
-        string ProxyPath = CachePathFor(Asset.FilePath, AudioFolder, ".m4a");
-        if (!File.Exists(ProxyPath))
-        {
-            Directory.CreateDirectory(AudioFolder);
-            string PartialPath = Path.ChangeExtension(ProxyPath, ".part.m4a");
-            await RunAsync(FfmpegPath, ["-v", "error", "-y", "-i", Asset.FilePath, "-map", "0:a:0", "-vn", "-af", "aresample=async=1:first_pts=0", "-c:a", "aac", "-b:a", "192k", PartialPath]);
-            if (!File.Exists(PartialPath))
-            {
-                return;
-            }
-
-            File.Move(PartialPath, ProxyPath, true);
-        }
-
-        Asset.AudioProxyPath = ProxyPath;
-    }
-
-    private static async Task LoadPeaksAsync(MediaAsset Asset, string FfmpegPath)
-    {
+        string? PcmPath = await Engine.AudioCache.EnsureAsync(Asset);
         if (!TryGetPeaks(Asset.FilePath, out float[]? Peaks))
         {
-            const int SampleRate = 8000;
-            Peaks = await ReadPeaksAsync(FfmpegPath,
-                ["-v", "error", "-i", Asset.FilePath, "-vn", "-ac", "1", "-ar", SampleRate.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "-"],
-                SampleRate / Config.PeaksPerSecond);
-            CachePeaks(Asset.FilePath, Peaks);
+            Peaks = ReadPeakFile(Asset.FilePath);
+            if (Peaks is null && Engine.AudioCache.Source(PcmPath) is { } Source)
+            {
+                Peaks = await Task.Run(() => Engine.AudioCache.Peaks(Source));
+                WritePeakFile(Asset.FilePath, Peaks);
+            }
+
+            if (Peaks is not null)
+            {
+                CachePeaks(Asset.FilePath, Peaks);
+            }
         }
 
         Asset.Peaks = Peaks;
+    }
+
+    private static float[]? ReadPeakFile(string FilePath)
+    {
+        string PeakPath = CachePathFor(FilePath, AudioFolder, ".peaks");
+        try
+        {
+            if (!File.Exists(PeakPath))
+            {
+                return null;
+            }
+
+            byte[] Bytes = File.ReadAllBytes(PeakPath);
+            float[] Peaks = new float[Bytes.Length / sizeof(float)];
+            Buffer.BlockCopy(Bytes, 0, Peaks, 0, Peaks.Length * sizeof(float));
+            return Peaks;
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static void WritePeakFile(string FilePath, float[] Peaks)
+    {
+        byte[] Bytes = new byte[Peaks.Length * sizeof(float)];
+        Buffer.BlockCopy(Peaks, 0, Bytes, 0, Bytes.Length);
+        try
+        {
+            Directory.CreateDirectory(AudioFolder);
+            File.WriteAllBytes(CachePathFor(FilePath, AudioFolder, ".peaks"), Bytes);
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     public static float[] ComputePeaks(byte[] Samples, int SamplesPerPeak)
@@ -309,70 +337,6 @@ public sealed class MediaImportService
                     PeakCacheBytes -= Removed.LongLength * sizeof(float);
                 }
             }
-        }
-    }
-
-    private static async Task<float[]> ReadPeaksAsync(string FileName, IEnumerable<string> Arguments, int SamplesPerPeak)
-    {
-        ProcessStartInfo StartInfo = StartInfoFor(FileName, Arguments);
-        using IDisposable Turn = await Scheduler.BackgroundAsync();
-        try
-        {
-            using Process Process = Process.Start(StartInfo)!;
-            Scheduler.Lower(Process, ProcessPriorityClass.Idle);
-            Task ErrorDrain = Process.StandardError.ReadToEndAsync();
-            Stream Output = Process.StandardOutput.BaseStream;
-            byte[] Buffer = new byte[32 * 1024];
-            List<float> Peaks = [];
-            float Peak = 0;
-            int Samples = 0;
-            int Pending = -1;
-            while (await Output.ReadAsync(Buffer) is int Read && Read > 0)
-            {
-                int Offset = 0;
-                if (Pending >= 0)
-                {
-                    AddSample((short)(Pending | Buffer[0] << 8));
-                    Pending = -1;
-                    Offset = 1;
-                }
-
-                for (; Offset + 1 < Read; Offset += 2)
-                {
-                    AddSample(BitConverter.ToInt16(Buffer, Offset));
-                }
-
-                if (Offset < Read)
-                {
-                    Pending = Buffer[Offset];
-                }
-            }
-
-            if (Samples > 0)
-            {
-                Peaks.Add(Peak);
-            }
-
-            await ErrorDrain;
-            await Process.WaitForExitAsync();
-            return Peaks.ToArray();
-
-            void AddSample(short Sample)
-            {
-                Peak = Math.Max(Peak, Math.Abs(Sample / 32768f));
-                if (++Samples < SamplesPerPeak)
-                {
-                    return;
-                }
-
-                Peaks.Add(Peak);
-                Peak = 0;
-                Samples = 0;
-            }
-        }
-        catch (Exception Exception) when (Exception is System.ComponentModel.Win32Exception or IOException)
-        {
-            return [];
         }
     }
 

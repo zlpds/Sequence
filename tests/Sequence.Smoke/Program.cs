@@ -25,6 +25,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
             "motion" => Task.Run(MotionChecks.Run),
             "text" => TextChecks.RunAsync(Scratch),
             "delivery" => DeliveryChecks.RunAsync(FfmpegPath, Scratch),
+            "audio" => AudioChecks.RunAsync(FfmpegPath, Scratch),
             _ => throw new ArgumentException($"There's no check group called {Only}.")
         };
         await Single;
@@ -83,7 +84,7 @@ catch (InvalidOperationException)
     DuplicateRejected = true;
 }
 
-Check(Plugins.ApiVersion == new Version(1, 3) && DuplicateRejected, "Plugin API 1.3 should reject duplicate component ids");
+Check(Plugins.ApiVersion == new Version(1, 4) && DuplicateRejected, "Plugin API 1.4 should reject duplicate component ids");
 
 string TestPath = Path.Combine(Path.GetTempPath(), $"SequenceSmoke-{Guid.NewGuid():N}");
 Directory.CreateDirectory(TestPath);
@@ -198,13 +199,7 @@ try
     Check(Recovery.AutosaveTime(ProjectPath) is null, "Discarding should remove the autosave");
 
     IReadOnlyList<string> Arguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[3]);
-    Check(Arguments.Count(Argument => Argument == "-i") == 4 && Arguments.Contains("pipe:0"), "The export should read rendered frames from the engine plus every audio stream");
-    Check(Arguments.Any(Argument => Argument.Contains("curve=exp", StringComparison.Ordinal)), "The selected crossfade curve should be included in the export graph");
-    Check(Arguments.Any(Argument => Argument.Contains("HighPassHz=f=80", StringComparison.Ordinal)
-        && Argument.Contains("acompressor=", StringComparison.Ordinal)
-        && Argument.Contains("alimiter=", StringComparison.Ordinal)
-        && Argument.Contains("aecho=", StringComparison.Ordinal)), "Audio cleanup and dynamics should be included in the export graph");
-    Check(Arguments.Any(Argument => Argument.Contains("agate=threshold=0.001:", StringComparison.Ordinal)), "A -60 dB gate should not turn into a zero threshold");
+    Check(Arguments.Count(Argument => Argument == "-i") == 2 && Arguments.Contains("pipe:0"), "The export should read rendered frames from the engine and the mixed sound");
     Check(Arguments.Any(Argument => Argument.Contains("apad=whole_dur=4,", StringComparison.Ordinal)), "Audio padding should stop at the project length or FFmpeg can spin forever");
     Project.EncoderPreference = "CPU (libx264)";
     IReadOnlyList<string> CpuArguments = FfmpegExportService.BuildArguments(Project, OutputPath, FfmpegExportService.Presets[4]);
@@ -232,6 +227,8 @@ try
     await TextChecks.RunAsync(TestPath);
     EngineChecks.Step("Delivery checks");
     await DeliveryChecks.RunAsync(FfmpegPath, TestPath);
+    EngineChecks.Step("Audio checks");
+    await AudioChecks.RunAsync(FfmpegPath, TestPath);
     Console.WriteLine($"Smoke test passed: {new FileInfo(OutputPath).Length:N0} bytes, {Output.Width}x{Output.Height}, {Output.Duration:0.00}s, smart copy {SmartExportTime.Elapsed.TotalSeconds:0.00}s, {Exporter.ActiveEncoderName} {ExportTime.Elapsed.TotalSeconds:0.00}s");
 }
 finally

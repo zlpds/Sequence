@@ -11,40 +11,14 @@ namespace Sequence.App.Services;
 
 public sealed class PlaybackEngine : IDisposable
 {
-    private sealed class Deck
-    {
-        public Deck()
-        {
-            Player.MediaOpened += (_, _) => Ready = true;
-        }
-
-        public MediaPlayer Player { get; } = new();
-        public string? FilePath { get; private set; }
-        public bool Ready { get; private set; }
-
-        public void Open(string FilePath)
-        {
-            this.FilePath = FilePath;
-            Ready = false;
-            Player.Open(new Uri(FilePath, UriKind.Absolute));
-        }
-    }
-
-    private sealed class Voice
-    {
-        public Deck Active { get; set; } = new();
-        public Deck Spare { get; set; } = new();
-        public TimelineClip? Clip { get; set; }
-        public TimelineClip? SpareClip { get; set; }
-        public bool Playing { get; set; }
-        public bool HasStarted { get; set; }
-        public Stopwatch SinceStart { get; } = new();
-    }
-
     private readonly MainViewModel ViewModel;
     private readonly TimelinePlaybackClock Clock = new();
     private readonly Stopwatch SinceWaitStarted = new();
-    private readonly Dictionary<Track, Voice> Voices = [];
+    private AudioPlayer? Sound;
+    private bool SoundFailed;
+    private int SoundVersion = -1;
+    private ProjectState? SoundSource;
+    private Dictionary<Track, Track> SoundTracks = [];
     private readonly Dictionary<TimelineClip, (string Key, GpuFrame? Frame)> Texts = [];
     private readonly DispatcherTimer IdleTimer;
     private readonly Dispatcher Ui = Dispatcher.CurrentDispatcher;
@@ -240,7 +214,7 @@ public sealed class PlaybackEngine : IDisposable
         Clock.SetRate(1);
         WaitingForVideo = false;
         ViewModel.ViewerTime = Math.Min(ViewModel.ViewerDuration, Clock.Pause());
-        StopVoices();
+        Sound?.Stop();
         LastPlayhead = ViewModel.ViewerTime;
         LastSignature = 0;
     }
@@ -273,12 +247,7 @@ public sealed class PlaybackEngine : IDisposable
     {
         CompositionTarget.Rendering -= Render;
         IdleTimer.Stop();
-        foreach (Voice Voice in Voices.Values)
-        {
-            Close(Voice);
-        }
-
-        Voices.Clear();
+        Sound?.Dispose();
         Frames?.Dispose();
         foreach ((_, GpuFrame? Frame) in Texts.Values)
         {
@@ -424,7 +393,7 @@ public sealed class PlaybackEngine : IDisposable
     {
         Clock.Pause();
         Clock.Seek(ViewModel.ViewerTime);
-        StopVoices();
+        Sound?.Stop();
         WaitingForVideo = true;
         LastComplete = false;
         LastSignature = 0;
@@ -575,182 +544,80 @@ public sealed class PlaybackEngine : IDisposable
     private void SyncAudio()
     {
         ProjectState Project = AudioProject;
-        List<Track> Tracks = Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ToList();
-        foreach (Track Stale in Voices.Keys.Except(Tracks).ToList())
+        if (!ViewModel.IsPlaying || EnsureSound() is not { } Player)
         {
-            Close(Voices[Stale]);
-            Voices.Remove(Stale);
-        }
-
-        bool AnySolo = Tracks.Any(Track => Track.Solo);
-        if (!ViewModel.IsPlaying)
-        {
-            foreach (Track Track in Tracks)
+            Sound?.Stop();
+            foreach (Track Track in ViewModel.Project.Tracks)
             {
                 Track.Meter = Math.Max(0, Track.Meter - 0.02);
             }
 
-            Project.MasterMeter = Math.Max(0, Project.MasterMeter - 0.02);
+            foreach (AudioBus Bus in ViewModel.Project.Buses)
+            {
+                Bus.Meter = Math.Max(0, Bus.Meter - 0.02);
+            }
+
+            ViewModel.Project.MasterMeter = Math.Max(0, ViewModel.Project.MasterMeter - 0.02);
             return;
+        }
+
+        if (SoundVersion != ViewModel.TimelineVersion || SoundSource != Project)
+        {
+            ProjectState Scene = ProjectService.Relink(ProjectService.Deserialize(ProjectService.Serialize(Project)));
+            Dictionary<Track, Track> Map = [];
+            for (int Index = 0; Index < Scene.Tracks.Count; Index++)
+            {
+                Track Live = Project == ViewModel.Project || Project == FlatCache ? Index < ViewModel.Project.Tracks.Count ? ViewModel.Project.Tracks[Index] : Scene.Tracks[Index] : Project.Tracks[Index];
+                Map[Scene.Tracks[Index]] = Live;
+            }
+
+            SoundTracks = Map;
+            Player.Mixer.Live = Track => Map.GetValueOrDefault(Track, Track);
+            Player.Mixer.LiveProject = () => ViewModel.Project;
+            Player.Mixer.Project = Scene;
+            (SoundVersion, SoundSource) = (ViewModel.TimelineVersion, Project);
         }
 
         double Time = ViewModel.ViewerTime;
-        double MasterLevel = 0;
-        foreach (Track Track in Tracks)
+        if (!Player.Playing || AudioSeekPending || Math.Abs(Player.Time - Time) > Config.PlaybackAudioDriftSeconds)
         {
-            if (!Voices.TryGetValue(Track, out Voice? Voice))
-            {
-                Voice = new Voice();
-                Voices[Track] = Voice;
-            }
-
-            TimelineClip? Clip = Project == ViewModel.Project && ViewModel.Project.Tracks.Contains(Track) ? ViewModel.ClipAt(Track, Time) : Track.Clips.FirstOrDefault(Candidate => Time >= Candidate.Start && Time < Candidate.End);
-            TimelineClip? Previous = Voice.Clip;
-            bool ClipChanged = Previous != Clip;
-            bool Seamless = ClipChanged && Previous is not null && Clip is not null && Continues(Previous, Clip);
-            bool Parked = false;
-            Voice.Clip = Clip;
-            string? Source = AudioSource(Clip);
-            if (Clip is not null && !SamePath(Source, Voice.Active.FilePath) && SamePath(Source, Voice.Spare.FilePath) && Voice.Spare.Ready)
-            {
-                Stop(Voice);
-                (Voice.Active, Voice.Spare) = (Voice.Spare, Voice.Active);
-                Parked = Clip == Voice.SpareClip;
-                Voice.HasStarted = Parked;
-                Voice.SpareClip = null;
-            }
-
-            PrefetchAudio(Voice, Track, Time);
-            Deck Active = Voice.Active;
-            double Level = 0;
-            if (Clip is null)
-            {
-                Stop(Voice);
-            }
-            else if (!SamePath(Source, Active.FilePath))
-            {
-                Stop(Voice);
-                Voice.HasStarted = false;
-                Active.Open(Source!);
-            }
-            else if (Active.Ready)
-            {
-                double Local = Time - Clip.Start;
-                double SourceTime = Clip.SourceTimeAt(Local);
-                bool Silent = Clip.Reverse || Clip.IsFrozen || Clip.Animation.Any(Key => Key.Property == "Time") || Clock.Rate < 0;
-                double Rate = Clip.Animation.Any(Key => Key.Property == "Speed")
-                    ? (Clip.SourceTimeAt(Math.Min(Clip.Duration, Local + 0.05)) - SourceTime) / 0.05
-                    : Clip.Speed;
-                Rate *= Math.Abs(Clock.Rate);
-                if (Math.Abs(Active.Player.SpeedRatio - Rate) > 0.01 && Rate > 0)
-                {
-                    Active.Player.SpeedRatio = Rate;
-                }
-
-                double Gain = (Silent ? 0 : Clip.ValueAt("Volume", Local, Clip.Volume))
-                    * Track.GainWith(AnySolo)
-                    * Clip.FadeLevelAt(Local)
-                    * AudioCrossfade.LevelAt(Project, Track, Clip, Time, AnySolo);
-                Active.Player.Volume = Math.Clamp(Gain * Project.MasterGain, 0, 1);
-                Active.Player.Balance = Track.Pan;
-
-                double Position = Active.Player.Position.TotalSeconds;
-                bool Settled = Voice.SinceStart.Elapsed.TotalSeconds > Config.PlaybackAudioSettleSeconds;
-                bool Drifted = Settled && Math.Abs(Position - SourceTime) > Config.PlaybackAudioDriftSeconds;
-                bool StartDrifted = !Voice.Playing && NeedsStartSeek(Voice.HasStarted, Position, SourceTime, ViewModel.FrameSeconds);
-                if (AudioSeekPending || StartDrifted || Drifted || (ClipChanged && !Seamless && !Parked))
-                {
-                    Active.Player.Position = TimeSpan.FromSeconds(SourceTime);
-                    Voice.SinceStart.Restart();
-                }
-
-                if (!Voice.Playing)
-                {
-                    Active.Player.Play();
-                    Voice.Playing = true;
-                    Voice.HasStarted = true;
-                }
-
-                Level = PeakAt(Clip.Asset?.Peaks, SourceTime) * Gain;
-            }
-
-            Track.Meter = Math.Max(MeterScale(Level), Track.Meter - 0.02);
-            MasterLevel = Math.Max(MasterLevel, Level * Project.MasterGain);
+            Player.Play(Time, Clock.Rate);
         }
 
-        Project.MasterMeter = Math.Max(MeterScale(MasterLevel), Project.MasterMeter - 0.02);
+        Dictionary<Track, double> Peaks = Player.Peaks;
+        foreach ((Track Scene, Track Live) in SoundTracks)
+        {
+            Live.Meter = Math.Max(MeterScale(Peaks.GetValueOrDefault(Scene)), Live.Meter - 0.02);
+        }
+
+        Dictionary<Guid, double> BusPeaks = Player.BusPeaks;
+        foreach (AudioBus Bus in ViewModel.Project.Buses)
+        {
+            Bus.Meter = Math.Max(MeterScale(BusPeaks.GetValueOrDefault(Bus.Id)), Bus.Meter - 0.02);
+        }
+
+        ViewModel.Project.MasterMeter = Math.Max(MeterScale(Player.MasterPeak), ViewModel.Project.MasterMeter - 0.02);
+        ViewModel.Loudness = Player.Momentary > -70 ? $"{Player.Momentary:0.0} LUFS now  ·  {Player.ShortTerm:0.0} over 3 s" : "Quiet";
     }
 
-    private void PrefetchAudio(Voice Voice, Track Track, double Time)
+    private AudioPlayer? EnsureSound()
     {
-        TimelineClip? Next = AudioProject == ViewModel.Project ? ViewModel.NextClipAfter(Track, Time) : Track.Clips.FirstOrDefault(Candidate => Candidate.Start > Time);
-        string? Source = AudioSource(Next);
-        if (Next is null || Voice.Clip is not null && Continues(Voice.Clip, Next) || SamePath(Source, Voice.Active.FilePath))
+        if (Sound is not null || SoundFailed)
         {
-            return;
+            return Sound;
         }
 
-        if (!SamePath(Source, Voice.Spare.FilePath))
+        try
         {
-            Voice.SpareClip = null;
-            Voice.Spare.Open(Source!);
+            Sound = new AudioPlayer(new AudioMixer(new ProjectState()));
         }
-        else if (Voice.Spare.Ready && Voice.SpareClip != Next)
+        catch (Exception Error) when (Error is SharpGen.Runtime.SharpGenException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
-            Voice.Spare.Player.Position = TimeSpan.FromSeconds(Next.InPoint);
-            Voice.SpareClip = Next;
-        }
-    }
-
-    private static string? AudioSource(TimelineClip? Clip) => Clip?.Asset?.AudioProxyPath ?? Clip?.FilePath;
-
-    private static void Close(Voice Voice)
-    {
-        Voice.Active.Player.Close();
-        Voice.Spare.Player.Close();
-    }
-
-    private void StopVoices()
-    {
-        foreach (Voice Voice in Voices.Values)
-        {
-            Stop(Voice);
-        }
-    }
-
-    private static void Stop(Voice Voice)
-    {
-        if (Voice.Playing)
-        {
-            Voice.Active.Player.Pause();
-            Voice.Playing = false;
-        }
-    }
-
-    private bool Continues(TimelineClip Previous, TimelineClip Clip)
-    {
-        return SamePath(Previous.FilePath, Clip.FilePath)
-            && Math.Abs(Previous.End - Clip.Start) <= ViewModel.FrameSeconds
-            && Math.Abs(Previous.OutPoint - Clip.InPoint) <= ViewModel.FrameSeconds;
-    }
-
-    private static bool SamePath(string? Left, string? Right) => string.Equals(Left, Right, StringComparison.OrdinalIgnoreCase);
-
-    private static double PeakAt(float[]? Peaks, double Seconds)
-    {
-        if (Peaks is null)
-        {
-            return 0;
+            SoundFailed = true;
+            ViewModel.Status = $"Sound can't play on this computer: {Error.Message}";
         }
 
-        int Index = (int)(Seconds * Config.PeaksPerSecond);
-        double Peak = 0;
-        for (int Offset = Math.Max(0, Index - 2); Offset < Math.Min(Peaks.Length, Index + 3); Offset++)
-        {
-            Peak = Math.Max(Peak, Peaks[Offset]);
-        }
-
-        return Peak;
+        return Sound;
     }
 
     private static double MeterScale(double Level)
@@ -758,9 +625,4 @@ public sealed class PlaybackEngine : IDisposable
         return Level <= 0 ? 0 : Math.Clamp((20 * Math.Log10(Level) - Config.SilenceDb) / (6 - Config.SilenceDb), 0, 1);
     }
 
-    internal static bool NeedsStartSeek(bool HasStarted, double Current, double Target, double FrameSeconds)
-    {
-        double Tolerance = HasStarted ? Config.PlaybackResumeToleranceSeconds : FrameSeconds / 2;
-        return Math.Abs(Current - Target) > Tolerance;
-    }
 }

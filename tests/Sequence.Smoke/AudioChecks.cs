@@ -1,0 +1,230 @@
+using System.Diagnostics;
+using System.Globalization;
+using Sequence.App.Engine;
+using Sequence.App.Models;
+using Sequence.App.Services;
+
+internal static class AudioChecks
+{
+    private const int Rate = AudioMixer.Rate;
+
+    public static async Task RunAsync(string Ffmpeg, string Folder)
+    {
+        MediaAsset Tone = await Make(Ffmpeg, Folder, "tone.wav", "aevalsrc='0.5*sin(2*PI*440*t)|0.5*sin(2*PI*440*t)':d=6", null);
+        MediaAsset Hiss = await Make(Ffmpeg, Folder, "hiss.wav", "anoisesrc=color=white:amplitude=0.05:duration=4", null);
+        Check(Tone.PcmPath is not null && File.Exists(Tone.PcmPath) && Tone.Peaks is { Length: > 500 }, "Importing sound should decode it once for the mixer and keep its waveform");
+        MediaAsset Again = new() { FilePath = Tone.FilePath, Kind = MediaKind.Audio };
+        MediaImportService.RestoreCached(Again);
+        Check(Again.Peaks is { Length: > 500 } && Again.PcmPath == Tone.PcmPath, "The waveform and decoded sound should come back from the disk cache");
+
+        ProjectState Single = Scene(Clip(Tone, 0, 0, 2));
+        float[] Played = Render(Single, 0.5, 0.5);
+        double Level = Rms(Played);
+        Check(Math.Abs(Level - 0.5 / Math.Sqrt(2)) < 0.02, $"A half-scale tone should mix at its own level, got {Level:0.000}");
+
+        ProjectState Cut = Scene(Clip(Tone, 0, 0, 1), Clip(Tone, 1, 2.3712, 1));
+        float[] Around = Render(Cut, 0.99, 0.02);
+        float Normal = (float)(2 * Math.PI * 440 / Rate * 0.5) * 1.2f;
+        float Jump = Steepest(Around);
+        Check(Jump <= Normal, $"A cut between two points of a tone shouldn't click, the steepest step is {Jump:0.0000} against {Normal:0.0000}");
+        ProjectState Split = Scene(Clip(Tone, 0, 0, 1), Clip(Tone, 1, 1, 1));
+        Check(Math.Abs(Rms(Render(Split, 0.995, 0.01)) - 0.5 / Math.Sqrt(2)) < 0.03, "A plain split shouldn't dip at the cut");
+
+        TimelineClip Fading = Clip(Tone, 0, 0, 2);
+        Fading.Animation = [new("Volume", 0, 1, KeyEasing.Linear), new("Volume", 2, 0, KeyEasing.Linear)];
+        ProjectState Envelope = Scene(Fading);
+        float[] Preview = Render(Envelope, 0, 2, 480);
+        string Exported = Path.Combine(Folder, "envelope.wav");
+        await AudioMixer.RenderFileAsync(Envelope, Exported, CancellationToken.None);
+        float[] FromFile = ReadWav(Exported);
+        double Gap = Preview.Zip(FromFile).Max(Pair => Math.Abs(Pair.First - Pair.Second));
+        Check(Rms(Preview[..(Rate / 4 * 2)]) > Rms(Preview[(Rate * 3 / 2 * 2)..]) * 3 && Gap < 0.01, $"A volume envelope should play the same in preview and export, they differ by {Gap:0.0000}");
+
+        ProjectState Sent = Scene(Clip(Tone, 0, 0, 1));
+        AudioBus Room = new() { Name = "Reverb", Effects = [new ClipEffect { Kind = "AudioReverb", Values = new() { ["Amount"] = 1 } }] };
+        Sent.Buses.Add(Room);
+        Track Source = Sent.Tracks.Single(Track => Track.Kind == TrackKind.Audio);
+        float[] Dry = Render(Sent, 1.05, 0.3);
+        string Plain = Path.Combine(Folder, "dry.wav");
+        await AudioMixer.RenderFileAsync(Sent, Plain, CancellationToken.None);
+        Source.Sends.Add(new TrackSend { BusId = Room.Id, LevelDb = 0 });
+        float[] Wet = Render(Sent, 0, 1.35)[(int)(1.05 * Rate * 2)..];
+        Check(Rms(Dry) < 1e-4 && Rms(Wet) > 0.005, $"A send to a reverb bus should leave a tail after the clip ends, got {Rms(Wet):0.0000}");
+        string Tail = Path.Combine(Folder, "tail.wav");
+        await AudioMixer.RenderFileAsync(Sent, Tail, CancellationToken.None);
+        Check(Rms(ReadWav(Tail)[(Rate / 2)..]) > Rms(ReadWav(Plain)[(Rate / 2)..]) * 1.05, "The reverb bus should be in the export too");
+
+        ProjectState Fast = Scene(Clip(Tone, 0, 0, 4));
+        Fast.EveryClip.Single().Speed = 2;
+        float[] Quick = Render(Fast, 0.5, 1);
+        Check(Math.Abs(Crossings(Quick) / 2.0 - 440) < 10, $"Doubling the speed with pitch kept should stay at 440 Hz, got {Crossings(Quick) / 2.0:0}");
+        Fast.EveryClip.Single().PreservePitch = false;
+        Check(Math.Abs(Crossings(Render(Fast, 0.5, 1)) / 2.0 - 880) < 10, "Doubling the speed without keeping pitch should go up an octave");
+
+        ProjectState Cleaned = Scene(Clip(Hiss, 0, 0, 4));
+        double Before = Rms(Render(Cleaned, 2, 1));
+        Cleaned.EveryClip.Single().Effects.Add(new ClipEffect { Kind = "NoiseReduction", Values = new() { ["Reduction"] = 24 } });
+        double After = Rms(Render(Cleaned, 0, 3)[(2 * Rate * 2)..]);
+        Check(After < Before * 0.4, $"Noise reduction should turn hiss down, it went from {Before:0.0000} to {After:0.0000}");
+        TimelineClip Shaped = Clip(Tone, 0, 0, 2);
+        Shaped.Effects.Add(new ClipEffect { Kind = "ParametricEq", Values = new() { ["MidFrequency"] = 440, ["MidGain"] = 12, ["MidQ"] = 2 } });
+        Shaped.Effects.Add(new ClipEffect { Kind = "DeEsser" });
+        Check(Rms(Render(Scene(Shaped), 1, 0.5)) > Level * 3, "A 12 dB bell on the tone should make it much louder");
+
+        ProjectState Loud = Scene(Clip(await Make(Ffmpeg, Folder, "quiet.wav", "sine=frequency=997:duration=8", "volume=0.05"), 0, 0, 8));
+        Loud.LoudnessTarget = -14;
+        string Normalized = Path.Combine(Folder, "normalized.wav");
+        await new FfmpegExportService().ExportAsync(Loud, Normalized, FfmpegExportService.Presets[1], new Progress<double>(), CancellationToken.None);
+        double Measured = await Integrated(Ffmpeg, Normalized);
+        Check(Math.Abs(Measured - -14) < 0.5, $"Normalizing to -14 LUFS should land within 0.5 LU, FFmpeg measured {Measured:0.0}");
+
+        TimelineClip Backwards = Clip(await Make(Ffmpeg, Folder, "sweep.wav", "aevalsrc='0.5*sin(2*PI*(200+400*t)*t)|0.5*sin(2*PI*(200+400*t)*t)':d=2", null), 0, 0, 2);
+        Backwards.Reverse = true;
+        float[] Reversed = Render(Scene(Backwards), 0, 2);
+        Check(Crossings(Reversed[..(Rate / 2 * 2)]) > Crossings(Reversed[(Rate * 3 / 2 * 2)..]) * 1.5, "A reversed sweep should start high and fall");
+        CheckPlayer(Single);
+        Console.WriteLine("Audio checks passed");
+    }
+
+    private static void CheckPlayer(ProjectState Project)
+    {
+        AudioPlayer Player;
+        try
+        {
+            Player = new AudioPlayer(new AudioMixer(Project));
+        }
+        catch (SharpGen.Runtime.SharpGenException)
+        {
+            Console.WriteLine("No sound device, skipping the live player check");
+            return;
+        }
+
+        Player.Play(0.2, 1);
+        Thread.Sleep(300);
+        Console.Error.WriteLine($"PLAYER playing at {Player.Time:0.000}");
+        Check(Player.Time > 0.25 && Player.MasterPeak > 0.1, $"The live player should move and carry sound, it is at {Player.Time:0.000} with a peak of {Player.MasterPeak:0.00}");
+        Player.Play(1, 1);
+        Thread.Sleep(100);
+        Player.Stop();
+        Player.Dispose();
+    }
+
+    private static async Task<MediaAsset> Make(string Ffmpeg, string Folder, string Name, string Source, string? Filter)
+    {
+        string FilePath = Path.Combine(Folder, Name);
+        List<string> Arguments = ["-y", "-f", "lavfi", "-i", Source];
+        if (Filter is not null)
+        {
+            Arguments.AddRange(["-af", Filter]);
+        }
+
+        Arguments.AddRange(["-ar", "48000", "-ac", "2", FilePath]);
+        await Run(Ffmpeg, [.. Arguments]);
+        MediaAsset Asset = new() { FilePath = FilePath, Name = Name, Kind = MediaKind.Audio };
+        await MediaImportService.ProbeAsync(Asset);
+        return Asset;
+    }
+
+    private static TimelineClip Clip(MediaAsset Asset, double Start, double In, double Length) =>
+        new() { Asset = Asset, AssetId = Asset.Id, FilePath = Asset.FilePath, Kind = MediaKind.Audio, Start = Start, InPoint = In, OutPoint = In + Length };
+
+    private static ProjectState Scene(params TimelineClip[] Clips)
+    {
+        ProjectState Project = new();
+        foreach (TimelineClip Clip in Clips)
+        {
+            Project.Tracks[1].Clips.Add(Clip);
+            if (Clip.Asset is { } Asset && !Project.Assets.Contains(Asset))
+            {
+                Project.Assets.Add(Asset);
+            }
+        }
+
+        return Project;
+    }
+
+    private static float[] Render(ProjectState Project, double Start, double Seconds, int Block = 1024)
+    {
+        using AudioMixer Mixer = new(Project);
+        int Total = (int)(Seconds * Rate);
+        float[] Output = new float[Total * 2];
+        float[] Buffer = new float[Block * 2];
+        for (int Frame = 0; Frame < Total; Frame += Block)
+        {
+            int Count = Math.Min(Block, Total - Frame);
+            Mixer.Render(Start + Frame / (double)Rate, Buffer, Count);
+            Array.Copy(Buffer, 0, Output, Frame * 2, Count * 2);
+        }
+
+        return Output;
+    }
+
+    private static double Rms(float[] Samples) => Samples.Length == 0 ? 0 : Math.Sqrt(Samples.Sum(Value => (double)Value * Value) / Samples.Length);
+
+    private static float Steepest(float[] Samples)
+    {
+        float Most = 0;
+        for (int Index = 2; Index < Samples.Length; Index += 2)
+        {
+            Most = Math.Max(Most, Math.Abs(Samples[Index] - Samples[Index - 2]));
+        }
+
+        return Most;
+    }
+
+    private static int Crossings(float[] Samples)
+    {
+        int Count = 0;
+        for (int Index = 2; Index < Samples.Length; Index += 2)
+        {
+            Count += (Samples[Index - 2] < 0) != (Samples[Index] < 0) ? 1 : 0;
+        }
+
+        return Count;
+    }
+
+    private static float[] ReadWav(string FilePath)
+    {
+        byte[] Bytes = File.ReadAllBytes(FilePath);
+        float[] Samples = new float[(Bytes.Length - 44) / 4];
+        Buffer.BlockCopy(Bytes, 44, Samples, 0, Samples.Length * 4);
+        return Samples;
+    }
+
+    private static async Task<double> Integrated(string Ffmpeg, string FilePath)
+    {
+        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string Argument in new[] { "-hide_banner", "-nostats", "-i", FilePath, "-af", "ebur128", "-f", "null", "-" })
+        {
+            Start.ArgumentList.Add(Argument);
+        }
+
+        using Process Process = Process.Start(Start)!;
+        string Text = await Process.StandardError.ReadToEndAsync();
+        await Process.WaitForExitAsync();
+        string Line = Text.Split('\n').Last(Line => Line.TrimStart().StartsWith("I:", StringComparison.Ordinal));
+        return double.Parse(Line.Split(':')[1].Replace("LUFS", "").Trim(), CultureInfo.InvariantCulture);
+    }
+
+    private static async Task Run(string Ffmpeg, params string[] Arguments)
+    {
+        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string Argument in Arguments)
+        {
+            Start.ArgumentList.Add(Argument);
+        }
+
+        using Process Process = Process.Start(Start)!;
+        string Error = await Process.StandardError.ReadToEndAsync();
+        await Process.WaitForExitAsync();
+        Check(Process.ExitCode == 0, Error);
+    }
+
+    private static void Check(bool Condition, string Message)
+    {
+        if (!Condition)
+        {
+            throw new InvalidOperationException(Message);
+        }
+    }
+}

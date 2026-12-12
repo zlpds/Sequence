@@ -23,10 +23,18 @@
     <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct3D9" Version="3.8.3" />
+    <PackageReference Include="Vortice.XAudio2" Version="3.8.3" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\builds\cache\flyleaf-ffmpeg\*.*" Link="FFmpeg\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\target\release\sequence_media_core.dll" Link="sequence_media_core.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\target\release\sequence_media_core.dll')" />
   </ItemGroup>
+  <Target Name="BuildMediaCore" BeforeTargets="BeforeBuild" Condition="'$(SkipMediaCore)' != 'true'">
+    <Exec Command="cargo build --release --manifest-path &quot;$(MSBuildThisFileDirectory)..\..\Cargo.toml&quot;" />
+    <ItemGroup>
+      <None Include="..\..\target\release\sequence_media_core.dll" Link="sequence_media_core.dll" CopyToOutputDirectory="PreserveNewest" Condition="!Exists('..\..\target\release\sequence_media_core.dll')" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <Resource Include="Assets\Sequence.ico" />
   </ItemGroup>

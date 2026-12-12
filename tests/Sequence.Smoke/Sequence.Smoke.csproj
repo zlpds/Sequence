@@ -9,5 +9,6 @@
     <Using Include="System.IO" />
     <ProjectReference Include="..\..\src\Sequence.App\Sequence.App.csproj" />
     <None Include="..\..\builds\cache\flyleaf-ffmpeg\*.*" Link="FFmpeg\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\target\release\sequence_media_core.dll" Link="sequence_media_core.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

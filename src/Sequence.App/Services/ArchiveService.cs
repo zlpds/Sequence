@@ -54,7 +54,7 @@ public static class ArchiveService
             }
 
             Asset.FilePath = Relative;
-            Asset.AudioProxyPath = null;
+            Asset.PcmPath = null;
         }
 
         Copy.CoverImagePath = null;
