@@ -56,7 +56,7 @@ public sealed class PluginService : IPluginHost
     private readonly HashSet<string> Disabled;
     private IProjectAccess? ProjectValue;
 
-    public Version ApiVersion { get; } = new(1, 4);
+    public Version ApiVersion { get; } = new(1, 5);
     public string PluginDataPath { get; }
     public IReadOnlyList<ISequencePlugin> LoadedPlugins => LoadedPluginsValue;
     public IReadOnlyList<PluginRecord> Records => RecordsValue;
@@ -172,6 +172,12 @@ public sealed class PluginService : IPluginHost
         {
             Models.EffectCatalog.Register(new Models.EffectDefinition($"plugin:{Effect.Id}", Effect.DisplayName, $"{Effect.Category} effect from a plugin",
                 Effect.Parameters.Select(Item => new Models.EffectParameter(Item.Id, Item.DisplayName, Item.Minimum, Item.Maximum, Item.DefaultValue)).Take(32).ToList(), Shaded.Shader));
+        }
+
+        if (Effect is IAudioEffect Sounded && Effect.Target != EffectTarget.Video)
+        {
+            Models.EffectCatalog.Register(new Models.EffectDefinition($"plugin:{Effect.Id}", Effect.DisplayName, $"{Effect.Category} sound effect from a plugin",
+                Effect.Parameters.Select(Item => new Models.EffectParameter(Item.Id, Item.DisplayName, Item.Minimum, Item.Maximum, Item.DefaultValue)).ToList(), Sound: 12, Processor: Sounded));
         }
     }
 

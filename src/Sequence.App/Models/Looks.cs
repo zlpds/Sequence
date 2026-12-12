@@ -333,7 +333,7 @@ public static class CurveMath
 
 public sealed record EffectParameter(string Name, string Label, double Minimum, double Maximum, double Default, string Format = "0.00");
 
-public sealed record EffectDefinition(string Kind, string Name, string Description, IReadOnlyList<EffectParameter> Parameters, string? Shader = null, int Sound = 0)
+public sealed record EffectDefinition(string Kind, string Name, string Description, IReadOnlyList<EffectParameter> Parameters, string? Shader = null, int Sound = 0, PluginSdk.IAudioEffect? Processor = null)
 {
     public bool IsAudio => Sound > 0;
 

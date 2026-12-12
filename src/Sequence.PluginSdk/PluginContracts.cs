@@ -150,6 +150,16 @@ public interface IShaderEffect : IEffectDescriptor
     string Shader { get; }
 }
 
+public interface IAudioEffect : IEffectDescriptor
+{
+    IAudioProcessor CreateProcessor(int SampleRate, int Channels);
+}
+
+public interface IAudioProcessor : IDisposable
+{
+    void Process(Span<float> Samples, int Frames, IReadOnlyDictionary<string, double> Values);
+}
+
 public sealed record EffectParameter(
     string Id,
     string DisplayName,

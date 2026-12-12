@@ -37,6 +37,7 @@ internal sealed class AudioMixer : IDisposable
 
     private readonly Dictionary<Guid, Voice> Voices = [];
     private readonly Dictionary<Guid, Task<Vst3Bridge>> Bridges = [];
+    private readonly Dictionary<Guid, PluginSdk.IAudioProcessor?> Processors = [];
     private readonly Dictionary<Guid, nint> BusChains = [];
     private readonly Dictionary<Guid, float[]> BusBuffers = [];
     private readonly Dictionary<object, double> LastGain = [];
@@ -97,10 +98,38 @@ internal sealed class AudioMixer : IDisposable
         }
 
         Bridges.Clear();
+        foreach (PluginSdk.IAudioProcessor? Processor in Processors.Values)
+        {
+            Guarded(() =>
+            {
+                Processor?.Dispose();
+                return true;
+            });
+        }
+
+        Processors.Clear();
     }
 
     private void RunPlugins(IEnumerable<ClipEffect> Effects, float[] Buffer, int Frames)
     {
+        foreach (ClipEffect Effect in Effects.Where(Effect => Effect.Enabled && Effect.Definition?.Processor is not null))
+        {
+            EffectDefinition Definition = Effect.Definition!;
+            if (!Processors.TryGetValue(Effect.Id, out PluginSdk.IAudioProcessor? Processor))
+            {
+                Processor = Processors[Effect.Id] = Guarded(() => Definition.Processor!.CreateProcessor(Rate, Channels));
+            }
+
+            if (Processor is not null && !Guarded(() =>
+                {
+                    Processor.Process(Buffer.AsSpan(0, Frames * Channels), Frames, Definition.Parameters.ToDictionary(Item => Item.Name, Item => Effect.Value(Item.Name)));
+                    return true;
+                }))
+            {
+                Processors[Effect.Id] = null;
+            }
+        }
+
         foreach (ClipEffect Effect in Effects.Where(Effect => Effect.Enabled && Effect.Kind == "Vst3" && Effect.Path.Length > 0))
         {
             if (!Bridges.TryGetValue(Effect.Id, out Task<Vst3Bridge>? Starting))
@@ -130,6 +159,19 @@ internal sealed class AudioMixer : IDisposable
                     Buffer[Index] = Buffer[Index] * Wet + Dry[Index] * (1 - Wet);
                 }
             }
+        }
+    }
+
+    private static T? Guarded<T>(Func<T> Call)
+    {
+        try
+        {
+            return Call();
+        }
+        catch (Exception Error)
+        {
+            System.Diagnostics.Trace.WriteLine($"Sound plugin stopped: {Error.Message}");
+            return default;
         }
     }
 

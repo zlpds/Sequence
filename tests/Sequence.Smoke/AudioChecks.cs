@@ -84,6 +84,7 @@ internal static class AudioChecks
         Check(Crossings(Reversed[..(Rate / 2 * 2)]) > Crossings(Reversed[(Rate * 3 / 2 * 2)..]) * 1.5, "A reversed sweep should start high and fall");
         CheckPlayer(Single);
         CheckPlugins(Tone);
+        CheckProcessor(Tone);
         await CheckMulticamAsync(await Make(Ffmpeg, Folder, "room.wav", "anoisesrc=color=pink:amplitude=0.3:duration=30", "volume='0.3+0.7*abs(sin(t*3))':eval=frame"));
         Console.WriteLine("Audio checks passed");
     }
@@ -105,6 +106,41 @@ internal static class AudioChecks
         double Event = Clips[0].Start - Clips[0].InPoint;
         double Worst = Clips.Max(Angle => Math.Abs(Angle.Start - Angle.InPoint - Event));
         Check(Worst < 1 / 30.0, $"Four angles synced by sound should line up within a frame, the worst is {Worst * 1000:0.0} ms off");
+    }
+
+    private sealed class Quieter : Sequence.PluginSdk.IAudioEffect
+    {
+        public string Id => "smoke.quieter";
+        public string DisplayName => "Quieter";
+        public Sequence.PluginSdk.EffectTarget Target => Sequence.PluginSdk.EffectTarget.Audio;
+        public IReadOnlyList<Sequence.PluginSdk.EffectParameter> Parameters { get; } = [new("Gain", "Gain", 0, 1, 0.5)];
+        public Sequence.PluginSdk.IAudioProcessor CreateProcessor(int SampleRate, int Channels) => new Processor();
+
+        private sealed class Processor : Sequence.PluginSdk.IAudioProcessor
+        {
+            public void Process(Span<float> Samples, int Frames, IReadOnlyDictionary<string, double> Values)
+            {
+                foreach (ref float Sample in Samples)
+                {
+                    Sample *= (float)Values["Gain"];
+                }
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+
+    private static void CheckProcessor(MediaAsset Tone)
+    {
+        PluginService Host = new(Path.Combine(Path.GetTempPath(), $"SequenceProcessor-{Guid.NewGuid():N}"));
+        Host.RegisterEffect(new Quieter());
+        TimelineClip Processed = Clip(Tone, 0, 0, 2);
+        Processed.Effects.Add(new ClipEffect { Kind = "plugin:smoke.quieter", Values = { ["Gain"] = 0.25 } });
+        double Level = Rms(Render(Scene(Processed), 0.5, 0.5));
+        EffectCatalog.Unregister("plugin:smoke.quieter");
+        Check(Math.Abs(Level - 0.125 / Math.Sqrt(2)) < 0.01, $"A plugin sound effect should run in the mixer, the level is {Level:0.000}");
     }
 
     private static void CheckPlugins(MediaAsset Tone)
