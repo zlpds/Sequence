@@ -87,7 +87,35 @@ internal static class DeliveryChecks
         await MediaImportService.ProbeAsync(Cut);
         Check(How.StartsWith("Smart", StringComparison.Ordinal) && Timer.Elapsed.TotalSeconds < 10 && Math.Abs(Cut.Duration - 4.4) < 0.05 && Cut.HasAudio,
             $"A quick trim should copy the picture and finish in under 10 seconds, it took {Timer.Elapsed.TotalSeconds:0.0} s via {How} and lasts {Cut.Duration:0.00} s");
+        await CheckScriptAsync(Folder);
         Console.WriteLine("Delivery checks passed");
+    }
+
+    private static async Task CheckScriptAsync(string Folder)
+    {
+        string Projects = Path.Combine(Folder, "script projects");
+        Directory.CreateDirectory(Projects);
+        foreach (string Name in new[] { "Red", "Blue" })
+        {
+            ProjectState Project = new() { CanvasWidth = 160, CanvasHeight = 90, FramesPerSecond = 10, ProjectName = Name };
+            Project.Tracks[0].Clips.Add(new TimelineClip { Kind = MediaKind.Shape, OutPoint = 0.5, Shape = new ShapeStyle { Width = 40, Height = 40, Fill = Name == "Red" ? "#FF0000" : "#0000FF" } });
+            await ProjectService.WriteAtomicAsync(Path.Combine(Projects, $"{Name}{Sequence.App.Config.ProjectExtension}"), ProjectService.Serialize(Project));
+        }
+
+        string Script = Path.Combine(Folder, "export all.csx");
+        await File.WriteAllTextAsync(Script, """
+            foreach (string ProjectPath in ProjectsIn(Args[0]))
+            {
+                await ExportAsync(Open(ProjectPath), Path.ChangeExtension(ProjectPath, ".mp4"));
+                Print($"Exported {Path.GetFileName(ProjectPath)}");
+            }
+            """);
+        StringWriter Printed = new();
+        bool Worked = await ScriptHost.RunFileAsync(Script, [Projects], Printed, null);
+        Check(Worked && File.Exists(Path.Combine(Projects, "Red.mp4")) && File.Exists(Path.Combine(Projects, "Blue.mp4")), $"A script should export every project in a folder, it printed: {Printed}");
+        StringWriter Broken = new();
+        await File.WriteAllTextAsync(Path.Combine(Folder, "broken.csx"), "Print(Missing);");
+        Check(!await ScriptHost.RunFileAsync(Path.Combine(Folder, "broken.csx"), [], Broken, null) && Broken.ToString().Contains("Missing"), "A script that doesn't compile should say why");
     }
 
     private static unsafe void CheckScopes(string Ffmpeg, string Folder)

@@ -1088,6 +1088,7 @@ public partial class MainWindow : Window
             Make("add-shape", "Add shape", "Timeline", ViewModel.AddShape, []),
             Make("add-null", "Add null object", "Timeline", ViewModel.AddNull, []),
             Make("import-captions", "Import captions", "File", ImportCaptionsFromDialog, []),
+            Make("run-script", "Run a C# script", "File", () => _ = RunScriptFromDialogAsync(), []),
             Make("quick-open", "Quick open a video", "File", () => _ = QuickOpenFromDialog(), ["Ctrl+Shift+O"], Anywhere: true),
             Make("insert-template", "Insert a template", "Timeline", InsertTemplate, []),
             Make("save-template", "Save selection as a template", "Timeline", SaveTemplate, []),
@@ -1103,6 +1104,26 @@ public partial class MainWindow : Window
             Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),
             .. EffectCatalog.BuiltIn.Select(Definition => Make($"effect-{Definition.Kind.ToLowerInvariant()}", $"Add effect: {Definition.Name}", "Effects", () => ViewModel.AddEffect(Definition.Kind), [])),
         ];
+    }
+
+    private async Task RunScriptFromDialogAsync()
+    {
+        OpenFileDialog Dialog = new() { Title = "Run a script", Filter = "C# script|*.csx" };
+        if (Dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        Engine.Pause();
+        ViewModel.Status = $"Running {Path.GetFileName(Dialog.FileName)}…";
+        StringWriter Output = new();
+        bool Worked = await ScriptHost.RunFileAsync(Dialog.FileName, [], Output, ViewModel);
+        ViewModel.NotifyTimelineChanged();
+        ViewModel.Status = Worked ? $"{Path.GetFileName(Dialog.FileName)} finished" : $"{Path.GetFileName(Dialog.FileName)} failed";
+        if (Output.ToString().Trim() is { Length: > 0 } Printed)
+        {
+            MessageBox.Show(this, Printed, Path.GetFileName(Dialog.FileName), MessageBoxButton.OK, Worked ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
     }
 
     private void ImportCaptionsFromDialog()

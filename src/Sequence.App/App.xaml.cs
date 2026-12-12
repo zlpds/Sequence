@@ -33,6 +33,12 @@ public partial class App : Application
             return;
         }
 
+        if (ScriptHost.IsRequested(Event.Args))
+        {
+            _ = RunScriptAsync(Event.Args);
+            return;
+        }
+
         _ = Task.Run(Engine.Gpu.Start);
         ThemeService.LoadSaved();
         _ = Task.Run(() => Engine.ProxyService.Trim(Engine.EngineSettings.Current.CacheDiskBytes));
@@ -43,6 +49,12 @@ public partial class App : Application
     private async Task RunBatchAsync(string[] Arguments)
     {
         int ExitCode = await BatchExport.RunAsync(Arguments, BatchExport.OpenConsole());
+        Shutdown(ExitCode);
+    }
+
+    private async Task RunScriptAsync(string[] Arguments)
+    {
+        int ExitCode = await ScriptHost.RunAsync(Arguments, BatchExport.OpenConsole());
         Shutdown(ExitCode);
     }
 
