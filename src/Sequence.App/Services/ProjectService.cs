@@ -283,6 +283,7 @@ public sealed class ProjectService
             return;
         }
 
+        double Pace = Outer.Speed > 0 ? Outer.Speed : 1;
         foreach (Track Source in Inner.ToList())
         {
             List<TimelineClip> Window = [];
@@ -300,7 +301,8 @@ public sealed class ProjectService
                     Piece.TrimTail(Piece.End - Outer.OutPoint);
                 }
 
-                Piece.Start = At + Piece.Start - Outer.InPoint;
+                Piece.Start = At + (Piece.Start - Outer.InPoint) / Pace;
+                Piece.Speed *= Pace;
                 Window.Add(Piece);
             }
 

@@ -85,6 +85,7 @@ internal static class AudioChecks
         CheckPlayer(Single);
         CheckPlugins(Tone);
         CheckProcessor(Tone);
+        CheckCompoundSpeed(Tone);
         await CheckMulticamAsync(await Make(Ffmpeg, Folder, "room.wav", "anoisesrc=color=pink:amplitude=0.3:duration=30", "volume='0.3+0.7*abs(sin(t*3))':eval=frame"));
         Console.WriteLine("Audio checks passed");
     }
@@ -130,6 +131,24 @@ internal static class AudioChecks
             {
             }
         }
+    }
+
+    private static void CheckCompoundSpeed(MediaAsset Tone)
+    {
+        ProjectState Project = Scene();
+        Project.Assets.Add(Tone);
+        SequenceState Inner = new();
+        TimelineClip Played = Clip(Tone, 0, 0, 2);
+        Played.PreservePitch = false;
+        Inner.Tracks[1].Clips.Add(Played);
+        Project.Sequences.Add(Inner);
+        Project.Tracks[0].Clips.Add(new TimelineClip { Kind = MediaKind.Sequence, SequenceId = Inner.Id, OutPoint = 2, Speed = 2 });
+        ProjectState Flat = ProjectService.Flatten(Project);
+        float[] During = Render(Flat, 0.2, 0.6);
+        float[] After = Render(Flat, 1.1, 0.4);
+        int Crossings = AudioChecks.Crossings(During);
+        Check(Rms(During) > 0.2 && Rms(After) < 0.01 && Math.Abs(Crossings - 0.6 * 880 * 2) < 40,
+            $"A compound clip at double speed should play its sound twice as fast, it had {Crossings} crossings and {Rms(After):0.000} left over");
     }
 
     private static void CheckProcessor(MediaAsset Tone)

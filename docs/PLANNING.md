@@ -61,7 +61,7 @@ The UI references only editor models and services. The video engine is reached t
 
 ## Project format rules
 
-Every project file starts with `formatVersion`, currently 1. Files without it are treated as version 1, and a file from a newer Sequence is refused rather than opened and saved back without the fields this version doesn't know. Additive fields receive safe defaults. Breaking migrations live in dedicated migrators and run against a copy before replacing a project. Asset paths can become relative when the source sits beside or beneath the project file.
+Projects saved by the very first sequential build don't open: clip times have been stored as seconds on tracks ever since, and that build predates format versions. Every project file starts with `formatVersion`: 2 for projects with several timelines, 1 for everything else. Files without it are treated as version 1, and a file from a newer Sequence is refused rather than opened and saved back without the fields this version doesn't know. Additive fields receive safe defaults. Breaking migrations live in dedicated migrators and run against a copy before replacing a project. Asset paths can become relative when the source sits beside or beneath the project file.
 
 ## Plugin roadmap
 
@@ -102,12 +102,9 @@ The staged plan for the engine, timeline, effects, audio, color, export and ever
 
 ## Known limits of the current build
 
-- EQ, cleanup, dynamics, and room effects are rendered in exports; preview currently plays the source audio with level, pan, fades, and crossfades.
-- Keyframes are edited from the inspector; there's no graph editor yet (P4.2). Animated EQ and filter settings are heard in exports only, like the effects themselves.
-- Reversed clips, time remapping and freeze frames are silent in preview. Exports play reversed and remapped sound.
-- A compound clip's speed setting changes its picture but not its sound.
-- Projects saved by the first sequential build don't open, because clip times are now stored as seconds on tracks.
-- Smart rendering copies H.264 only, from sources that match the project's size and frame rate and share one profile and level. Other stretches are encoded.
-- A render interrupted by closing Sequence starts again from the beginning rather than where it stopped.
-- Undo history is capped at 200 steps.
+Each limit has an owner on the roadmap, so none of them is forgotten work.
 
+- Smart rendering copies H.264 only, from sources that match the project's size and frame rate and share one profile and level. HEVC and mismatched stretches are encoded. Owner: P10.1.
+- A render interrupted by closing Sequence starts again from the beginning rather than where it stopped. Owner: P10.2.
+- Undo history is capped at 200 steps. Owner: P9.2.
+- Comparisons with Premiere Pro and VEGAS haven't been run, because nobody on the project has licenses yet. Owner: P12.4.
