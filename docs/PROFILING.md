@@ -25,8 +25,10 @@ What the numbers mean:
 | `scrub*` | Frames missed and settle time while dragging the playhead 26 steps forward or back |
 | `scrollStepMs`, `dragStepMs` | One scroll or clip-drag step on a 600-clip timeline, layout included |
 | `scroll10kStepMs`, `zoom10kStepMs` | One scroll or zoom step on 10,000 clips across 20 tracks |
+| `editActionMs` | Split, ripple delete and duplicate on a 600-clip timeline, each with its undo and the timeline's layout, at the 95th percentile |
 | `idleCpuPercent` | CPU use of one core while the editor sits paused |
 | `export*Seconds` | 24 seconds of cuts, the same with a dissolve and a title, and 48 seconds smart rendered from one camera |
+| `lookFrameMs` | One 1080p frame with six effects, a feathered mask and a blended layer above it, readback included |
 
 ## 2. CPU
 
@@ -80,3 +82,12 @@ Measured on the main dev machine (16 logical cores, NVIDIA GPU with NVENC) with 
 - The timeline now draws each track's visible clips itself instead of creating an element per clip. On 10,000 clips across 20 tracks a scroll step takes 1.9 to 2.7 ms and a zoom step 3.9 ms, inside the 4 ms target. Opening that project went from about 3 seconds to 0.3. The 600-clip scroll step dropped from 2.6 ms to 0.1 to 0.2 ms. Text labels are recorded once and replayed; formatting text on every draw was the biggest cost.
 - Playback, scrubbing and import numbers are unchanged from Stage 2.
 - Export timings came out 15 to 40% slower than the Stage 2 baseline in this run. Building the Stage 2 commit and timing it back to back with this one on the same afternoon gave the same spread (7.6 to 9.8 s for the multi-track export from both), so the machine was slower that day rather than the code. The export rows in the baseline are left at their Stage 2 values.
+
+### Stages 4 to 6, December 2026
+
+- Playback, scrubbing and 4K numbers are where Stage 2 left them: picture error 16 ms after a cut, longest freeze one vsync, 4K30 with no readbacks. Plain clips skip the effect pipeline entirely, so it costs nothing until a clip has a look.
+- A 1080p frame with six effects, a feathered mask and a blended layer renders in 27 ms with its readback, inside one frame at 30 fps. Effects run in 16-bit float on pooled surfaces.
+- Editing stays quick on 600 clips: split, ripple delete and duplicate with their undo come in under 72 ms at the 95th percentile.
+- The 10,000-clip zoom step measured 10 ms, up from 3.9. Clips now draw effect badges and volume envelopes, which adds some of that; the rest is the machine below.
+- Mixing sound for export costs about 0.4 s per 24 s of four cuts, done before the encode starts.
+- The export rows came out about twice the Stage 2 baseline, and a different number on every run. The GPU on the dev machine was erratic that evening: clearing, copying and reading back one 1080p texture, with none of Sequence's rendering involved, took 4.5 ms on one run and 27 ms on the next, against about 1 ms normally. The same build exported a single static shape in 6.4 s and then 14.7 s. The export rows in the baseline stay at their Stage 2 values until a calm run can replace them.

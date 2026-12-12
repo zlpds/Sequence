@@ -65,6 +65,7 @@
                             <MenuItem Tag="quick-open" Header="Quick open a video…" Click="CommandClick" />
                             <MenuItem Tag="import" Header="Import media…" Click="ImportClick" />
                             <MenuItem Tag="import-captions" Header="Import captions…" Click="CommandClick" />
+                            <MenuItem Tag="import-project" Header="Import from another project…" Click="CommandClick" />
                             <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />
                             <MenuItem Tag="relink-folder" Header="Relink missing media from a folder…" Click="CommandClick" />
                             <MenuItem Tag="remove-unused" Header="Remove unused media" Click="RemoveUnusedMediaClick" />
@@ -76,7 +77,9 @@
                             <MenuItem Tag="render-queue" Header="Render queue…" Click="RenderQueueClick" />
                             <Separator />
                             <MenuItem Tag="project-settings" Header="Project settings…" Click="ProjectSettingsClick" />
+                            <MenuItem Tag="save-project-preset" Header="Save settings as a preset…" Click="CommandClick" />
                             <MenuItem Tag="settings" Header="Settings…" Click="CommandClick" />
+                            <MenuItem Tag="run-script" Header="Run a C# script…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="exit" Header="Exit" Click="CloseWindowClick" />
                         </MenuItem>
@@ -114,6 +117,10 @@
                             <Separator />
                             <MenuItem Tag="add-video-track" Header="Add video track" Click="AddVideoTrackClick" />
                             <MenuItem Tag="add-audio-track" Header="Add audio track" Click="AddAudioTrackClick" />
+                            <MenuItem Tag="add-bus" Header="Add a mixer bus" Click="CommandClick" />
+                            <MenuItem Tag="voiceover" Header="Record a voiceover" Click="CommandClick" />
+                            <MenuItem Tag="sync-audio" Header="Sync selected clips by sound" Click="CommandClick" />
+                            <MenuItem Tag="match-loudness" Header="Level selected clips to -16 LUFS" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="format" Header="Change format…" Click="FormatClick" />
                             <Separator />

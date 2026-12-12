@@ -4,4 +4,8 @@ Sequence packages FFmpeg from the Gyan Windows builds for media compatibility. F
 
 The video engine loads the LGPL shared FFmpeg libraries in the `FFmpeg` folder, built by SuRGeoNix from <https://github.com/SuRGeoNix/FFmpeg>. Their license is in `FFmpeg/LICENSE.txt`. You can replace those DLLs with your own compatible build.
 
-Flyleaf.FFmpeg.ABI and the Vortice libraries are licensed under the MIT License.
+Flyleaf.FFmpeg.ABI and the Vortice libraries, including Vortice.XAudio2 for sound output, are licensed under the MIT License.
+
+The C# scripting host uses Roslyn (Microsoft.CodeAnalysis.CSharp.Scripting), licensed under the MIT License.
+
+Sequence hosts VST3 plugins without any of Steinberg's SDK code. VST is a registered trademark of Steinberg Media Technologies GmbH.

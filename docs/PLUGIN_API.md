@@ -1,6 +1,6 @@
 # Plugin API
 
-Plugins are .NET 8 class libraries that reference `Sequence.PluginSdk`. Sequence loads every DLL in the `plugins` folder next to `Sequence.exe` when it starts. The current API is **1.3**. `samples/RoughCutPlugin` is a complete working plugin to start from.
+Plugins are .NET 8 class libraries that reference `Sequence.PluginSdk`. Sequence loads every DLL in the `plugins` folder next to `Sequence.exe` when it starts. The current API is **1.5**. `samples/RoughCutPlugin` is a complete working plugin to start from, and `samples/DuotonePlugin` shows a shader effect.
 
 ## A minimal plugin
 
@@ -44,10 +44,10 @@ In the project file, reference the SDK without copying it, so the plugin always 
 
 ## Loading and versions
 
-- Each plugin DLL loads into its own load context. The SDK is shared with Sequence; anything else the plugin brings is resolved from its own folder, so two plugins can use different versions of the same library.
+- Each plugin DLL loads into its own collectible load context. The SDK is shared with Sequence; anything else the plugin brings is resolved from its own folder, so two plugins can use different versions of the same library.
 - `MinimumApiVersion` (default 1.0) and `MaximumApiVersion` (default none) set the range of API versions a plugin accepts. Outside that range it's listed as failed with the reason, and nothing it registered stays behind.
 - Component IDs must be unique across all plugins. A duplicate fails that plugin's start-up.
-- Plugins > Manage plugins lists every plugin with its version, author, file and state, and turns them on or off. Changes apply at the next start.
+- Plugins > Manage plugins lists every plugin with its version, author, file and state, and turns them on or off. Turning a plugin off takes its commands, exporters and effects away and unloads it; turning it on loads it again. Neither needs a restart. A plugin that implements `IDisposable` is disposed before it unloads. New DLLs dropped into the folder are picked up at the next start.
 - If a command or exporter throws anything other than `ArgumentException`, `InvalidOperationException` or an I/O error, Sequence turns that plugin off, tells the user and keeps running. Throw `ArgumentException` or `InvalidOperationException` with a clear message for problems the user can fix; those are shown without turning the plugin off.
 - Plugins run in Sequence's process with the user's permissions. Only install plugins you trust.
 
@@ -58,10 +58,57 @@ In the project file, reference the SDK without copying it, so the plugin always 
 | `RegisterCommand` | `IEditorCommand` | Plugins > Commands |
 | `RegisterExporter` | `IProjectExporter` | Plugins > Exporters. Receives the project JSON and an output path |
 | `RegisterImporter` | `IMediaImporter` | Extra file types in Import |
-| `RegisterEffect` | `IEffectDescriptor` | Effect descriptors with numeric parameters. Not rendered yet; the compositor work in Stage 2 of the roadmap will run them |
+| `RegisterEffect` | `IShaderEffect` | A picture effect in the inspector's effect list, drawn by the compositor in preview and export |
+| `RegisterEffect` | `IAudioEffect` | A sound effect in the inspector, the bus effects and the master, run by the mixer in preview and export |
 | `RegisterWorkspace` | `IWorkspaceDescriptor` | Workspace layouts, stored for future use |
 
 `WriteLog` adds a line to the plugin log, and `PluginDataPath` is a folder where a plugin can keep its own files.
+
+## Shader effects (API 1.4)
+
+An `IShaderEffect` gives HLSL source with a function `float4 Effect(float2 Uv, float4 Color)`. `Color` is the pixel under the effect, premultiplied, in linear 16-bit float; return the new one the same way. The parameters you declare become sliders, up to 32, and every one can be keyframed.
+
+| Helper | Gives |
+|---|---|
+| `Parameter(i)` | The current value of parameter `i`, in declaration order |
+| `Source(uv)` | The layer sampled anywhere, for blurs and distortions |
+| `PixelSize()` | The size of one pixel in UV units |
+| `Time()` | Seconds into the clip |
+| `LumaOf(rgb)`, `Unpremultiply(color)` | Rec. 709 luma, and color without its alpha |
+
+Shaders compile as `ps_4_0` the first time they're used. A compile error is shown on the clip and the effect is skipped; nothing crashes. See `samples/DuotonePlugin` for a complete one.
+
+## Sound effects (API 1.5)
+
+An `IAudioEffect` returns a new `IAudioProcessor` for every place it's used, so each instance keeps its own state:
+
+```csharp
+public sealed class Quieter : IAudioEffect
+{
+    public string Id => "example.quieter";
+    public string DisplayName => "Quieter";
+    public EffectTarget Target => EffectTarget.Audio;
+    public IReadOnlyList<EffectParameter> Parameters { get; } = [new("Gain", "Gain", 0, 1, 0.5)];
+    public IAudioProcessor CreateProcessor(int SampleRate, int Channels) => new Processor();
+
+    private sealed class Processor : IAudioProcessor
+    {
+        public void Process(Span<float> Samples, int Frames, IReadOnlyDictionary<string, double> Values)
+        {
+            foreach (ref float Sample in Samples)
+            {
+                Sample *= (float)Values["Gain"];
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}
+```
+
+`Samples` is interleaved stereo at 48 kHz. `Process` runs on the audio thread, so it mustn't block or allocate much. If it throws, that instance goes quiet and the rest of the mix carries on.
 
 ## Reading and editing the project (API 1.3)
 
@@ -93,6 +140,8 @@ Everything inside one `Edit` call is a single undo step. If the callback throws,
 | `AddMarker(time, name)`, `RemoveMarker(id)` | Markers |
 | `SetRange(in, out)` | Sets or clears the marked range |
 | `SetPlayhead(seconds)` | Moves the playhead |
+| `AddKeyframe(id, property, time, value, easing)`, `ClearKeyframes(id, property)` | Keyframes on any numeric property, in clip time. Easing is `Smooth`, `Linear`, `Hold` or `Bezier` (API 1.4) |
+| `AddEffect(id, effectId)`, `SetEffectValue(id, instanceId, parameter, value)` | Adds a built-in or plugin effect and returns its instance ID, then sets its parameters (API 1.4) |
 
 Track indexes follow the snapshot's `Tracks` list: video tracks first, top layer first, then audio tracks.
 
@@ -106,9 +155,27 @@ Sequence.exe --export <project.sequence or folder> [--out <folder>] [--preset <n
 
 Each project is written as `<project name>.<format>` in `--out`, or next to the project. `--range` exports only the marked range when a project has one. `--wav` also writes the mixed sound as a WAV next to a video export, from the same render. Presets are `High quality`, `Balanced` (the default), `Smaller file`, `Fast export` and `Fastest`. The exit code is 0 when every project exported, 1 when any failed and 2 for bad arguments.
 
+## Scripts
+
+C# scripts reach the whole editor without building a plugin:
+
+```
+Sequence.exe --script export-all.csx "D:\Projects"
+```
+
+```csharp
+foreach (string ProjectPath in ProjectsIn(Args[0]))
+{
+    await ExportAsync(Open(ProjectPath), Path.ChangeExtension(ProjectPath, ".mp4"));
+    Print($"Exported {Path.GetFileName(ProjectPath)}");
+}
+```
+
+Scripts get `Args`, `Print`, `ProjectsIn(folder)`, `Open(path)`, `SaveAsync(project, path)`, `ExportAsync(project, path, preset)` and `Presets`, with `Sequence.App.Models` and `Sequence.App.Services` already imported. File > Run a C# script runs one inside the editor, where `Editor` is the open project's view model. Compile errors are printed with their line numbers and the exit code is 1.
+
 ## Compatibility
 
-- Plugins built for API 1.0 to 1.2 still load: every member added since 1.0 has a default or is only used by plugins that ask for it.
+- Plugins built for API 1.0 to 1.4 still load: every member added since 1.0 has a default or is only used by plugins that ask for it.
 - New members are added in minor versions. Removing or changing a member would raise the major version, and plugins that set `MaximumApiVersion` can opt out ahead of time.
 - The UI smoke test loads the sample plugin, a broken DLL and a turned-off plugin on every run, and checks an edit that fails partway leaves the project unchanged.
 
@@ -116,5 +183,7 @@ Each project is written as `<project name>.<format>` in `--out`, or next to the 
 
 | API | Added |
 |---|---|
+| 1.5 | `IAudioEffect` and `IAudioProcessor`; plugins unload when turned off |
+| 1.4 | `IShaderEffect`, keyframes and effects in edit sessions and snapshots |
 | 1.3 | `IPluginHost.Project` with snapshots and edit sessions, `MaximumApiVersion`, one load context per plugin, the plugin manager |
 | 1.2 and earlier | Plugin identity, logging, exporters, importers, commands, effect descriptors and workspace descriptors |

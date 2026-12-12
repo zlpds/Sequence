@@ -29,6 +29,10 @@ jobs:
         shell: pwsh
         run: cargo test --manifest-path Cargo.toml
 
+      - name: Build the media core
+        shell: pwsh
+        run: cargo build --release --manifest-path Cargo.toml
+
       - name: Build tests
         shell: pwsh
         run: |

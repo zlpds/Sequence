@@ -8,12 +8,12 @@ One rule runs through the whole thing: measure before replacing anything. FFmpeg
 
 ## Where things stand
 
-- **Preview and export share one engine** since Stage 2. FFmpeg's libraries decode into GPU textures, a Direct3D 11 compositor draws every video track, and the viewer shows the result through a shared surface. Export renders the same frames, converts them to NV12 on the GPU and hands them to the FFmpeg encoder. Audio effects (EQ, dynamics, room) are still export-only; that's Stage 5.
-- **Audio preview** uses one MediaPlayer per track, playing a cached AAC copy of each source. Level, pan, fades and crossfades work. EQ, dynamics and the room effect are export-only.
-- **The timeline** is a WPF Canvas holding one live element per clip. There's one selected clip at a time. Edits: split, trim, ripple delete, overwrite on drop, duplicate, linked audio and video, snapping, markers, in/out range and track locking.
-- **Keyframes** exist only for the reframing focus point on video clips.
-- **The Rust media core** is a stable C ABI with three small functions. The video engine ended up in C# instead (see P1), so the Rust core stays small until the audio graph in Stage 5 needs it.
-- **Tests** are a smoke test (export, recovery, plugins, framing maths, and nine media fixtures checked against FFmpeg's own decode), a UI smoke test that renders every window and checks the live viewer, the render queue, project format and updates, two Rust unit tests, and the benchmark in `tests/Sequence.Bench`. A Tests workflow runs them on every pull request.
+- **Preview and export share one engine** since Stage 2. FFmpeg's libraries decode into GPU textures, a Direct3D 11 compositor draws every video track with its effects, masks and blend modes, and the viewer shows the result through a shared surface. Export renders the same frames and hands them to the FFmpeg encoder.
+- **Sound runs through one mixer** since Stage 5. Every source is decoded once to a 48 kHz float cache, mixed in C# through tracks, sends, buses and the master, with the effects running in the Rust core. Preview plays the mix through XAudio2 and export writes the same mix to a file FFmpeg reads.
+- **The timeline** draws each track itself and only the clips in view. Multi-select, the professional edits, compound clips, several timelines, envelopes and speed changes are all in.
+- **Keyframes** work on every numeric setting and every effect parameter, with Bézier handles in the graph editor, expressions, parenting and motion paths.
+- **The Rust media core** is a C ABI for the sound effects, loudness metering, time stretching, FFT and cross-correlation.
+- **Tests** are a smoke test (export, recovery, plugins, effects, motion, text, delivery formats and sound, plus nine media fixtures checked against FFmpeg's own decode), a UI smoke test that renders every window and checks every control has a name a screen reader can say, Rust unit tests and the benchmark in `tests/Sequence.Bench`. A Tests workflow runs them on every pull request.
 
 ### Baseline numbers
 
@@ -66,30 +66,71 @@ Stage 2 status:
 | P2.3 Nesting and structure | Several timelines per project, compound clips that open, nest and break apart, adjustment layers, track groups. A compound clip renders pixel-identical to its contents and its sound flattens to the same clips |
 | P2.4 Selection and trimming | Marquee, Ctrl-click and Shift-click multi-select, snapping to the playhead and markers while trimming, frame-accurate nudges and trims, a magnetic timeline toggle |
 | P2.5 Speed and time | Constant speed, reverse, freeze frames, speed ramps (a speed curve shaped across the clip), time remapping keyframes, frame blending and pitch-corrected sound, in preview and export |
-| P4.1 Universal keyframes | Opacity, scale, rotation, position, volume, text position, size and opacity, EQ and filter settings animate. Audio settings other than volume animate in the export only, like the effects themselves |
+| P4.1 Universal keyframes | Opacity, scale, rotation, position, volume, text position, size and opacity, EQ and filter settings animate, and since Stage 5 every animated sound setting is heard in preview too |
 | P4.5 Keyframe editing | Select, copy, paste onto other settings, stretch, offset, reverse and delete keyframes in the inspector. The graph editor is P4.2 in Stage 4 |
 | P3.3 Inspector | Shared settings across a multi-selection as one undo step, `+10`, `-5`, `*2` and `/2` in number fields, right-click to reset |
 | P9.2 Versions and history | Undo history saved with autosave and save and restored after a crash, rolling backups of the last 20 saves, numbered versions |
 | P9.3 Archives | Collect a project and its media into a folder or zip with relative paths; relink every missing file from a folder at once |
 
-**Stage 5** depends only on a real-time audio graph, not on the video compositor, so a second person could take it on in parallel with Stage 2.
-
-**Stage 6** was meant to wait until the internal APIs stopped moving. It was pulled forward in 0.5.0, so the SDK is versioned carefully: API 1.3 only adds members, and plugins can cap the API version they accept.
-
-Stage 6 status after 0.5.0:
+**Stage 4** is done:
 
 | Item | State |
 |---|---|
-| P11.1 Wider SDK | First cut done. Snapshots and edit sessions over tracks, clips, text, focus keyframes, markers, range and playhead; the rough-cut sample works. Registering media processors and keyframes on other properties wait for P4.1 |
-| P11.2 Shader effects | Not started. The Stage 2 compositor it needs is in place now |
-| P11.3 Scripting and batch | Batch export done (`Sequence.exe --export`). A C# scripting host isn't built yet |
-| P11.4 Plugin management | Done: manager window, on/off, API version ranges, one load context per plugin, crashing plugins turned off with a message. Unloading without a restart isn't possible yet |
+| P5.1 Effect stacks | Ordered, reorderable effect stacks per clip, drawn on the GPU in 16-bit float. A 1080p frame with six effects, a feathered mask and a blended layer above it renders in 27 ms including readback |
+| P5.2 Masks and blend modes | Bézier masks with feather, expansion, opacity, invert and add, subtract or intersect, animated per point. Alpha and luma mattes from the track above, and the common blend modes. All of it matches in export |
+| P5.3 Core effects | Blur, glow, sharpen, grain, vignette, distortion, chromatic aberration and chroma key, each with reset, presets and a smoke render |
+| P5.4 Tracking and keying | Point tracking that follows a moving subject in the fixture clip, a mask that follows the track, stabilization, chroma key, and masks keyframed point by point for rotoscoping. Planar tracking isn't built |
+| P5.5 Open effects | Third-party pixel shaders through `IShaderEffect`, saved effect stacks, and effects shared across clips so one edit changes them all. The Duotone sample loads, renders and exports without host changes |
+| P7.1 Primary correction | Lift, gamma and gain, exposure, white balance, saturation and RGB curves, matched between preview and export |
+| P7.2 Secondary correction | Hue, saturation and luma qualifiers, and grades limited to a mask |
+| P7.3 LUTs | Import .cube files with intensity, stack them, and bake the whole grade back out as a LUT that reproduces it |
+| P7.4 Scopes | Waveform, RGB parade, vectorscope and histogram computed on the GPU, plus a spectrum for sound |
+| P7.5 HDR | Rec. 2020 PQ and HLG output in 10-bit HEVC, with 10-bit sources kept at full depth through a float canvas. The smoke test checks a 10-bit ramp keeps over 600 levels |
+| P4.2 Graph editor | Value graph with Bézier handles. The easing drawn there is what exports. A velocity graph and weighted tangents aren't built |
+| P4.3 Parenting and expressions | Parent any layer to another or to a null; a small expression language with time, wiggle, random and links to other clips and the parent |
+| P4.4 Motion paths and blur | Curved position paths drawn in the viewer, motion blur by sub-frame sampling that matches between preview and export, saved animation presets |
+| P4.5 Keyframe editing | Done in Stage 3, and the graph editor edits the same keys |
+| P8.1 Typography | Tracking, leading, kerning, gradient fills, a second stroke and shadows, glyph for glyph in preview and export |
+| P8.2 Animated text | Reveals by character, word or line, with typewriter and word pop presets |
+| P8.3 Shapes | Rectangles, ellipses and pen paths with fills, strokes and union, subtract, intersect and exclude. Shapes animate and mask like any other layer |
+| P8.4 Captions | Caption tracks; SRT, VTT and ASS import and export; burned in or written beside the export. An imported SRT round-trips with unchanged timing |
+| P8.5 Templates | Lower third, word pop title and typewriter built in; save any selection as a template with editable text fields |
+| P3.4 Viewer handles | Move, scale and rotate handles, anchor points and guides to the frame edges, centre and other layers |
+| P9.1 Quick open | "Edit in Sequence" in Explorer opens a video in a light viewer: mark in and out, save the trim losslessly or start a project from it |
+
+**Stage 5** is done:
+
+| Item | State |
+|---|---|
+| P6.1 Mixer routing | Buses, sends before or after the fader, master effects. A send to a reverb bus is heard in preview and export |
+| P6.2 Sample-accurate editing | Cuts and fades land on samples, the waveform cache lives on disk, and time stretching keeps pitch at any speed. The smoke test finds no clicks at cuts |
+| P6.3 Analysis and repair | Parametric EQ, spectrum, de-esser, noise reduction and a loudness meter. Normalizing to -14 LUFS lands within 0.5 LU of FFmpeg's own measurement |
+| P6.4 Automation | Keyframed volume and pan, envelopes drawn on clips, and a curve per fade. Envelopes sound the same in preview and export |
+| P6.5 VST3, recording | Voiceover recording onto a new track, and VST3 effects hosted in a separate process. A crashing plugin is reported and the editor keeps going |
+
+**Stage 6** was meant to wait until the internal APIs stopped moving. It was pulled forward in 0.5.0, so the SDK is versioned carefully: every API version since 1.3 only adds members, and plugins can cap the API version they accept.
+
+Stage 6 status:
+
+| Item | State |
+|---|---|
+| P11.1 Wider SDK | Done. Snapshots and edit sessions over tracks, clips, text, keyframes on any property, effects, markers, range and playhead, and sound effects through `IAudioEffect` that run in the mixer (API 1.5) |
+| P11.2 Shader effects | Done. `IShaderEffect` takes HLSL source and parameters; compile errors are shown on the clip instead of crashing |
+| P11.3 Scripting and batch | Done. `Sequence.exe --script file.csx` and File > Run a C# script. The smoke test runs a script that exports every project in a folder |
+| P11.4 Plugin management | Done. Each plugin loads in a collectible context, so turning it off unloads it and turning it on loads it again without a restart |
 | P11.5 Docs and compatibility | Done: PROJECT_FORMAT.md, PLUGIN_API.md and a pre-version project fixture checked on every run |
-| P10.3 Full configuration | Partly done: every setting is listed before rendering. Codec, profile, bitrate mode and bit depth choices are still to come |
-| P10.4 More outputs | Partly done: marked range export, selected clip export, and a WAV of the mix from the same render. Image sequences and transparent video are still to come |
-| P9.4 Multicam and source monitor | Not started |
-| P9.5 Templates and search | Search across clips, text and markers is done. Project presets and importing from other projects are still to come |
+| P10.3 Full configuration | Done. Codec, profile, rate control, quality, bit depth, frame rate, audio codec and loudness target, all listed before rendering |
+| P10.4 More outputs | Done. PNG, TIFF and JPEG sequences, transparent ProRes 4444 and VP9, marked range, single clip, and a WAV of the mix from the same render |
+| P9.4 Multicam and source monitor | Done. The source viewer has its own in and out, and selected angles sync by cross-correlating their sound. Four angles land within a frame |
+| P9.5 Templates and search | Done. Project presets in New project, importing media and timelines from another project, and search that moves to whichever timeline holds the match |
 | P12.4 Comparisons | Blocked on Premiere Pro and VEGAS licenses |
+
+Two items sit outside the stages:
+
+| Item | State |
+|---|---|
+| P3.5 Polish, DPI, accessibility | Per-monitor DPI since 0.4.0, and every control has a name a screen reader can say, checked across every window by the UI smoke test. The benchmark times split, ripple delete and duplicate with their undo on 600 clips: 72 ms at the 95th percentile. Nobody has yet tried it by hand with Narrator at 150% and 200% scaling |
+| P12.5 Debt | Done. Every known limit in PLANNING.md has an owner on this roadmap |
 
 ## P1: Media engine
 
@@ -121,7 +162,7 @@ Today: each track draws its own clips and only the ones in view. Multi-select, t
 
 ## P3: Interface and workflow
 
-Today: every action is a command with rebindable shortcuts (Sequence, Premiere Pro and DaVinci Resolve layouts) and a palette (Ctrl+Shift+P), an inspector that edits many clips at once and takes simple expressions, drag to reframe and drag to move text in the viewer, Discord Rich Presence, Dark, Midnight and Light themes, the running version shown next to the update button, and a Settings window (Ctrl+, or the gear at the top left) for choices that apply to the whole program, which opens from the projects screen too.
+Today: every action is a command with rebindable shortcuts (Sequence, Premiere Pro and DaVinci Resolve layouts) and a palette (Ctrl+Shift+P), an inspector that edits many clips at once and takes simple expressions, move, scale and rotate handles in the viewer, a screen reader name on every control, Discord Rich Presence, Dark, Midnight and Light themes, the running version shown next to the update button, and a Settings window (Ctrl+, or the gear at the top left) for choices that apply to the whole program, which opens from the projects screen too.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -133,7 +174,7 @@ Today: every action is a command with rebindable shortcuts (Sequence, Premiere P
 
 ## P4: Animation and motion graphics
 
-Today: one keyframe model on the clip's numeric settings, with smooth, linear and hold easing, edited from the inspector. The reframing focus point keeps its own keyframes.
+Today: every numeric setting and effect parameter takes keyframes with smooth, linear, hold or Bézier easing, edited in the inspector and the graph editor (Shift+F3). Layers parent to each other or to nulls, expressions drive values, position can follow a curved path, and motion blur samples between frames.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -145,7 +186,7 @@ Today: one keyframe model on the clip's numeric settings, with smooth, linear an
 
 ## P5: Effects and compositing
 
-Today: Fit, Fill and blurred-fill framing; dissolve, slide and fade transitions; all composited in FFmpeg at export.
+Today: effect stacks, masks, blend modes, mattes, shapes, point tracking, stabilization and chroma key, all drawn by the GPU compositor that preview and export share. Plugins add their own shaders.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -157,9 +198,9 @@ Today: Fit, Fill and blurred-fill framing; dissolve, slide and fade transitions;
 
 ## P6: Audio
 
-Today: per-track faders, pan, mute, solo and meters, equal-power and other crossfades, and a set of cleanup and dynamics effects that only apply at export.
+Today: one mixer for preview and export, with track faders, pan, sends, buses, master effects, envelopes, fade curves, loudness metering and normalization, a spectrum, voiceover recording and VST3 effects in their own process.
 
-Before any of the items below, preview audio needs its own real-time graph (WASAPI output, mixing in the Rust core) to replace the per-track MediaPlayers. Then preview and export run the same effect code.
+The real-time graph ended up as XAudio2 output with the mixing in C# and the effects in the Rust core, rather than WASAPI and mixing in Rust. The mixer reads memory-mapped float caches, so the C# side does little more than add buffers, and XAudio2 gave low-latency output without writing a device layer.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -169,11 +210,11 @@ Before any of the items below, preview audio needs its own real-time graph (WASA
 | 4 | Automation | Keyframed volume and pan through P4; drawn envelopes on clips; fade curves picked per fade | Envelopes drawn on the timeline match the export |
 | 5 | VST3, recording, low latency | Record from an input device with a voiceover mode; VST3 hosting in a separate process | A crashing plugin doesn't take the editor down |
 
-Licensing check before item 5: confirm the current VST3 SDK terms.
+Sequence hosts VST3 effects by declaring the plugin interfaces itself and ships none of Steinberg's SDK code.
 
 ## P7: Color grading
 
-Today: Rec. 709 output only, no grading tools.
+Today: primary and secondary grading, LUTs in and out, GPU scopes, and Rec. 2020 PQ and HLG output at 10 bits.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -185,7 +226,7 @@ Today: Rec. 709 output only, no grading tools.
 
 ## P8: Text and graphics
 
-Today: text clips with font, size, bold, italic, alignment, color, opacity, outline and a background box. Preview text is now drawn as vector outlines, so it stays sharp at any size.
+Today: text with full typography, gradient fills, two strokes, shadows and animated reveals; shapes with Boolean operations; caption tracks; and templates with editable fields. Text is drawn as vector outlines, so it stays sharp at any size.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -197,7 +238,7 @@ Today: text clips with font, size, bold, italic, alignment, color, opacity, outl
 
 ## P9: Project and media management
 
-Today: a project library with thumbnails and covers, autosave recovery every 30 seconds with its undo history, backups and numbered versions, missing-media relinking one file or a whole folder at a time, collecting a project and its media into a folder or zip, unused-media cleanup, undo capped at 200 steps, and timeline search (Ctrl+F) across clips, text and markers.
+Today: a project library with thumbnails and covers, autosave recovery every 30 seconds with its undo history, backups and numbered versions, missing-media relinking one file or a whole folder at a time, collecting a project and its media into a folder or zip, unused-media cleanup, undo capped at 200 steps, search (Ctrl+F) across clips, text and markers on every timeline, quick open from Explorer, multicam sync by sound, project presets and importing from another project.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -213,7 +254,7 @@ Projects carry a format version since 0.4.0, and newer files are refused instead
 
 ## P10: Export
 
-Today: export renders through the preview compositor, one-clip smart copy for untouched H.264 and HEVC, smart rendering that copies every untouched stretch of H.264 and re-encodes only what changed, a background render queue, hardware encoders with a CPU fallback, five presets and seven output formats, marked range export, a WAV of the mix from the same render, batch export from the command line, and a summary of every setting before rendering.
+Today: export renders through the preview compositor, one-clip smart copy for untouched H.264 and HEVC, smart rendering that copies every untouched stretch of H.264 and re-encodes only what changed, a background render queue, hardware encoders with a CPU fallback, five presets, H.264, HEVC, AV1, VP9 and ProRes with their profiles, rate control and bit depth, HDR, transparency, image sequences, marked range export, a WAV of the mix from the same render, batch export and scripting from the command line, and a summary of every setting before rendering.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -225,7 +266,7 @@ Today: export renders through the preview compositor, one-clip smart copy for un
 
 ## P11: Extensibility
 
-Today: API 1.3 adds project snapshots and edit sessions to plugin identity, logging, effect descriptors, exporters, importers, commands and workspace descriptors. Each plugin loads in its own load context inside the app's process, and Plugins > Manage plugins shows and controls them.
+Today: API 1.5 covers plugin identity, logging, shader and sound effects, exporters, importers, commands, workspace descriptors, project snapshots and edit sessions. Each plugin loads in its own collectible context inside the app's process, Plugins > Manage plugins turns them on and off without a restart, and C# scripts run from the command line or the File menu.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|
@@ -237,7 +278,7 @@ Today: API 1.3 adds project snapshots and edit sessions to plugin identity, logg
 
 ## P12: Quality and optimization
 
-Today: smoke and UI smoke tests with a media fixture set, Rust unit tests, a Tests workflow on every pull request, the profiling routine in [PROFILING.md](PROFILING.md), and `tests/Sequence.Bench`, which covers playback cuts, scrubbing, 4K playback, playing during an import, timeline scrolling and dragging with 600 clips, scrolling and zooming 10,000 clips, idle CPU and three exports, with a JSON baseline and a 10% regression check.
+Today: smoke and UI smoke tests with a media fixture set, Rust unit tests, a Tests workflow on every pull request, the profiling routine in [PROFILING.md](PROFILING.md), and `tests/Sequence.Bench`, which covers playback cuts, scrubbing, 4K playback, playing during an import, timeline scrolling and dragging with 600 clips, edit latency, scrolling and zooming 10,000 clips, idle CPU, a 1080p effect stack and three exports, with a JSON baseline and a 10% regression check.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|

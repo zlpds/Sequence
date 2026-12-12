@@ -30,10 +30,11 @@
     <None Include="..\..\builds\cache\flyleaf-ffmpeg\*.*" Link="FFmpeg\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\target\release\sequence_media_core.dll" Link="sequence_media_core.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\target\release\sequence_media_core.dll')" />
   </ItemGroup>
-  <Target Name="BuildMediaCore" BeforeTargets="BeforeBuild" Condition="'$(SkipMediaCore)' != 'true'">
+  <Target Name="BuildMediaCore" BeforeTargets="BeforeBuild" Condition="'$(SkipMediaCore)' != 'true' And '$(_TargetAssemblyProjectName)' == ''">
     <Exec Command="cargo build --release --manifest-path &quot;$(MSBuildThisFileDirectory)..\..\Cargo.toml&quot;" />
     <ItemGroup>
-      <None Include="..\..\target\release\sequence_media_core.dll" Link="sequence_media_core.dll" CopyToOutputDirectory="PreserveNewest" Condition="!Exists('..\..\target\release\sequence_media_core.dll')" />
+      <None Remove="..\..\target\release\sequence_media_core.dll" />
+      <None Include="..\..\target\release\sequence_media_core.dll" Link="sequence_media_core.dll" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
   <ItemGroup>
