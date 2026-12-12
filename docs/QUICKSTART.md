@@ -1,0 +1,74 @@
+# Quickstart
+
+This takes you from a fresh install to an exported video in about ten minutes.
+
+## Install
+
+Download [SequenceSetup.exe](https://github.com/zlpds/Sequence/releases/latest/download/SequenceSetup.exe) from the latest release and run it. It installs to `%LOCALAPPDATA%\Programs\Sequence` for your user only, so it doesn't ask for admin rights. It adds a Start menu entry and offers a desktop shortcut.
+
+If you'd rather not install anything, the release also has a portable ZIP. Unzip it anywhere and run `Sequence.exe`.
+
+Sequence needs Windows 10 or 11 on x64. Any graphics card with Direct3D 11 works, and NVIDIA, Intel and AMD cards also get hardware decoding and encoding.
+
+## Make a project
+
+Sequence opens on the projects screen. Click **New project**, give it a name and pick a frame shape: widescreen 1080p, vertical short, portrait 4:5, square, 4K or cinema. Click **Create project** and it's saved right away in `Documents\Sequence Projects`.
+
+You can change the frame shape later from the viewer, and the frame rate and everything else from the sliders next to the project name in the title bar.
+
+## Bring in footage
+
+Drag video, audio and image files onto the media panel on the left, or press **Ctrl+I**. Thumbnails and waveforms fill in on their own.
+
+Drag a clip from the media panel onto the timeline. Video with sound lands as a linked pair: the picture on a video track, the sound on an audio track below.
+
+## Cut it together
+
+| To | Do |
+|---|---|
+| Play and pause | **Space**, or **J** / **K** / **L** for back, stop, forward |
+| Step a frame | **Left** / **Right** |
+| Split at the playhead | **Ctrl+B** |
+| Trim | Drag either edge of a clip |
+| Delete and close the gap | **Shift+Del** |
+| Trim to the playhead and close the gap | **Q** for the start, **W** for the end |
+| Add a title | **Ctrl+T** |
+| Undo | **Ctrl+Z** |
+
+Select a clip and the inspector on the right shows its settings in three tabs: the clip itself, its **Effects**, and **Animate** for keyframes. Click the diamond next to any slider to keyframe it.
+
+Press **Ctrl+Shift+P** to find any command by name, and **Ctrl+Alt+K** to change the keys. If you're coming from Premiere Pro or DaVinci Resolve, the shortcuts window can switch to their layout. The full default list is in [SHORTCUTS.md](SHORTCUTS.md).
+
+## Save
+
+Press **Ctrl+S**. Sequence also autosaves every 30 seconds to a separate copy, so if it ever closes before you save, the project's card says "Unsaved changes" and you can restore it. **Ctrl+Alt+S** saves a numbered version alongside the original.
+
+## Export
+
+Press **Ctrl+M** or click **Export** at the top right.
+
+![Export settings](images/export-settings.png)
+
+**Quality** is the main choice:
+
+- **Fastest** copies untouched H.264 and HEVC straight into the file instead of re-encoding it. On a plain cuts-only edit from one camera this is close to instant.
+- **Balanced** is the default and suits most uploads.
+- **High quality** and **Smaller file** trade size for quality one way or the other.
+
+Everything else is optional. **Loudness on export** set to -14 LUFS suits YouTube and most streaming sites. Click **Choose where to save** and the export goes into the render queue (File > Render queue). You can keep editing, or even close the project, while it renders.
+
+To export only part of the timeline, mark it with **I** and **O** and use File > Export marked range.
+
+## Make a vertical short
+
+1. Click the frame size above the viewer and pick **Vertical short**.
+2. Choose what happens to clips that don't fit: crop to fill, fit over a blurred copy, or fit with black bars. Click **Apply**.
+3. Drag any clip in the viewer to keep the subject in shot. Add keyframes to pan while it plays.
+
+The safe zone overlay shades the areas that app buttons and captions usually cover.
+
+## Next
+
+- The [wiki](https://github.com/zlpds/Sequence/wiki) has guides for sound, effects and troubleshooting.
+- [PLUGINS.md](PLUGINS.md) shows how to add your own commands and effects.
+- Settings (**Ctrl+,** or the gear at the top left) has the theme, shortcuts, updates, memory limits and Discord status.
