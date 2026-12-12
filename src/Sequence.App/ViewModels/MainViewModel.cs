@@ -156,6 +156,7 @@ public sealed partial class MainViewModel : ObservableObject
         MediaKind.Text => "Text",
         MediaKind.Shape => "Shape",
         MediaKind.Adjustment => "Adjustment layer",
+        MediaKind.Null => "Null object",
         _ => "Timeline"
     };
 

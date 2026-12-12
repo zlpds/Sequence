@@ -48,6 +48,15 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = ViewModel;
         Engine = new PlaybackEngine(ViewModel, Screen);
+        Engine.FramePresented += Overlay.InvalidateVisual;
+        Overlay.TextSize = Clip => ViewerTexts.ItemContainerGenerator.ContainerFromItem(Clip) is FrameworkElement Shown ? Shown.RenderSize : null;
+        ViewModel.PropertyChanged += (_, Event) =>
+        {
+            if (Event.PropertyName is nameof(MainViewModel.SelectedClip) or nameof(MainViewModel.IsPlaying) or nameof(MainViewModel.SourceMode) or nameof(MainViewModel.PlayheadSeconds))
+            {
+                Overlay.InvalidateVisual();
+            }
+        };
         Commands = new CommandTable(CreateCommands());
         Commands.Changed += UpdateMenuShortcuts;
         UpdateMenuShortcuts();
@@ -1063,11 +1072,29 @@ public partial class MainWindow : Window
             Make("reverse-keyframes", "Reverse keyframes", "Keyframes", () => ViewModel.TransformKeyframes(1, 0, true), []),
             Make("delete-keyframes", "Delete selected keyframes", "Keyframes", ViewModel.DeleteKeyframes, []),
             Make("add-shape", "Add shape", "Timeline", ViewModel.AddShape, []),
+            Make("add-null", "Add null object", "Timeline", ViewModel.AddNull, []),
+            Make("graph-editor", "Graph editor", "Keyframes", ShowGraphEditor, ["Shift+F3"]),
             Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = ViewModel.StabilizeAsync(), []),
             Make("mask-rectangle", "Add a rectangle mask", "Effects", () => ViewModel.AddMask(ShapeKind.Rectangle), []),
             Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),
             .. EffectCatalog.BuiltIn.Select(Definition => Make($"effect-{Definition.Kind.ToLowerInvariant()}", $"Add effect: {Definition.Name}", "Effects", () => ViewModel.AddEffect(Definition.Kind), [])),
         ];
+    }
+
+    private GraphEditorWindow? GraphEditor;
+
+    public void ShowGraphEditor()
+    {
+        if (GraphEditor is null)
+        {
+            GraphEditor = new GraphEditorWindow(ViewModel) { Owner = this };
+            GraphEditor.Closed += (_, _) => GraphEditor = null;
+            GraphEditor.Show();
+        }
+        else
+        {
+            GraphEditor.Activate();
+        }
     }
 
     private void Deselect()

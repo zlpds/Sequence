@@ -57,7 +57,7 @@ internal sealed partial class Compositor : IDisposable
             Vertex Out;
             float2 Ndc = float2(lerp(Destination.x, Destination.z, Corner.x), lerp(Destination.y, Destination.w, Corner.y));
             float2 Pixel = float2((Ndc.x + 1) * 0.5 * Size.x, (1 - Ndc.y) * 0.5 * Size.y);
-            float2 Middle = float2((Destination.x + Destination.z + 2) * 0.25 * Size.x, (2 - Destination.y - Destination.w) * 0.25 * Size.y);
+            float2 Middle = Size.z > 0.5 ? Turn.zw : float2((Destination.x + Destination.z + 2) * 0.25 * Size.x, (2 - Destination.y - Destination.w) * 0.25 * Size.y);
             float2 Offset = Pixel - Middle;
             Pixel = Middle + float2(Offset.x * Turn.x - Offset.y * Turn.y, Offset.x * Turn.y + Offset.y * Turn.x);
             Out.Position = float4(Pixel.x / Size.x * 2 - 1, 1 - Pixel.y / Size.y * 2, 0, 1);
@@ -268,10 +268,11 @@ internal sealed partial class Compositor : IDisposable
             DrawBlurred(Frame, Scale(Backdrop, Canvas.ScaleX, Canvas.ScaleY), Alpha, Target, TargetWidth, TargetHeight);
         }
 
-        Draw(Picture.Of(Frame), Destination, Alpha, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation);
+        System.Windows.Point? Pivot = Layer.Pivot is { } At ? new System.Windows.Point(At.X * Canvas.ScaleX, At.Y * Canvas.ScaleY) : null;
+        Draw(Picture.Of(Frame), Destination, Alpha, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
         if (Layer.BlendWeight > 0 && Canvas.Fetch(Layer.Clip, Layer.BlendTime) is { } Next)
         {
-            Draw(Picture.Of(Next), Destination, Alpha * Layer.BlendWeight, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation);
+            Draw(Picture.Of(Next), Destination, Alpha * Layer.BlendWeight, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
         }
     }
 
@@ -349,7 +350,7 @@ internal sealed partial class Compositor : IDisposable
         public static Picture Of(GpuFrame Frame) => new(Frame.Plane0, Frame.Plane1, Frame.Matrix, Frame.Width / (float)Frame.TextureWidth, Frame.Height / (float)Frame.TextureHeight, Frame.Rotation);
     }
 
-    private void Draw(Picture Frame, Rect Destination, double Alpha, double Brightness, int TargetWidth, int TargetHeight, ID3D11BlendState State, double Degrees = 0)
+    private void Draw(Picture Frame, Rect Destination, double Alpha, double Brightness, int TargetWidth, int TargetHeight, ID3D11BlendState State, double Degrees = 0, System.Windows.Point? Pivot = null)
     {
         ID3D11DeviceContext Context = Gpu.Context;
         Context.RSSetViewport(new Viewport(0, 0, TargetWidth, TargetHeight));
@@ -378,8 +379,8 @@ internal sealed partial class Compositor : IDisposable
             Green = Frame.Matrix.Green,
             Blue = Frame.Matrix.Blue,
             Extra = new Vector4((float)Alpha, (float)Brightness, 0, 0),
-            Turn = new Vector4((float)Math.Cos(Degrees * Math.PI / 180), (float)Math.Sin(Degrees * Math.PI / 180), 0, 0),
-            Size = new Vector4(TargetWidth, TargetHeight, 0, 0)
+            Turn = new Vector4((float)Math.Cos(Degrees * Math.PI / 180), (float)Math.Sin(Degrees * Math.PI / 180), (float)(Pivot?.X ?? 0), (float)(Pivot?.Y ?? 0)),
+            Size = new Vector4(TargetWidth, TargetHeight, Pivot is null ? 0 : 1, 0)
         };
         Context.UpdateSubresource(in Values, Constants);
         Context.Draw(4, 0);

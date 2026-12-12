@@ -10,6 +10,8 @@ internal readonly record struct Layer(TimelineClip Clip, double SourceTime, Rect
     public Look? Look { get; init; }
 
     public double Local { get; init; }
+
+    public Point? Pivot { get; init; }
 }
 
 internal sealed record EffectPass(ClipEffect Effect, float[] Values);
@@ -23,9 +25,10 @@ internal sealed class Look
     public BlendMode Blend { get; init; }
     public MatteMode Matte { get; init; }
     public IReadOnlyList<Layer> MatteLayers { get; set; } = [];
+    public IReadOnlyList<Layer> Smear { get; set; } = [];
     public int Shape { get; init; }
 
-    public bool NeedsSurface => Effects.Count > 0 || Masks.Count > 0 || Blend != BlendMode.Normal || Matte != MatteMode.None;
+    public bool NeedsSurface => Effects.Count > 0 || Masks.Count > 0 || Blend != BlendMode.Normal || Matte != MatteMode.None || Smear.Count > 0;
 
     public override int GetHashCode()
     {
@@ -54,9 +57,10 @@ internal sealed class Look
             }
         }
 
-        foreach (Layer Item in MatteLayers)
+        foreach (Layer Item in MatteLayers.Concat(Smear))
         {
             Hash.Add(Item);
+            Hash.Add(Item.Pivot);
         }
 
         return Hash.ToHashCode();
@@ -82,7 +86,11 @@ internal sealed class Look
 
 internal static class RenderPlan
 {
-    public static List<Layer> At(ProjectState Project, double Time) => At(Project, Project.Tracks, Time, 0);
+    public static List<Layer> At(ProjectState Project, double Time)
+    {
+        using IDisposable Scope = Formula.Within(Project);
+        return At(Project, Project.Tracks, Time, 0);
+    }
 
     private static List<Layer> At(ProjectState Project, IEnumerable<Track> Tracks, double Time, int Depth)
     {
@@ -106,7 +114,7 @@ internal static class RenderPlan
                         double Size = Clip.ValueAt("FontSize", Local, Clip.FontSize);
                         Rect Anchor = new(Clip.ValueAt("PositionX", Local, Clip.PositionX) * Width, Clip.ValueAt("PositionY", Local, Clip.PositionY) * Height, 0, 0);
                         double Alpha = Clip.FadeLevelAt(Local, TransitionFade(Clip)) * Clip.ValueAt("TextOpacity", Local, Clip.TextOpacity);
-                        Layers.Add(Dress(new Layer(Clip, Local, Anchor, Math.Clamp(Alpha, 0, 1), null, 0, Size / Math.Max(1, Clip.FontSize)) { Local = Local }));
+                        Layers.Add(Dress(Adopt(Project, Clip, Time, new Layer(Clip, Local, Anchor, Math.Clamp(Alpha, 0, 1), null, 0, Size / Math.Max(1, Clip.FontSize)) { Local = Local })));
                         WantsMatte |= Clip.Matte != MatteMode.None;
                     }
 
@@ -115,7 +123,7 @@ internal static class RenderPlan
 
                 (double Tail, double FadeIn) = TransitionTiming(Clips, Index);
                 double Length = Clip.Duration + Tail;
-                if (Local < 0 || Local >= Length)
+                if (Local < 0 || Local >= Length || Clip.Kind == MediaKind.Null)
                 {
                     continue;
                 }
@@ -145,22 +153,24 @@ internal static class RenderPlan
                     continue;
                 }
 
-                double AlphaFadeIn = Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight ? Clip.FadeInSeconds : FadeIn;
-                double FadeOut = Tail > 0 ? 0 : Clip.FadeOutSeconds;
-                double Fade = Math.Min(AlphaFadeIn > 0 ? Local / AlphaFadeIn : 1, FadeOut > 0 ? (Length - Local) / FadeOut : 1);
-                double Opacity = Clip.ValueAt("Opacity", Local, Clip.Opacity);
-                Rect Destination = Placement(Clip, Local, SourceTime, Width, Height);
-                if (FadeIn > 0 && Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight)
+                Layer Layer = Adopt(Project, Clip, Time, Blend(Visual(Clip, Local, SourceTime, Tail, FadeIn, Length, Width, Height)));
+                List<Layer> Smear = [];
+                if (Clip.MotionBlur)
                 {
-                    double Progress = Math.Clamp(Local / FadeIn, 0, 1);
-                    Destination.X = Clip.Transition == TransitionKind.SlideLeft
-                        ? Destination.X + (1 - Progress) * Width
-                        : Destination.X - (1 - Progress) * (Destination.X + Destination.Width);
+                    double Shutter = Clip.Shutter / 360 / Math.Max(1, Project.FramesPerSecond);
+                    for (int Sample = 0; Sample < Config.MotionBlurSamples; Sample++)
+                    {
+                        double Shift = ((Sample + 0.5) / Config.MotionBlurSamples - 0.5) * Shutter;
+                        Smear.Add(Adopt(Project, Clip, Time + Shift, Visual(Clip, Math.Clamp(Local + Shift, 0, Length), Layer.SourceTime, Tail, FadeIn, Length, Width, Height) with { SourceTime = Layer.SourceTime }));
+                    }
+
+                    if (Smear.All(Item => Item.Destination == Layer.Destination && Item.Rotation == Layer.Rotation))
+                    {
+                        Smear.Clear();
+                    }
                 }
 
-                Rect? Backdrop = Clip.Fit == FitMode.Blur && Clip.Kind != MediaKind.Shape ? Reframe.Backdrop(Clip, Width, Height) : null;
-                Layer Layer = new(Clip, SourceTime, Destination, Math.Clamp(Fade * Opacity, 0, 1), Backdrop, Clip.ValueAt("Rotation", Local, Clip.Rotation)) { Local = Local };
-                Layers.Add(Dress(Blend(Layer)));
+                Layers.Add(Dress(Layer, Smear));
                 WantsMatte |= Clip.Matte != MatteMode.None;
             }
 
@@ -170,31 +180,95 @@ internal static class RenderPlan
         return Spans.Any(Span => Span.WantsMatte) ? ApplyMattes(Layers, Spans) : Layers;
     }
 
-    public static Rect Placement(TimelineClip Clip, double Local, double SourceTime, double Width, double Height)
+    private static Layer Visual(TimelineClip Clip, double Local, double SourceTime, double Tail, double FadeIn, double Length, double Width, double Height)
     {
-        double Zoom = Clip.ValueAt("Zoom", Local, Clip.Zoom);
-        Rect Destination;
-        if (Clip.Kind == MediaKind.Shape && Clip.Shape is { } Shape)
+        double AlphaFadeIn = Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight ? Clip.FadeInSeconds : FadeIn;
+        double FadeOut = Tail > 0 ? 0 : Clip.FadeOutSeconds;
+        double Fade = Math.Min(AlphaFadeIn > 0 ? Local / AlphaFadeIn : 1, FadeOut > 0 ? (Length - Local) / FadeOut : 1);
+        double Opacity = Clip.ValueAt("Opacity", Local, Clip.Opacity);
+        (Rect Destination, Point? Pivot) = Placement(Clip, Local, SourceTime, Width, Height);
+        if (FadeIn > 0 && Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight)
         {
-            double ShapeWidth = Shape.Width * Zoom;
-            double ShapeHeight = Shape.Height * Zoom;
-            Destination = new Rect((Width - ShapeWidth) / 2, (Height - ShapeHeight) / 2, ShapeWidth, ShapeHeight);
-        }
-        else
-        {
-            (double FocalX, double FocalY) = Reframe.FocalAt(Clip, SourceTime);
-            Destination = Reframe.Layout(Clip.Asset?.Width ?? 0, Clip.Asset?.Height ?? 0, Width, Height, Clip.Fit, Zoom, FocalX, FocalY);
+            double Progress = Math.Clamp(Local / FadeIn, 0, 1);
+            double Before = Destination.X;
+            Destination.X = Clip.Transition == TransitionKind.SlideLeft
+                ? Destination.X + (1 - Progress) * Width
+                : Destination.X - (1 - Progress) * (Destination.X + Destination.Width);
+            Pivot = Pivot is { } Point ? new Point(Point.X + Destination.X - Before, Point.Y) : null;
         }
 
-        Destination.X += Clip.ValueAt("OffsetX", Local, Clip.OffsetX) * Width;
-        Destination.Y += Clip.ValueAt("OffsetY", Local, Clip.OffsetY) * Height;
-        return Destination;
+        Rect? Backdrop = Clip.Fit == FitMode.Blur && Clip.Kind is MediaKind.Video or MediaKind.Image ? Reframe.Backdrop(Clip, Width, Height) : null;
+        return new Layer(Clip, SourceTime, Destination, Math.Clamp(Fade * Opacity, 0, 1), Backdrop, Clip.ValueAt("Rotation", Local, Clip.Rotation)) { Local = Local, Pivot = Pivot };
     }
 
-    private static Layer Dress(Layer Layer)
+    public static (Rect Destination, Point? Pivot) Placement(TimelineClip Clip, double Local, double SourceTime, double Width, double Height, bool Rest = false)
+    {
+        double Zoom = Rest ? 1 : Clip.ValueAt("Zoom", Local, Clip.Zoom);
+        Rect Destination = Frame(Clip, SourceTime, Width, Height, Clip.HasAnchor ? 1 : Zoom);
+        Point? Pivot = null;
+        if (Clip.HasAnchor)
+        {
+            Point Anchor = new(Destination.X + Clip.AnchorX * Destination.Width, Destination.Y + Clip.AnchorY * Destination.Height);
+            Destination = new Rect(Anchor.X + (Destination.X - Anchor.X) * Zoom, Anchor.Y + (Destination.Y - Anchor.Y) * Zoom, Destination.Width * Zoom, Destination.Height * Zoom);
+            Pivot = Anchor;
+        }
+
+        if (!Rest)
+        {
+            (double OffsetX, double OffsetY) = Clip.OffsetAt(Local);
+            Destination.X += OffsetX * Width;
+            Destination.Y += OffsetY * Height;
+            Pivot = Pivot is { } Point ? new Point(Point.X + OffsetX * Width, Point.Y + OffsetY * Height) : null;
+        }
+
+        return (Destination, Pivot);
+    }
+
+    private static Rect Frame(TimelineClip Clip, double SourceTime, double Width, double Height, double Zoom)
+    {
+        if (Clip.Kind is MediaKind.Shape or MediaKind.Null)
+        {
+            double ShapeWidth = (Clip.Shape?.Width ?? Config.NullSize) * Zoom;
+            double ShapeHeight = (Clip.Shape?.Height ?? Config.NullSize) * Zoom;
+            return new Rect((Width - ShapeWidth) / 2, (Height - ShapeHeight) / 2, ShapeWidth, ShapeHeight);
+        }
+
+        (double FocalX, double FocalY) = Reframe.FocalAt(Clip, SourceTime);
+        return Reframe.Layout(Clip.Asset?.Width ?? 0, Clip.Asset?.Height ?? 0, Width, Height, Clip.Fit, Zoom, FocalX, FocalY);
+    }
+
+    private static Layer Adopt(ProjectState Project, TimelineClip Clip, double Time, Layer Layer)
+    {
+        TimelineClip Current = Clip;
+        for (int Depth = 0; Depth < Config.MaximumNesting && Current.ParentId != Guid.Empty; Depth++)
+        {
+            TimelineClip? Parent = Project.EveryClip.FirstOrDefault(Item => Item.Id == Current.ParentId);
+            if (Parent is null || Parent == Clip)
+            {
+                break;
+            }
+
+            Layer = Holder(Parent, Time, Project.CanvasWidth, Project.CanvasHeight).Apply(Layer);
+            Current = Parent;
+        }
+
+        return Layer;
+    }
+
+    public static Transform Holder(TimelineClip Parent, double Time, double Width, double Height)
+    {
+        double Local = Math.Clamp(Time - Parent.Start, 0, Parent.Duration);
+        double Source = Parent.SourceTimeAt(Local);
+        (Rect Rest, Point? Anchor) = Placement(Parent, Local, Source, Width, Height, true);
+        (double OffsetX, double OffsetY) = Parent.OffsetAt(Local);
+        Point Pivot = Anchor ?? new Point(Rest.X + Rest.Width / 2, Rest.Y + Rest.Height / 2);
+        return new Transform(Pivot, Parent.ValueAt("Zoom", Local, Parent.Zoom), Parent.ValueAt("Rotation", Local, Parent.Rotation), OffsetX * Width, OffsetY * Height);
+    }
+
+    private static Layer Dress(Layer Layer, List<Layer>? Smear = null)
     {
         TimelineClip Clip = Layer.Clip;
-        if (!Clip.HasLook && Clip.Kind != MediaKind.Shape)
+        if (!Clip.HasLook && Clip.Kind != MediaKind.Shape && Smear is not { Count: > 0 })
         {
             return Layer;
         }
@@ -223,7 +297,7 @@ internal static class RenderPlan
                 Mask.Mode,
                 Mask.ForEffects))
             .ToList();
-        return Layer with { Look = new Look { Effects = Effects, Masks = Masks, Blend = Clip.Blend, Matte = Clip.Matte, Shape = ShapeHash(Clip.Shape) } };
+        return Layer with { Look = new Look { Effects = Effects, Masks = Masks, Blend = Clip.Blend, Matte = Clip.Matte, Shape = ShapeHash(Clip.Shape), Smear = Smear ?? [] } };
     }
 
     private static int ShapeHash(ShapeStyle? Style)
@@ -344,20 +418,25 @@ internal static class RenderPlan
         public Layer Apply(Layer Item)
         {
             bool Text = Item.Clip.Kind == MediaKind.Text;
-            Layer Moved = Item with
+            Rect Area = Item.Destination;
+            Point Own = Item.Pivot ?? (Text ? new Point(Area.X, Area.Y) : new Point(Area.X + Area.Width / 2, Area.Y + Area.Height / 2));
+            Point Moved = Map(Own);
+            Layer Result = Item with
             {
-                Destination = Move(Item.Destination, Text),
+                Destination = Text ? new Rect(Moved.X, Moved.Y, 0, 0) : new Rect(Moved.X + (Area.X - Own.X) * Zoom, Moved.Y + (Area.Y - Own.Y) * Zoom, Area.Width * Zoom, Area.Height * Zoom),
                 Backdrop = Item.Backdrop is { } Backdrop ? Move(Backdrop, false) : null,
                 Rotation = Item.Rotation + Turn,
-                Scale = Text ? Item.Scale * Zoom : Item.Scale
+                Scale = Text ? Item.Scale * Zoom : Item.Scale,
+                Pivot = Item.Pivot is null ? null : Moved
             };
-            if (Item.Look is { MatteLayers.Count: > 0 } Look)
+            if (Item.Look is { } Look && (Look.MatteLayers.Count > 0 || Look.Smear.Count > 0))
             {
                 Transform Self = this;
                 Look.MatteLayers = Look.MatteLayers.Select(Self.Apply).ToList();
+                Look.Smear = Look.Smear.Select(Self.Apply).ToList();
             }
 
-            return Moved;
+            return Result;
         }
     }
 

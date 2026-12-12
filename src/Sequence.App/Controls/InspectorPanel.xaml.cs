@@ -60,6 +60,46 @@ public partial class InspectorPanel : UserControl
         }
     }
 
+    private void FieldExpressionClick(object Sender, RoutedEventArgs Event)
+    {
+        if (RowProperty(Sender) is { } Name)
+        {
+            ViewModel.AddExpression(Name);
+        }
+    }
+
+    private void RemoveExpressionClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveExpression(Tagged<string>(Sender));
+
+    private void GraphEditorClick(object Sender, RoutedEventArgs Event) => ((MainWindow)Window.GetWindow(this)).ShowGraphEditor();
+
+    private void SavePresetClick(object Sender, RoutedEventArgs Event)
+    {
+        Microsoft.Win32.SaveFileDialog Dialog = new() { Filter = "Animation preset (*.json)|*.json", InitialDirectory = MainViewModel.PresetDirectory(), FileName = "My animation", Title = "Save animation preset" };
+        if (Dialog.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            ViewModel.SaveAnimationPreset(Dialog.FileName);
+        }
+    }
+
+    private void PresetsClick(object Sender, RoutedEventArgs Event)
+    {
+        PresetMenu.Items.Clear();
+        foreach (string Name in ViewModel.AnimationPresets)
+        {
+            MenuItem Item = new() { Header = Name };
+            Item.Click += (_, _) => ViewModel.ApplyAnimationPreset(Name);
+            PresetMenu.Items.Add(Item);
+        }
+
+        if (PresetMenu.Items.Count == 0)
+        {
+            PresetMenu.Items.Add(new MenuItem { Header = "No presets saved yet", IsEnabled = false });
+        }
+
+        PresetMenu.PlacementTarget = (Button)Sender;
+        PresetMenu.IsOpen = true;
+    }
+
     private void FieldClearClick(object Sender, RoutedEventArgs Event)
     {
         if (RowProperty(Sender) is { } Name)

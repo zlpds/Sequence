@@ -100,6 +100,7 @@
                             <MenuItem Tag="add-text" Header="Add text" Click="AddTextClick" />
                             <MenuItem Tag="adjustment" Header="Add adjustment layer" Click="CommandClick" />
                             <MenuItem Tag="add-shape" Header="Add shape" Click="CommandClick" />
+                            <MenuItem Tag="add-null" Header="Add null object" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="new-timeline" Header="New timeline" Click="CommandClick" />
                             <MenuItem Tag="nest" Header="Nest selection into a compound clip" Click="CommandClick" />
@@ -127,6 +128,7 @@
                         <MenuItem Header="_View" SubmenuOpened="ViewMenuOpened">
                             <MenuItem Tag="mixer" Header="Mixer" IsCheckable="True" IsChecked="{Binding ShowMixer}" />
                             <MenuItem Tag="safe-zones" Header="Safe zones" IsCheckable="True" IsChecked="{Binding Project.ShowSafeAreas}" />
+                            <MenuItem Tag="graph-editor" Header="Graph editor" Click="CommandClick" />
                             <Separator />
                             <MenuItem x:Name="ThemeMenu" Header="Theme">
                                 <MenuItem Header="Dark" Tag="Dark" Click="ThemeClick" />
@@ -366,6 +368,8 @@
                                                 Visibility="{Binding IsReframing, Converter={StaticResource BooleanToVisibility}}">
                                             <Rectangle Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="4" />
                                         </Border>
+
+                                        <controls:ViewerOverlay x:Name="Overlay" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" />
                                     </Canvas>
                                 </Viewbox>
                                 <TextBlock Text="Nothing under the playhead"

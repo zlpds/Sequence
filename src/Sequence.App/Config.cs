@@ -37,6 +37,8 @@ public static class Config
     public const double ShuttleMaximum = 8;
     public const int MaximumNesting = 8;
     public const double AdjustmentSeconds = 5;
+    public const double NullSize = 200;
+    public const int MotionBlurSamples = 8;
     public const double RetimeSegmentSeconds = 0.25;
     public const double AutomationStepSeconds = 0.05;
     public const double DissolveSeconds = 0.5;

@@ -84,6 +84,7 @@ public sealed class ClipLane : FrameworkElement
             MediaKind.Sequence => "CompoundClipBrush",
             MediaKind.Adjustment => "AdjustmentClipBrush",
             MediaKind.Shape => "ShapeClipBrush",
+            MediaKind.Null => "AdjustmentClipBrush",
             _ => "VideoClipBrush"
         });
         Pen Border = Clip.IsSelected ? Chosen ??= Frozen(new Pen(Find("AccentBrush"), 1.5)) : Edge;

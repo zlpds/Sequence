@@ -21,6 +21,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
         Task Single = Only switch
         {
             "looks" => LookChecks.RunAsync(FfmpegPath, Scratch),
+            "motion" => Task.Run(MotionChecks.Run),
             _ => throw new ArgumentException($"There's no check group called {Only}.")
         };
         await Single;
@@ -35,6 +36,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
 }
 
 EditChecks.Run();
+MotionChecks.Run();
 ProjectState Defaults = new();
 Check(Defaults.Tracks.Count == 2 && Defaults.Tracks[0].Name == "V1" && Defaults.Tracks[1].Name == "A1", "New projects should start with one video track and one audio track");
 TimelineClip Faded = new() { OutPoint = 2, FadeInSeconds = 1, FadeOutSeconds = 1 };

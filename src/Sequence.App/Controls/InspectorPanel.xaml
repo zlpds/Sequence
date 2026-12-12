@@ -6,9 +6,11 @@
         <local:EqualsConverter x:Key="Equals" />
         <local:InvertConverter x:Key="Invert" />
         <local:EnumLabelConverter x:Key="EnumLabel" />
+        <local:PropertyLabelConverter x:Key="PropertyLabel" />
         <ContextMenu x:Key="FieldMenu">
             <MenuItem Header="Reset to default" Click="FieldResetClick" />
             <MenuItem Header="Remove its keyframes" Click="FieldClearClick" />
+            <MenuItem Header="Drive it with an expression" Click="FieldExpressionClick" />
         </ContextMenu>
         <Style x:Key="Row" TargetType="Grid">
             <Setter Property="Margin" Value="0,3" />
@@ -517,6 +519,55 @@
 
                 <Border Style="{StaticResource Section}" Visibility="{Binding CanHaveLook, Converter={StaticResource BooleanToVisibility}}">
                     <StackPanel>
+                        <TextBlock Text="Motion" Style="{StaticResource SectionTitle}" />
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Parent" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding ParentChoices}" SelectedValuePath="Id" SelectedValue="{Binding SelectedParent}" DisplayMemberPath="Name"
+                                      ToolTip="Follow another clip's position, scale and rotation" AutomationProperties.Name="Parent" />
+                        </Grid>
+                        <StackPanel Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}">
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Anchor X" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.AnchorX}" AutomationProperties.Name="Anchor across" ToolTip="The point the clip scales and turns around" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.AnchorX, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Anchor Y" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedClip.AnchorY}" AutomationProperties.Name="Anchor down" ToolTip="The point the clip scales and turns around" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.AnchorY, StringFormat={}{0:P0}}" Style="{StaticResource Value}" />
+                            </Grid>
+                            <CheckBox Content="Curved motion path" IsChecked="{Binding SelectedClip.CurvedPath}" Margin="0,6,0,0" ToolTip="Move along a smooth curve through the position keyframes instead of straight lines" />
+                            <CheckBox Content="Motion blur" IsChecked="{Binding SelectedClip.MotionBlur}" Margin="0,6,0,0" ToolTip="Smear movement within each frame, like a camera shutter" />
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.MotionBlur}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Shutter" Style="{StaticResource FieldLabel}" />
+                                <Slider Grid.Column="1" Minimum="1" Maximum="360" Value="{Binding SelectedClip.Shutter}" AutomationProperties.Name="Shutter angle" />
+                                <TextBlock Grid.Column="2" Text="{Binding SelectedClip.Shutter, StringFormat={}{0:0}°}" Style="{StaticResource Value}" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Section}" Visibility="{Binding CanHaveLook, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
                         <DockPanel LastChildFill="False">
                             <TextBlock Text="Effects" Style="{StaticResource SectionTitle}" />
                             <Button DockPanel.Dock="Right" Content="Add effect" Margin="0,10,0,0" Click="AddEffectClick" ToolTip="Add an effect to the end of this clip's stack">
@@ -673,7 +724,7 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock FontSize="11">
-                                        <Run Text="{Binding Property, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Time, StringFormat={}{0:0.00} s, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" /><Run Text="  " /><Run Text="{Binding Value, StringFormat={}{0:0.###}, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <Run Text="{Binding Property, Mode=OneWay, Converter={StaticResource PropertyLabel}}" /><Run Text="  " /><Run Text="{Binding Time, StringFormat={}{0:0.00} s, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" /><Run Text="  " /><Run Text="{Binding Value, StringFormat={}{0:0.###}, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" />
                                     </TextBlock>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -691,7 +742,33 @@
                             <Button Content="◀ 1 frame" Tag="-1" Click="KeyframeOffsetClick" Padding="8,0" Height="24" Margin="0,0,4,4" />
                             <Button Content="1 frame ▶" Tag="1" Click="KeyframeOffsetClick" Padding="8,0" Height="24" Margin="0,0,4,4" />
                             <Button Content="Delete" Click="KeyframeDeleteClick" Padding="8,0" Height="24" Margin="0,0,4,4" />
+                            <Button Content="Graph…" Click="GraphEditorClick" Padding="8,0" Height="24" Margin="0,0,4,4" ToolTip="Shape the easing between keyframes on a curve" />
+                            <Button Content="Save preset…" Click="SavePresetClick" Padding="8,0" Height="24" Margin="0,0,4,4" ToolTip="Save these keyframes and expressions to reuse on other clips" />
+                            <Button Content="Presets" Click="PresetsClick" Padding="8,0" Height="24" Margin="0,0,4,4" ToolTip="Apply a saved animation at the playhead">
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="PresetMenu" />
+                                </Button.ContextMenu>
+                            </Button>
                         </WrapPanel>
+                        <StackPanel Visibility="{Binding HasExpressions, Converter={StaticResource BooleanToVisibility}}" Margin="0,8,0,0">
+                            <TextBlock Text="Expressions" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                            <ItemsControl ItemsSource="{Binding ExpressionViews}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,2">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Property}" Click="RemoveExpressionClick" ToolTip="Remove the expression" AutomationProperties.Name="Remove expression" />
+                                                <TextBlock Text="{Binding Label}" Width="72" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" />
+                                                <TextBox Text="{Binding Code, UpdateSourceTrigger=LostFocus}" FontFamily="{StaticResource MonoFont}" FontSize="11" AutomationProperties.Name="{Binding Label}"
+                                                         ToolTip="value, time, frame, fps, duration, sin(), wiggle(frequency, amount), clip(&quot;Name&quot;).Rotation, parent.Zoom" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource DangerBrush}" FontSize="11" Margin="72,2,0,0" TextWrapping="Wrap"
+                                                       Visibility="{Binding HasProblem, Converter={StaticResource BooleanToVisibility}}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

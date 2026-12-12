@@ -248,3 +248,24 @@ public sealed class ThumbnailConverter : IValueConverter
 
     public object ConvertBack(object Value, Type TargetType, object Parameter, CultureInfo Culture) => throw new NotSupportedException();
 }
+
+public sealed class PropertyLabelConverter : IValueConverter
+{
+    public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture)
+    {
+        string Property = Value as string ?? "";
+        if (!Models.TimelineClip.IsScoped(Property))
+        {
+            return Property;
+        }
+
+        string[] Parts = Property.Split(':');
+        Models.TimelineClip? Clip = (Application.Current?.MainWindow?.DataContext as ViewModels.MainViewModel)?.SelectedClip;
+        string Owner = Parts[0] == "fx"
+            ? Clip?.Effects.FirstOrDefault(Effect => Effect.Id.ToString("N") == Parts[1])?.Definition?.Name ?? "Effect"
+            : Clip?.Masks.FirstOrDefault(Mask => Mask.Id.ToString("N") == Parts[1])?.Name ?? "Mask";
+        return $"{Owner} {Parts[2]}";
+    }
+
+    public object ConvertBack(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Binding.DoNothing;
+}

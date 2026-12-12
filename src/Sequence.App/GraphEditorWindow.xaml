@@ -1,0 +1,55 @@
+<Window x:Class="Sequence.App.GraphEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:controls="clr-namespace:Sequence.App.Controls"
+        Title="Graph editor"
+        Style="{StaticResource AppWindow}"
+        Width="760"
+        Height="420"
+        MinWidth="520"
+        MinHeight="300"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <controls:PropertyLabelConverter x:Key="PropertyLabel" />
+    </Window.Resources>
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Height="40" Background="{DynamicResource PanelHeaderBrush}" LastChildFill="False">
+                <TextBlock Text="Graph editor" Style="{StaticResource PanelTitle}" Margin="16,0" />
+                <TextBlock x:Name="ClipName" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="12,8" LastChildFill="False">
+                <Border Style="{StaticResource SegmentGroup}">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Content="Value" Style="{StaticResource Segment}" GroupName="GraphMode" IsChecked="True" Click="ModeClick" Tag="Value" Padding="12,0" />
+                        <RadioButton Content="Speed" Style="{StaticResource Segment}" GroupName="GraphMode" Click="ModeClick" Tag="Velocity" Padding="12,0" ToolTip="How fast the value changes, read only" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="Easing" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="16,0,6,0" />
+                <Button Content="Linear" Tag="Linear" Click="EasingClick" Padding="10,0" Margin="0,0,4,0" ToolTip="Straight lines out of the selected keys" />
+                <Button Content="Smooth" Tag="Smooth" Click="EasingClick" Padding="10,0" Margin="0,0,4,0" ToolTip="Ease in and out" />
+                <Button Content="Bezier" Tag="Bezier" Click="EasingClick" Padding="10,0" Margin="0,0,4,0" ToolTip="Shape the curve with handles" />
+                <Button Content="Hold" Tag="Hold" Click="EasingClick" Padding="10,0" Margin="0,0,4,0" ToolTip="Jump at the next key" />
+                <Button DockPanel.Dock="Right" Content="Fit" Click="FitClick" Padding="12,0" ToolTip="Fit the curve into view" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" Margin="12,0,12,8" Style="{StaticResource Hint}" TextWrapping="Wrap"
+                       Text="Drag keys to move them in time and value, Shift-drag to keep their time. Drag handles to shape the easing; a long handle weights the curve. Double-click to add a key, Delete removes the selected ones." />
+            <ListBox x:Name="Properties" DockPanel.Dock="Left" Width="160" Margin="12,0,8,8" SelectionChanged="PropertyChanged" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Animated settings">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Converter={StaticResource PropertyLabel}}" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <controls:GraphView x:Name="Graph" Margin="0,0,12,8" AutomationProperties.Name="Curve" />
+        </DockPanel>
+    </Border>
+</Window>

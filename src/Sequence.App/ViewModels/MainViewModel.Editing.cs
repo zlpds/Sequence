@@ -1285,6 +1285,7 @@ public sealed partial class MainViewModel
         }
 
         RebuildLook();
+        RebuildMotion();
         Animated.Refresh();
     }
 

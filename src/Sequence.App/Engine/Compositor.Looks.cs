@@ -391,6 +391,7 @@ internal sealed partial class Compositor
     private readonly Dictionary<int, (ID3D11Texture2D Texture, ID3D11ShaderResourceView View)> CurveTextures = [];
     private readonly Dictionary<string, (ID3D11Texture3D Texture, ID3D11ShaderResourceView View, int Size)?> CubeTextures = new(StringComparer.OrdinalIgnoreCase);
     private ID3D11Buffer EffectConstants = null!;
+    private ID3D11BlendState Additive = null!;
     private ID3D11Buffer ShapeConstants = null!;
     private (int Width, int Height) PoolSize;
     private ID3D11Texture2D? BackdropTexture;
@@ -405,6 +406,7 @@ internal sealed partial class Compositor
             LookShaders[Entry] = Device.CreatePixelShader(Compiler.Compile(LookSource, Entry, "Looks.hlsl", "ps_4_0").ToArray());
         }
 
+        Additive = Device.CreateBlendState(new BlendDescription(Vortice.Direct3D11.Blend.One, Vortice.Direct3D11.Blend.One));
         EffectConstants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<EffectValues>(), BindFlags.ConstantBuffer, ResourceUsage.Default));
         ShapeConstants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<ShapeValues>(), BindFlags.ConstantBuffer, ResourceUsage.Default));
     }
@@ -434,6 +436,7 @@ internal sealed partial class Compositor
         }
 
         ReleasePool();
+        Additive?.Dispose();
         EffectConstants?.Dispose();
         ShapeConstants?.Dispose();
     }
@@ -519,14 +522,20 @@ internal sealed partial class Compositor
     private bool DrawLook(Layer Layer, Look Look, GpuFrame? Frame, ID3D11RenderTargetView Target)
     {
         Surface Work = Rent();
-        Gpu.Context.OMSetRenderTargets(Work.Target);
-        if (Layer.Clip.Kind == MediaKind.Shape)
+        if (Look.Smear.Count > 0)
         {
-            DrawShape(Layer, Work);
+            foreach (Layer Sample in Look.Smear)
+            {
+                Surface Single = Rent();
+                DrawBody(Sample, Frame, Single);
+                Pass("Over", Work.Target, [1f / Look.Smear.Count], Single.View, State: Additive);
+                Return(Single);
+                Prepare();
+            }
         }
         else
         {
-            DrawPicture(Layer, Frame!, Work.Target, 1);
+            DrawBody(Layer, Frame, Work);
         }
 
         (Work, bool Complete) = Finish(Layer, Look, Work, Bounds(Layer, Frame), false);
@@ -543,6 +552,19 @@ internal sealed partial class Compositor
         Return(Work);
         Prepare();
         return Complete;
+    }
+
+    private void DrawBody(Layer Layer, GpuFrame? Frame, Surface Work)
+    {
+        Gpu.Context.OMSetRenderTargets(Work.Target);
+        if (Layer.Clip.Kind == MediaKind.Shape)
+        {
+            DrawShape(Layer, Work);
+        }
+        else
+        {
+            DrawPicture(Layer, Frame!, Work.Target, 1);
+        }
     }
 
     private void Adjustment(Layer Layer, Look Look, ID3D11RenderTargetView Target)
@@ -712,7 +734,7 @@ internal sealed partial class Compositor
         Point At = new(Area.X + X * Area.Width, Area.Y + Y * Area.Height);
         if (Layer.Rotation != 0)
         {
-            At = new RenderPlan.Transform(new Point(Area.X + Area.Width / 2, Area.Y + Area.Height / 2), 1, Layer.Rotation, 0, 0).Map(At);
+            At = new RenderPlan.Transform(Layer.Pivot ?? new Point(Area.X + Area.Width / 2, Area.Y + Area.Height / 2), 1, Layer.Rotation, 0, 0).Map(At);
         }
 
         return new Point(At.X * Canvas.ScaleX, At.Y * Canvas.ScaleY);

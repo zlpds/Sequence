@@ -589,6 +589,12 @@ public sealed class TimelineClip : ObservableObject
     private bool IsSelectedValue;
     private BlendMode BlendValue;
     private MatteMode MatteValue;
+    private double AnchorXValue = 0.5;
+    private double AnchorYValue = 0.5;
+    private Guid ParentIdValue;
+    private bool CurvedPathValue;
+    private bool MotionBlurValue;
+    private double ShutterValue = 180;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AssetId { get; set; }
@@ -819,6 +825,47 @@ public sealed class TimelineClip : ObservableObject
         get => MatteValue;
         set => SetField(ref MatteValue, value);
     }
+
+    public double AnchorX
+    {
+        get => AnchorXValue;
+        set => SetField(ref AnchorXValue, value);
+    }
+
+    public double AnchorY
+    {
+        get => AnchorYValue;
+        set => SetField(ref AnchorYValue, value);
+    }
+
+    public Guid ParentId
+    {
+        get => ParentIdValue;
+        set => SetField(ref ParentIdValue, value);
+    }
+
+    public bool CurvedPath
+    {
+        get => CurvedPathValue;
+        set => SetField(ref CurvedPathValue, value);
+    }
+
+    public bool MotionBlur
+    {
+        get => MotionBlurValue;
+        set => SetField(ref MotionBlurValue, value);
+    }
+
+    public double Shutter
+    {
+        get => ShutterValue;
+        set => SetField(ref ShutterValue, Math.Clamp(value, 1, 720));
+    }
+
+    public Dictionary<string, string> Expressions { get; set; } = [];
+
+    [JsonIgnore]
+    public bool HasAnchor => AnchorX != 0.5 || AnchorY != 0.5;
 
     [JsonIgnore]
     public bool HasLook => Effects.Count > 0 || Masks.Count > 0 || Blend != BlendMode.Normal || Matte != MatteMode.None;
@@ -1060,14 +1107,58 @@ public sealed class TimelineClip : ObservableObject
 
     public double ValueAt(string Property, double Local, double Fallback)
     {
-        if (Animation.Count == 0)
+        double Value = Fallback;
+        if (Animation.Count > 0)
         {
-            return Fallback;
+            List<PropertyKeyframe> Keys = Animation.Where(Key => Key.Property == Property).OrderBy(Key => Key.Time).ToList();
+            Value = Keys.Count == 0 ? Fallback : Curves.Interpolate(Keys, Local);
         }
 
-        List<PropertyKeyframe> Keys = Animation.Where(Key => Key.Property == Property).OrderBy(Key => Key.Time).ToList();
-        return Keys.Count == 0 ? Fallback : Curves.Interpolate(Keys, Local);
+        return Expressions.Count > 0 && Expressions.TryGetValue(Property, out string? Code) ? Formula.Evaluate(Code, this, Property, Local, Value) : Value;
     }
+
+    public (double X, double Y) OffsetAt(double Local)
+    {
+        if (!CurvedPath)
+        {
+            return (ValueAt("OffsetX", Local, OffsetX), ValueAt("OffsetY", Local, OffsetY));
+        }
+
+        List<PropertyKeyframe> Keys = Animation.Where(Key => Key.Property is "OffsetX" or "OffsetY").OrderBy(Key => Key.Time).ToList();
+        List<double> Times = Keys.Select(Key => Key.Time).Distinct().ToList();
+        if (Times.Count < 3)
+        {
+            return (ValueAt("OffsetX", Local, OffsetX), ValueAt("OffsetY", Local, OffsetY));
+        }
+
+        List<(double X, double Y)> Points = Times.Select(Time => (ValueAt("OffsetX", Time, OffsetX), ValueAt("OffsetY", Time, OffsetY))).ToList();
+        if (Local <= Times[0])
+        {
+            return Points[0];
+        }
+
+        if (Local >= Times[^1])
+        {
+            return Points[^1];
+        }
+
+        int Segment = Times.FindLastIndex(Time => Time <= Local);
+        PropertyKeyframe? Shaping = Keys.FirstOrDefault(Key => Math.Abs(Key.Time - Times[Segment]) < 1e-9);
+        double Progress = Curves.Shape(Shaping?.Easing ?? KeyEasing.Smooth, (Local - Times[Segment]) / Math.Max(1e-9, Times[Segment + 1] - Times[Segment]));
+        if (Shaping?.Easing == KeyEasing.Bezier)
+        {
+            Progress = (Local - Times[Segment]) / Math.Max(1e-9, Times[Segment + 1] - Times[Segment]);
+        }
+
+        (double X, double Y) Before = Points[Math.Max(0, Segment - 1)];
+        (double X, double Y) From = Points[Segment];
+        (double X, double Y) To = Points[Segment + 1];
+        (double X, double Y) After = Points[Math.Min(Points.Count - 1, Segment + 2)];
+        return (CatmullRom(Before.X, From.X, To.X, After.X, Progress), CatmullRom(Before.Y, From.Y, To.Y, After.Y, Progress));
+    }
+
+    private static double CatmullRom(double A, double B, double C, double D, double T) =>
+        0.5 * (2 * B + (C - A) * T + (2 * A - 5 * B + 4 * C - D) * T * T + (3 * B - A - 3 * C + D) * T * T * T);
 
     private double SpeedProfile(double Local)
     {
@@ -1220,12 +1311,12 @@ public sealed class TimelineClip : ObservableObject
     public bool IsLinked => LinkId != Guid.Empty;
 
     [JsonIgnore]
-    public bool IsVisual => Kind is MediaKind.Video or MediaKind.Image or MediaKind.Sequence or MediaKind.Adjustment or MediaKind.Shape;
+    public bool IsVisual => Kind is MediaKind.Video or MediaKind.Image or MediaKind.Sequence or MediaKind.Adjustment or MediaKind.Shape or MediaKind.Null;
 
     public Guid SequenceId { get; set; }
 
     [JsonIgnore]
-    public double SourceLimit => Kind is MediaKind.Image or MediaKind.Text or MediaKind.Shape ? double.MaxValue : Asset?.Duration ?? OutPoint;
+    public double SourceLimit => Kind is MediaKind.Image or MediaKind.Text or MediaKind.Shape or MediaKind.Null ? double.MaxValue : Asset?.Duration ?? OutPoint;
 
     public double FadeLevelAt(double LocalSeconds, double MinimumFadeInSeconds = 0)
     {
@@ -1244,6 +1335,7 @@ public sealed class TimelineClip : ObservableObject
         Copy.Effects = new ObservableCollection<ClipEffect>(Effects.Select(Effect => Effect.Copy()));
         Copy.Masks = new ObservableCollection<ClipMask>(Masks.Select(Mask => Mask.Copy()));
         Copy.Shape = Shape?.Copy();
+        Copy.Expressions = new Dictionary<string, string>(Expressions);
         Copy.ClearHandlers();
         return Copy;
     }
@@ -1362,10 +1454,11 @@ public enum KeyEasing
 {
     Smooth,
     Linear,
-    Hold
+    Hold,
+    Bezier
 }
 
-public sealed record PropertyKeyframe(string Property, double Time, double Value, KeyEasing Easing = KeyEasing.Smooth);
+public sealed record PropertyKeyframe(string Property, double Time, double Value, KeyEasing Easing = KeyEasing.Smooth, double OutTime = 0, double OutValue = 0, double InTime = 0, double InValue = 0);
 
 public static class Curves
 {
@@ -1381,6 +1474,11 @@ public static class Curves
             if (Time < Keys[Index].Time)
             {
                 PropertyKeyframe From = Keys[Index - 1];
+                if (From.Easing == KeyEasing.Bezier)
+                {
+                    return Bezier(From, Keys[Index], Time);
+                }
+
                 double Progress = (Time - From.Time) / Math.Max(1e-9, Keys[Index].Time - From.Time);
                 return From.Value + (Keys[Index].Value - From.Value) * Shape(From.Easing, Progress);
             }
@@ -1389,11 +1487,81 @@ public static class Curves
         return Keys[^1].Value;
     }
 
+    public static (double Time, double Value) OutHandle(PropertyKeyframe From, PropertyKeyframe To)
+    {
+        double Span = Math.Max(1e-9, To.Time - From.Time);
+        return (Math.Clamp(From.OutTime > 0 ? From.OutTime : Span / 3, 0, Span), From.OutValue);
+    }
+
+    public static (double Time, double Value) InHandle(PropertyKeyframe From, PropertyKeyframe To)
+    {
+        double Span = Math.Max(1e-9, To.Time - From.Time);
+        return (Math.Clamp(To.InTime > 0 ? To.InTime : Span / 3, 0, Span), To.InValue);
+    }
+
+    public static double Bezier(PropertyKeyframe From, PropertyKeyframe To, double Time)
+    {
+        double Span = Math.Max(1e-9, To.Time - From.Time);
+        (double OutTime, double OutValue) = OutHandle(From, To);
+        (double InTime, double InValue) = InHandle(From, To);
+        double X1 = OutTime / Span;
+        double X2 = 1 - InTime / Span;
+        double Y0 = From.Value;
+        double Y1 = From.Value + OutValue;
+        double Y2 = To.Value + InValue;
+        double Y3 = To.Value;
+        double Target = Math.Clamp((Time - From.Time) / Span, 0, 1);
+        double Low = 0;
+        double High = 1;
+        double Step = Target;
+        for (int Round = 0; Round < 32; Round++)
+        {
+            double X = Cubic(0, X1, X2, 1, Step);
+            if (Math.Abs(X - Target) < 1e-7)
+            {
+                break;
+            }
+
+            if (X < Target)
+            {
+                Low = Step;
+            }
+            else
+            {
+                High = Step;
+            }
+
+            Step = (Low + High) / 2;
+        }
+
+        return Cubic(Y0, Y1, Y2, Y3, Step);
+    }
+
+    private static double Cubic(double A, double B, double C, double D, double T)
+    {
+        double U = 1 - T;
+        return U * U * U * A + 3 * U * U * T * B + 3 * U * T * T * C + T * T * T * D;
+    }
+
     public static double Integral(IReadOnlyList<PropertyKeyframe> Keys, double Time)
     {
         if (Keys.Count == 0 || Time <= 0)
         {
             return 0;
+        }
+
+        if (Keys.Any(Key => Key.Easing == KeyEasing.Bezier))
+        {
+            int Steps = Math.Max(64, (int)(Time * 240));
+            double Width = Time / Steps;
+            double Area = 0;
+            for (int Step = 0; Step < Steps; Step++)
+            {
+                double Left = Step * Width;
+                Area += Width / 6 * (Interpolate(Keys, Left) + 4 * Interpolate(Keys, Left + Width / 2) + Interpolate(Keys, Left + Width));
+            }
+
+            return Area;
         }
 
         double Total = 0;
@@ -1559,7 +1727,8 @@ public enum MediaKind
     Text,
     Sequence,
     Adjustment,
-    Shape
+    Shape,
+    Null
 }
 
 public enum TrackKind
