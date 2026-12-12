@@ -6,6 +6,8 @@ This takes you from a fresh install to an exported video in about ten minutes.
 
 Download [SequenceSetup.exe](https://github.com/zlpds/Sequence/releases/latest/download/SequenceSetup.exe) from the latest release and run it. It installs to `%LOCALAPPDATA%\Programs\Sequence` for your user only, so it doesn't ask for admin rights. It adds a Start menu entry and offers a desktop shortcut.
 
+The installer isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**.
+
 If you'd rather not install anything, the release also has a portable ZIP. Unzip it anywhere and run `Sequence.exe`.
 
 Sequence needs Windows 10 or 11 on x64. Any graphics card with Direct3D 11 works, and NVIDIA, Intel and AMD cards also get hardware decoding and encoding.
