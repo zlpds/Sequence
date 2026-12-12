@@ -84,7 +84,27 @@ internal static class AudioChecks
         Check(Crossings(Reversed[..(Rate / 2 * 2)]) > Crossings(Reversed[(Rate * 3 / 2 * 2)..]) * 1.5, "A reversed sweep should start high and fall");
         CheckPlayer(Single);
         CheckPlugins(Tone);
+        await CheckMulticamAsync(await Make(Ffmpeg, Folder, "room.wav", "anoisesrc=color=pink:amplitude=0.3:duration=30", "volume='0.3+0.7*abs(sin(t*3))':eval=frame"));
         Console.WriteLine("Audio checks passed");
+    }
+
+    private static async Task CheckMulticamAsync(MediaAsset Room)
+    {
+        Sequence.App.ViewModels.MainViewModel Editor = new();
+        Editor.Project.Assets.Add(Room);
+        (double Start, double In)[] Angles = [(0, 0), (5, 1.3), (12, 2.71), (20, 0.5)];
+        List<TimelineClip> Clips = [.. Angles.Select(Angle => Clip(Room, Angle.Start, Angle.In, 10))];
+        foreach (TimelineClip Angle in Clips)
+        {
+            Editor.Project.Tracks[1].Clips.Add(Angle);
+        }
+
+        Editor.NotifyTimelineChanged();
+        Editor.Select(Clips, Clips[0]);
+        await Editor.SyncByAudioAsync();
+        double Event = Clips[0].Start - Clips[0].InPoint;
+        double Worst = Clips.Max(Angle => Math.Abs(Angle.Start - Angle.InPoint - Event));
+        Check(Worst < 1 / 30.0, $"Four angles synced by sound should line up within a frame, the worst is {Worst * 1000:0.0} ms off");
     }
 
     private static void CheckPlugins(MediaAsset Tone)

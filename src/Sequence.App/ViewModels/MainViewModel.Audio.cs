@@ -138,6 +138,85 @@ public sealed partial class MainViewModel
             ? $"Levelled {Measured.Count(Pair => Pair.Value > -70)} clip{(Measured.Count == 1 ? "" : "s")} to {Target} LUFS"
             : "Those clips are silent";
     }
+    public async Task SyncByAudioAsync()
+    {
+        List<List<TimelineClip>> Groups = SelectionSet.Where(CanEdit)
+            .GroupBy(Clip => Clip.IsLinked ? Clip.LinkId : Clip.Id)
+            .Select(Group => Project.AllClips.Where(Clip => Group.Key == (Clip.IsLinked ? Clip.LinkId : Clip.Id)).ToList())
+            .ToList();
+        List<(List<TimelineClip> Group, TimelineClip Heard)> Angles = Groups
+            .Select(Group => (Group, Heard: Group.OrderBy(Clip => Clip.Kind == MediaKind.Audio ? 0 : 1).FirstOrDefault(Clip => Clip.Asset is { HasAudio: true } || Clip.Kind == MediaKind.Audio)))
+            .Where(Pair => Pair.Heard is not null)
+            .Select(Pair => (Pair.Group, Pair.Heard!))
+            .ToList();
+        if (Angles.Count < 2)
+        {
+            Status = "Select two or more clips with sound to sync";
+            return;
+        }
+
+        Status = "Syncing by sound…";
+        List<float[]> Sounds = [];
+        foreach ((_, TimelineClip Heard) in Angles)
+        {
+            Sounds.Add(await Task.Run(async () => await AudioCache.EnsureAsync(Heard.Asset!) is { } Path && AudioCache.Source(Path) is { } Source ? SyncSamples(Source, Heard) : []));
+        }
+
+        if (Sounds.Any(Sound => Sound.Length == 0))
+        {
+            Status = "Couldn't read the sound of every selected clip";
+            return;
+        }
+
+        double[] Starts = new double[Angles.Count];
+        Starts[0] = Angles[0].Heard.Start;
+        for (int Index = 1; Index < Angles.Count; Index++)
+        {
+            Starts[Index] = Starts[0] + Correlate(Sounds[0], Sounds[Index]) / (double)Config.SyncRate;
+        }
+
+        double Shift = Math.Max(0, -Starts.Min());
+        Checkpoint(() =>
+        {
+            for (int Index = 0; Index < Angles.Count; Index++)
+            {
+                double Move = Starts[Index] + Shift - Angles[Index].Heard.Start;
+                foreach (TimelineClip Clip in Angles[Index].Group)
+                {
+                    Clip.Start = Math.Max(0, Clip.Start + Move);
+                }
+            }
+        });
+        Status = $"Synced {Angles.Count} angles by sound";
+    }
+
+    private static unsafe float[] SyncSamples(PcmSource Source, TimelineClip Clip)
+    {
+        int Step = AudioCache.Rate / Config.SyncRate;
+        long First = (long)(Clip.InPoint * AudioCache.Rate);
+        long Last = Math.Min(Source.Frames, (long)(Math.Min(Clip.OutPoint, Clip.InPoint + Config.SyncSeconds) * AudioCache.Rate));
+        float[] Samples = new float[Math.Max(0, (Last - First) / Step)];
+        for (int Index = 0; Index < Samples.Length; Index++)
+        {
+            float Sum = 0;
+            for (long Frame = First + (long)Index * Step, End = Frame + Step; Frame < End; Frame++)
+            {
+                Sum += Source.At(Frame, 0) + Source.At(Frame, 1);
+            }
+
+            Samples[Index] = Sum;
+        }
+
+        return Samples;
+    }
+
+    private static unsafe long Correlate(float[] Reference, float[] Other)
+    {
+        fixed (float* ReferencePointer = Reference, OtherPointer = Other)
+        {
+            return MediaCore.Correlate(ReferencePointer, (uint)Reference.Length, OtherPointer, (uint)Other.Length);
+        }
+    }
 }
 
 public sealed class BusParameterView(MainViewModel Owner, ClipEffect Effect, EffectParameter Parameter) : ObservableObject

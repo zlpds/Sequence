@@ -86,6 +86,8 @@ public static class Config
     public const double PlaybackAudioSettleSeconds = 1;
     public const double PlaybackResumeToleranceSeconds = 0.3;
     public const int AutosaveSeconds = 30;
+    public const int SyncRate = 8000;
+    public const double SyncSeconds = 180;
     public const int BackupCount = 20;
     public const int IdleTickMilliseconds = 33;
     public const int AutoCpuMaxPixels = 1280 * 720;

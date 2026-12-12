@@ -104,6 +104,9 @@ internal static unsafe class MediaCore
     [DllImport(LibraryName, EntryPoint = "sequence_stretch_render")]
     public static extern void StretchRender(nint Stretcher, float* Source, ulong SourceFrames, uint Channels, double Rate, float* Output, uint OutputFrames);
 
+    [DllImport(LibraryName, EntryPoint = "sequence_correlate")]
+    public static extern long Correlate(float* Reference, uint ReferenceLength, float* Other, uint OtherLength);
+
     [DllImport(LibraryName, EntryPoint = "sequence_spectrum")]
     public static extern void Spectrum(float* Samples, uint Size, float* Bins);
 }

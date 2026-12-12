@@ -1097,6 +1097,7 @@ public partial class MainWindow : Window
             Make("voiceover", "Record a voiceover", "Audio", () => _ = ToggleVoiceoverAsync(), ["Ctrl+Shift+R"]),
             Make("add-bus", "Add a mixer bus", "Audio", ViewModel.AddBus, []),
             Make("match-loudness", "Level selected clips to -16 LUFS", "Audio", () => _ = ViewModel.MatchLoudnessAsync(), []),
+            Make("sync-audio", "Sync selected clips by sound", "Audio", () => _ = ViewModel.SyncByAudioAsync(), []),
             Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = ViewModel.StabilizeAsync(), []),
             Make("mask-rectangle", "Add a rectangle mask", "Effects", () => ViewModel.AddMask(ShapeKind.Rectangle), []),
             Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),

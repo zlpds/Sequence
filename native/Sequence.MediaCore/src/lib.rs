@@ -272,6 +272,19 @@ pub unsafe extern "C" fn sequence_spectrum(samples: *const f32, size: u32, bins:
     spectral::spectrum(std::slice::from_raw_parts(samples, size as usize), std::slice::from_raw_parts_mut(bins, size as usize / 2));
 }
 
+/// # Safety
+/// `reference` and `other` must hold `reference_length` and `other_length` samples.
+#[no_mangle]
+pub unsafe extern "C" fn sequence_correlate(reference: *const f32, reference_length: u32, other: *const f32, other_length: u32) -> i64 {
+    if reference.is_null() || other.is_null() || reference_length == 0 || other_length == 0 {
+        return 0;
+    }
+    spectral::correlate(
+        std::slice::from_raw_parts(reference, reference_length as usize),
+        std::slice::from_raw_parts(other, other_length as usize),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,6 +376,21 @@ mod tests {
         let matched: f64 = (48000..90000).map(|index| samples[index] as f64 * tone[index - delay] as f64).sum::<f64>();
         let expected: f64 = (48000..90000).map(|index| (tone[index - delay] as f64).powi(2)).sum::<f64>();
         assert!(matched / expected > 0.8, "kept {:.2} of the speech", matched / expected);
+    }
+
+    #[test]
+    fn correlation_finds_the_offset() {
+        let mut seed = 7u64;
+        let signal: Vec<f32> = (0..8000)
+            .map(|_| {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                ((seed >> 33) as f64 / (1u64 << 31) as f64 - 1.0) as f32
+            })
+            .collect();
+        let later = &signal[1234..];
+        assert_eq!(spectral::correlate(&signal, later), 1234);
+        let earlier: Vec<f32> = std::iter::repeat(0.0).take(321).chain(signal.iter().copied()).collect();
+        assert_eq!(spectral::correlate(&signal, &earlier), -321);
     }
 
     #[test]

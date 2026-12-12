@@ -47,6 +47,31 @@ pub fn fft(real: &mut [f64], imaginary: &mut [f64], inverse: bool) {
     }
 }
 
+pub fn correlate(reference: &[f32], other: &[f32]) -> i64 {
+    let size = (reference.len() + other.len()).next_power_of_two();
+    let mut first_real: Vec<f64> = reference.iter().map(|value| *value as f64).chain(std::iter::repeat(0.0)).take(size).collect();
+    let mut first_imaginary = vec![0.0; size];
+    let mut second_real: Vec<f64> = other.iter().map(|value| *value as f64).chain(std::iter::repeat(0.0)).take(size).collect();
+    let mut second_imaginary = vec![0.0; size];
+    fft(&mut first_real, &mut first_imaginary, false);
+    fft(&mut second_real, &mut second_imaginary, false);
+    for index in 0..size {
+        let real = first_real[index] * second_real[index] + first_imaginary[index] * second_imaginary[index];
+        let imaginary = first_imaginary[index] * second_real[index] - first_real[index] * second_imaginary[index];
+        first_real[index] = real;
+        first_imaginary[index] = imaginary;
+    }
+    fft(&mut first_real, &mut first_imaginary, true);
+    let (mut best, mut score) = (0i64, f64::MIN);
+    for (index, value) in first_real.iter().enumerate() {
+        if *value > score {
+            score = *value;
+            best = if index < size / 2 { index as i64 } else { index as i64 - size as i64 };
+        }
+    }
+    best
+}
+
 pub fn hann(size: usize) -> Vec<f64> {
     (0..size).map(|index| 0.5 - 0.5 * (2.0 * PI * index as f64 / size as f64).cos()).collect()
 }
