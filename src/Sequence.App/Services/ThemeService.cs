@@ -21,10 +21,30 @@ public static class ThemeService
             Source = new Uri($"pack://application:,,,/Sequence;component/Themes/{Name}.xaml", UriKind.Absolute)
         };
         Current = Name;
+        foreach (Window Open in Application.Current.Windows)
+        {
+            Redraw(Open);
+        }
+
         if (Save)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllText(SettingsPath, Name);
+        }
+    }
+
+    private static void Redraw(DependencyObject Parent)
+    {
+        for (int Index = 0; Index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(Parent); Index++)
+        {
+            DependencyObject Child = System.Windows.Media.VisualTreeHelper.GetChild(Parent, Index);
+            if (Child is FrameworkElement Text && Text.GetType().Name == "TextBoxView")
+            {
+                Text.InvalidateMeasure();
+                Text.InvalidateVisual();
+            }
+
+            Redraw(Child);
         }
     }
 }
