@@ -299,6 +299,8 @@ public sealed class ProjectState : ObservableObject
 
     public ObservableCollection<MediaAsset> Assets { get; set; } = [];
 
+    public List<string> Bins { get; set; } = [];
+
     public ObservableCollection<TimelineMarker> Markers { get; set; } = [];
 
     public ObservableCollection<Track> Tracks
@@ -380,6 +382,10 @@ public sealed class MediaAsset : ObservableObject
     private double DurationValue = Config.DefaultClipSeconds;
     private float[]? PeaksValue;
     private string? ThumbnailPathValue;
+    private string BinValue = "";
+    private string LabelValue = "";
+    private bool FavoriteValue;
+    private string NotesValue = "";
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public string FilePath
@@ -390,6 +396,7 @@ public sealed class MediaAsset : ObservableObject
             if (SetField(ref FilePathValue, value))
             {
                 OnPropertyChanged(nameof(IsMissing));
+                OnPropertyChanged(nameof(Hint));
                 PcmPath = null;
             }
         }
@@ -408,6 +415,42 @@ public sealed class MediaAsset : ObservableObject
         get => NameValue;
         set => SetField(ref NameValue, value);
     }
+
+    public string Bin
+    {
+        get => BinValue;
+        set => SetField(ref BinValue, value);
+    }
+
+    public string Label
+    {
+        get => LabelValue;
+        set => SetField(ref LabelValue, value);
+    }
+
+    public bool Favorite
+    {
+        get => FavoriteValue;
+        set => SetField(ref FavoriteValue, value);
+    }
+
+    public string Notes
+    {
+        get => NotesValue;
+        set
+        {
+            if (SetField(ref NotesValue, value))
+            {
+                OnPropertyChanged(nameof(Hint));
+            }
+        }
+    }
+
+    [JsonIgnore]
+    public string Hint => Notes.Length > 0 ? $"{Notes}\n\n{FilePath}" : FilePath;
+
+    [JsonIgnore]
+    public string Resolution => Width > 0 && Height > 0 ? $"{Width}×{Height}" : "";
 
     public double Duration
     {
@@ -475,7 +518,9 @@ public sealed class MediaAsset : ObservableObject
     }
 
     [JsonIgnore]
-    public string DurationLabel => Kind == MediaKind.Image ? "Still" : Timecode.Short(Duration);
+    public bool IsSubclip { get; set; }
+
+    public string DurationLabel => Kind == MediaKind.Image ? "Still" : Timecode.Short(IsSubclip ? (MarkOut ?? Duration) - (MarkIn ?? 0) : Duration);
 
     [JsonIgnore]
     public bool IsMissing => !string.IsNullOrWhiteSpace(FilePath) && !File.Exists(FilePath);

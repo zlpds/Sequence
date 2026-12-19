@@ -146,6 +146,9 @@ public static class Config
 
     public static readonly IReadOnlyList<string> MarkerColors = ["#4D9DFF", "#FFE14D", "#FF7A85", "#7CFF8A", "#C58CFF"];
 
+    public static readonly IReadOnlyList<(string Name, string Color)> LabelColors =
+        [("Red", "#E5534B"), ("Orange", "#E0823D"), ("Yellow", "#D4B83A"), ("Green", "#57AB5A"), ("Blue", "#539BF5"), ("Purple", "#B083F0")];
+
     public static readonly IReadOnlyList<PlatformPreset> PlatformPresets =
     [
         new("Widescreen 1080p", "YouTube and most players", 1920, 1080, 60, 12_000, 384),

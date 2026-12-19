@@ -4,10 +4,92 @@
              xmlns:local="clr-namespace:Sequence.App.Controls">
     <UserControl.Resources>
         <local:EqualsConverter x:Key="Equals" />
+        <local:LabelBrushConverter x:Key="LabelBrush" />
+        <Style x:Key="ColumnHeader" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="2,0" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+        <ItemsPanelTemplate x:Key="TilePanel">
+            <WrapPanel />
+        </ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="RowPanel">
+            <VirtualizingStackPanel />
+        </ItemsPanelTemplate>
+        <DataTemplate x:Key="Tile">
+            <StackPanel Width="108">
+                <Border Height="61" CornerRadius="3" Background="{DynamicResource ControlBrush}" ClipToBounds="True">
+                    <Grid>
+                        <TextBlock x:Name="KindGlyph" Text="&#xE714;" Style="{StaticResource Icon}" FontSize="20" Foreground="{DynamicResource TextDimBrush}" />
+                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                        <Border Height="3" VerticalAlignment="Bottom" Background="{Binding Label, Converter={StaticResource LabelBrush}}" />
+                        <TextBlock x:Name="Star" Text="★" Foreground="#FFFFD34D" FontSize="13" Margin="5,2,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" />
+                        <Border Background="#B0000000" CornerRadius="2" Padding="4,1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="3,3,3,6">
+                            <TextBlock Text="{Binding DurationLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="White" />
+                        </Border>
+                        <Border x:Name="Missing" Background="#D9292D33" Visibility="Collapsed">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="#FFFF7A85" FontSize="17" HorizontalAlignment="Center" />
+                                <TextBlock Text="Missing" Foreground="White" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+                <TextBlock Text="{Binding Name}" FontSize="11" Margin="1,5,1,0" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="Audio">
+                    <Setter TargetName="KindGlyph" Property="Text" Value="&#xE8D6;" />
+                    <Setter TargetName="KindGlyph" Property="Foreground" Value="{DynamicResource AudioClipBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Image">
+                    <Setter TargetName="KindGlyph" Property="Text" Value="&#xE8B9;" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                    <Setter TargetName="Missing" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Favorite}" Value="True">
+                    <Setter TargetName="Star" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="Row">
+            <Grid Height="22">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" MinWidth="60" />
+                    <ColumnDefinition Width="52" />
+                    <ColumnDefinition Width="70" />
+                    <ColumnDefinition Width="40" />
+                </Grid.ColumnDefinitions>
+                <Ellipse Width="7" Height="7" Fill="{Binding Label, Converter={StaticResource LabelBrush}}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="Star" Text="★ " Foreground="#FFFFD34D" FontSize="11" Visibility="Collapsed" />
+                    <TextBlock x:Name="Title" Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding DurationLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding Resolution}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="4" Text="{Binding FramesPerSecond, StringFormat={}{0:0.##}}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Favorite}" Value="True">
+                    <Setter TargetName="Star" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                    <Setter TargetName="Title" Property="Foreground" Value="#FFFF7A85" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </UserControl.Resources>
     <Grid Background="{DynamicResource PanelBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="34" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
@@ -15,8 +97,11 @@
             <DockPanel Margin="12,0,4,0" LastChildFill="False">
                 <TextBlock Text="Media" Style="{StaticResource PanelTitle}" />
                 <TextBlock Text="{Binding Project.Assets.Count}" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
-                <Button DockPanel.Dock="Right" Content="&#xE8E5;" Style="{StaticResource IconButton}" ToolTip="Import media (Ctrl+I)" Click="ImportClick" />
-                <Button DockPanel.Dock="Right" Content="&#xE71B;" Style="{StaticResource IconButton}" ToolTip="Relink selected media" Click="RelinkClick" />
+                <Button DockPanel.Dock="Right" Content="&#xE8E5;" Style="{StaticResource IconButton}" ToolTip="Import media (Ctrl+I)" AutomationProperties.Name="Import media" Click="ImportClick" />
+                <Button DockPanel.Dock="Right" Content="&#xE71B;" Style="{StaticResource IconButton}" ToolTip="Relink selected media" AutomationProperties.Name="Relink selected media" Click="RelinkClick" />
+                <Button DockPanel.Dock="Right" Content="&#xE8F4;" Style="{StaticResource IconButton}" ToolTip="New bin" AutomationProperties.Name="New bin" Click="NewBinClick" />
+                <ToggleButton x:Name="ListToggle" DockPanel.Dock="Right" FontFamily="{StaticResource IconFont}" FontSize="12" Width="28" Height="24" Margin="0,0,4,0" Content="&#xE8FD;" IsChecked="{Binding MediaAsList}" Checked="ViewChanged" Unchecked="ViewChanged"
+                              ToolTip="Show media as a list with sortable columns" AutomationProperties.Name="List view" />
             </DockPanel>
         </Border>
 
@@ -27,10 +112,12 @@
                     <RadioButton Content="Video" Style="{StaticResource Segment}" GroupName="Filter" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Video}" />
                     <RadioButton Content="Audio" Style="{StaticResource Segment}" GroupName="Filter" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Audio}" />
                     <RadioButton Content="Stills" Style="{StaticResource Segment}" GroupName="Filter" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Image}" />
+                    <RadioButton Content="★" Style="{StaticResource Segment}" GroupName="Filter" ToolTip="Favourites only" AutomationProperties.Name="Favourites"
+                                 IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Favorites}" />
                 </UniformGrid>
             </Border>
             <Grid Margin="0,8,0,0">
-                <TextBox x:Name="Search" AutomationProperties.Name="Search media" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="26,0,6,0" />
+                <TextBox x:Name="Search" AutomationProperties.Name="Search media" ToolTip="Searches names, notes, bins and labels across every bin" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="26,0,6,0" />
                 <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="11" HorizontalAlignment="Left" Margin="9,0,0,0" Foreground="{DynamicResource TextDimBrush}" IsHitTestVisible="False" />
                 <TextBlock Text="Search" Foreground="{DynamicResource TextDimBrush}" Margin="27,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                     <TextBlock.Style>
@@ -47,63 +134,89 @@
             </Grid>
         </StackPanel>
 
+        <StackPanel Grid.Row="2" Margin="8,0,8,4">
+            <Border x:Name="Trail" CornerRadius="3" Background="{DynamicResource ControlBrush}" Padding="2" Margin="2,0,2,4" AllowDrop="True" Drop="UpDrop" DragOver="BinDragOver"
+                    Visibility="{Binding InBin, Converter={StaticResource BooleanToVisibility}}" ToolTip="Drop media here to move it up a level">
+                <DockPanel>
+                    <Button Content="&#xE72B;" Style="{StaticResource IconButton}" FontSize="11" Click="UpClick" ToolTip="Up a level (Backspace)" AutomationProperties.Name="Up a level" />
+                    <TextBlock Text="{Binding BinTrail}" VerticalAlignment="Center" Margin="4,0" FontSize="11" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Border>
+            <ItemsControl ItemsSource="{Binding ChildBins}" MaxHeight="150">
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Width="108" Margin="2" Padding="6,4" CornerRadius="3" Background="{DynamicResource ControlBrush}" AllowDrop="True" Drop="BinDrop" DragOver="BinDragOver"
+                                MouseLeftButtonDown="BinMouseDown" Cursor="Hand" ToolTip="Double-click to open. Drop media here to file it.">
+                            <Border.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Open" Click="BinOpenClick" />
+                                    <MenuItem Header="Rename…" Click="BinRenameClick" />
+                                    <MenuItem Header="Remove bin (keeps the media)" Click="BinDeleteClick" />
+                                </ContextMenu>
+                            </Border.ContextMenu>
+                            <DockPanel>
+                                <TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" FontSize="13" Foreground="{DynamicResource AccentBrush}" Margin="0,0,6,0" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <TextBlock Text="{Binding Name}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <Grid Grid.Row="3" Margin="12,0,14,2" Visibility="{Binding MediaAsList, Converter={StaticResource BooleanToVisibility}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" MinWidth="60" />
+                <ColumnDefinition Width="52" />
+                <ColumnDefinition Width="70" />
+                <ColumnDefinition Width="40" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Grid.ColumnSpan="2" Content="Name" Tag="Name" Style="{StaticResource ColumnHeader}" Click="SortClick" ToolTip="Sort by name" />
+            <Button Grid.Column="2" Content="Length" Tag="Duration" Style="{StaticResource ColumnHeader}" Click="SortClick" ToolTip="Sort by length" />
+            <Button Grid.Column="3" Content="Size" Tag="Width" Style="{StaticResource ColumnHeader}" Click="SortClick" ToolTip="Sort by picture size" />
+            <Button Grid.Column="4" Content="FPS" Tag="FramesPerSecond" Style="{StaticResource ColumnHeader}" Click="SortClick" ToolTip="Sort by frame rate" />
+        </Grid>
+
         <ListBox x:Name="Assets"
-                 Grid.Row="2"
+                 Grid.Row="4"
                  Margin="6,0,2,6"
                  ItemsSource="{Binding AssetView}"
                  SelectedItem="{Binding SelectedAsset}"
+                 SelectionMode="Extended"
+                 ItemsPanel="{StaticResource TilePanel}"
+                 ItemTemplate="{StaticResource Tile}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  PreviewMouseLeftButtonDown="AssetsMouseDown"
                  PreviewMouseMove="AssetsMouseMove"
+                 PreviewKeyDown="AssetsKeyDown"
+                 ContextMenuOpening="AssetsMenuOpening"
                  MouseDoubleClick="AssetsDoubleClick">
-            <ListBox.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <WrapPanel />
-                </ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
+            <ListBox.ContextMenu>
+                <ContextMenu />
+            </ListBox.ContextMenu>
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                     <Setter Property="Padding" Value="4" />
-                    <Setter Property="ToolTip" Value="{Binding FilePath}" />
+                    <Setter Property="ToolTip" Value="{Binding Hint}" />
                 </Style>
             </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <StackPanel Width="108">
-                        <Border Height="61" CornerRadius="3" Background="{DynamicResource ControlBrush}" ClipToBounds="True">
-                            <Grid>
-                                <TextBlock x:Name="KindGlyph" Text="&#xE714;" Style="{StaticResource Icon}" FontSize="20" Foreground="{DynamicResource TextDimBrush}" />
-                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                                <Border Background="#B0000000" CornerRadius="2" Padding="4,1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="3">
-                                    <TextBlock Text="{Binding DurationLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="White" />
-                                </Border>
-                                <Border x:Name="Missing" Background="#D9292D33" Visibility="Collapsed">
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="#FFFF7A85" FontSize="17" HorizontalAlignment="Center" />
-                                        <TextBlock Text="Missing" Foreground="White" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,3,0,0" />
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
-                        </Border>
-                        <TextBlock Text="{Binding Name}" FontSize="11" Margin="1,5,1,0" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                    <DataTemplate.Triggers>
-                        <DataTrigger Binding="{Binding Kind}" Value="Audio">
-                            <Setter TargetName="KindGlyph" Property="Text" Value="&#xE8D6;" />
-                            <Setter TargetName="KindGlyph" Property="Foreground" Value="{DynamicResource AudioClipBrush}" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Kind}" Value="Image">
-                            <Setter TargetName="KindGlyph" Property="Text" Value="&#xE8B9;" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding IsMissing}" Value="True">
-                            <Setter TargetName="Missing" Property="Visibility" Value="Visible" />
-                        </DataTrigger>
-                    </DataTemplate.Triggers>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
         </ListBox>
 
-        <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,0,20,40">
+        <StackPanel Grid.Row="4" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,0,20,40">
             <StackPanel.Style>
                 <Style TargetType="StackPanel">
                     <Setter Property="Visibility" Value="Collapsed" />

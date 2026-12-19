@@ -60,7 +60,13 @@ public sealed partial class MainViewModel : ObservableObject
             }
 
             RebuildTimelineIndex();
+            if (!value.Bins.Contains(CurrentBinValue))
+            {
+                CurrentBinValue = "";
+            }
+
             AssetViewValue = CreateAssetView();
+            RefreshBins();
             OnPropertyChanged(nameof(Project));
             OnPropertyChanged(nameof(AssetView));
             OnPropertyChanged(nameof(Timelines));
@@ -113,7 +119,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (SetField(ref SearchTextValue, value))
             {
-                AssetView.Refresh();
+                RefreshBins();
             }
         }
     }
@@ -364,8 +370,10 @@ public sealed partial class MainViewModel : ObservableObject
 
         Checkpoint(() =>
         {
+            EnsureBin(CurrentBin);
             foreach (MediaAsset Asset in Assets)
             {
+                Asset.Bin = Asset.Bin.Length > 0 ? Asset.Bin : CurrentBin;
                 Project.Assets.Add(Asset);
             }
         });
@@ -1510,7 +1518,8 @@ public sealed partial class MainViewModel : ObservableObject
             FilePath = Asset.FilePath,
             Kind = Kind,
             Start = Start,
-            OutPoint = Asset.Duration
+            InPoint = Asset.IsSubclip ? Asset.MarkIn ?? 0 : 0,
+            OutPoint = Asset.IsSubclip ? Asset.MarkOut ?? Asset.Duration : Asset.Duration
         };
     }
 
@@ -1564,9 +1573,13 @@ public sealed partial class MainViewModel : ObservableObject
     private ICollectionView CreateAssetView()
     {
         ICollectionView View = CollectionViewSource.GetDefaultView(Project.Assets);
-        View.Filter = Item => Item is MediaAsset Asset
-            && (AssetFilter == "All" || Asset.Kind.ToString() == AssetFilter)
-            && (SearchText.Length == 0 || Asset.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase));
+        View.Filter = Item => Item is MediaAsset Asset && Shows(Asset);
+        View.SortDescriptions.Clear();
+        if (MediaSortValue.Length > 0)
+        {
+            View.SortDescriptions.Add(new SortDescription(MediaSortValue, MediaDescendingValue ? ListSortDirection.Descending : ListSortDirection.Ascending));
+        }
+
         return View;
     }
 

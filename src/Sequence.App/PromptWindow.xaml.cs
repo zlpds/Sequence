@@ -36,6 +36,28 @@ public partial class PromptWindow : Window
         return Prompt.Choice;
     }
 
+    public static string? AskText(Window Owner, string Heading, string Message, string Initial, string Primary, bool Multiline = false)
+    {
+        PromptWindow Prompt = new(Heading, Message, Primary, null, "Cancel") { Owner = Owner };
+        Prompt.Answer.Text = Initial;
+        Prompt.Answer.Visibility = Visibility.Visible;
+        if (Multiline)
+        {
+            Prompt.Answer.AcceptsReturn = true;
+            Prompt.Answer.TextWrapping = TextWrapping.Wrap;
+            Prompt.Answer.Height = 96;
+            Prompt.Answer.VerticalContentAlignment = VerticalAlignment.Top;
+        }
+
+        Prompt.Loaded += (_, _) =>
+        {
+            Prompt.Answer.Focus();
+            Prompt.Answer.SelectAll();
+        };
+        Prompt.ShowDialog();
+        return Prompt.Choice == PromptChoice.Primary ? Prompt.Answer.Text.Trim() : null;
+    }
+
     internal static List<Inline> Format(string Text)
     {
         List<Inline> Result = [];

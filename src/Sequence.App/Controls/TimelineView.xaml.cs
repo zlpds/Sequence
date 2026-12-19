@@ -842,7 +842,11 @@ public partial class TimelineView : UserControl
         }
 
         List<MediaAsset> Assets = [];
-        if (Event.Data.GetData(typeof(MediaAsset)) is MediaAsset Dragged)
+        if (Event.Data.GetData(MediaPoolPanel.ManyAssets) is List<MediaAsset> Many)
+        {
+            Assets.AddRange(Many);
+        }
+        else if (Event.Data.GetData(typeof(MediaAsset)) is MediaAsset Dragged)
         {
             Assets.Add(Dragged);
         }

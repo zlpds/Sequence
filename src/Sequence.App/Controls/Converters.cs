@@ -54,6 +54,22 @@ public sealed class EqualsConverter : IValueConverter
     }
 }
 
+public sealed class LabelBrushConverter : IValueConverter
+{
+    private static readonly Dictionary<string, Brush> Brushes = Config.LabelColors.ToDictionary(Item => Item.Name, Item =>
+    {
+        SolidColorBrush Paint = new((Color)ColorConverter.ConvertFromString(Item.Color));
+        Paint.Freeze();
+        return (Brush)Paint;
+    });
+
+    public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Of(Value as string ?? "");
+
+    public static Brush Of(string Label) => Brushes.TryGetValue(Label, out Brush? Paint) ? Paint : System.Windows.Media.Brushes.Transparent;
+
+    public object ConvertBack(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Binding.DoNothing;
+}
+
 public sealed class EnumLabelConverter : IValueConverter
 {
     public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Words(Value);
