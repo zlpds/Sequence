@@ -1163,6 +1163,12 @@ public partial class MainWindow : Window
             Make("loop", "Loop playback", "Playback", () => ViewModel.Loop = !ViewModel.Loop, ["Ctrl+/"]),
             Make("full-screen", "Full-screen viewer", "View", ShowFullScreen, ["Ctrl+Shift+F"]),
             Make("make-multicam", "Make a multicam clip from the selected angles", "Timeline", () => _ = ViewModel.MakeMulticamAsync(true), []),
+            Make("detect-scenes", "Cut the selected clips at their scene changes", "Timeline", () => _ = ViewModel.DetectScenesAsync(), []),
+            Make("render-in-place", "Render the selected clips in place", "Timeline", () => _ = ViewModel.RenderInPlaceAsync(RenderedFolder), []),
+            Make("restore-original", "Restore clips rendered in place", "Timeline", ViewModel.RestoreOriginal, []),
+            Make("cache-range", "Render the marked range into the cache", "Playback", () => _ = ViewModel.CacheRangeAsync(), []),
+            Make("smart-cache", "Smart render cache on or off", "Playback", () => ViewModel.SmartCache = !ViewModel.SmartCache, []),
+            Make("clear-cache", "Clear the render cache", "Playback", ViewModel.ClearCache, []),
             Make("multicam-viewer", "Show the multicam angles in the viewer", "View", () => ShowMulticam(!ViewModel.MulticamView), ["Shift+4"]),
             .. Enumerable.Range(0, 9).Select(Angle => Make($"angle-{Angle + 1}", $"Cut to angle {Angle + 1}", "Multicam", () => ViewModel.SwitchAngle(Angle), [$"{Angle + 1}"])),
             .. Enumerable.Range(0, 9).Select(Angle => Make($"switch-angle-{Angle + 1}", $"Switch this shot to angle {Angle + 1} without cutting", "Multicam", () => ViewModel.SwitchAngle(Angle, false), [$"Alt+{Angle + 1}"])),
@@ -1380,6 +1386,8 @@ public partial class MainWindow : Window
     private double VoiceoverStart;
     private (double From, double To)? Line;
     private DispatcherTimer? LineWatch;
+
+    private string RenderedFolder => ProjectService.CurrentPath is { } Saved ? Path.Combine(Path.GetDirectoryName(Saved)!, "Rendered") : Path.Combine(Config.DataFolder, "Rendered");
 
     private string RecordingsFolder => ProjectService.CurrentPath is { } Saved ? Path.Combine(Path.GetDirectoryName(Saved)!, "Recordings") : Path.Combine(Config.DataFolder, "Recordings");
 

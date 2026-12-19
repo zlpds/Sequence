@@ -369,8 +369,17 @@ public sealed class ProjectService
                     continue;
                 }
 
-                Clip.InPoint += Start - Clip.Start;
-                Clip.OutPoint = Clip.InPoint + End - Start;
+                double Tail = Clip.End - End;
+                if (Start > Clip.Start)
+                {
+                    Clip.TrimHead(Start - Clip.Start);
+                }
+
+                if (Tail > 0)
+                {
+                    Clip.TrimTail(Tail);
+                }
+
                 Clip.Start = Start - From;
             }
         }
@@ -445,4 +454,5 @@ public sealed class ProjectService
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(ProjectState))]
+[JsonSerializable(typeof(List<TimelineClip>))]
 internal sealed partial class ProjectJson : JsonSerializerContext;

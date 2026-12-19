@@ -303,6 +303,8 @@ public sealed class ProjectState : ObservableObject
 
     public List<Guid> Multicams { get; set; } = [];
 
+    public bool SmartCache { get; set; }
+
     public List<GradeStill> Stills { get; set; } = [];
 
     public ObservableCollection<TimelineMarker> Markers { get; set; } = [];

@@ -1091,6 +1091,14 @@ public partial class TimelineView : UserControl
         }
     }
 
+    private void CommandItemClick(object Sender, RoutedEventArgs Event)
+    {
+        if (Sender is FrameworkElement { Tag: string Id } && Window.GetWindow(this) is MainWindow Main && Main.Commands.Find(Id) is { } Command)
+        {
+            Command.Run();
+        }
+    }
+
     private void TrackTargetClick(object Sender, RoutedEventArgs Event)
     {
         if (Sender is FrameworkElement { DataContext: Track Track })

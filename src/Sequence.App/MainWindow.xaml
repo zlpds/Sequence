@@ -94,6 +94,23 @@
                             <MenuItem Tag="copy" Header="Copy" Click="CommandClick" />
                             <MenuItem Tag="paste" Header="Paste" Click="CommandClick" />
                             <MenuItem Tag="paste-insert" Header="Paste insert" Click="CommandClick" />
+                            <MenuItem Tag="paste-attributes" Header="Paste attributes…" Click="CommandClick" />
+                            <MenuItem Tag="match-frame" Header="Match frame" Click="CommandClick" />
+                            <MenuItem Header="Source edits">
+                                <MenuItem Tag="insert" Header="Insert" Click="CommandClick" />
+                                <MenuItem Tag="overwrite" Header="Overwrite" Click="CommandClick" />
+                                <MenuItem Tag="replace" Header="Replace" Click="CommandClick" />
+                                <MenuItem Tag="fit-to-fill" Header="Fit to fill" Click="CommandClick" />
+                                <MenuItem Tag="place-on-top" Header="Place on top" Click="CommandClick" />
+                                <MenuItem Tag="append" Header="Append at end" Click="CommandClick" />
+                                <MenuItem Tag="ripple-overwrite" Header="Ripple overwrite" Click="CommandClick" />
+                            </MenuItem>
+                            <MenuItem Header="Select">
+                                <MenuItem Tag="select-forward" Header="Everything from the playhead on" Click="CommandClick" />
+                                <MenuItem Tag="select-backward" Header="Everything up to the playhead" Click="CommandClick" />
+                                <MenuItem Tag="select-forward-track" Header="This track from the playhead on" Click="CommandClick" />
+                            </MenuItem>
+                            <MenuItem Tag="dynamic-trim" Header="Dynamic trim" Click="CommandClick" />
                             <MenuItem Tag="duplicate" Header="Duplicate" Click="DuplicateClick" />
                             <MenuItem Tag="dissolve" Header="Apply dissolve" Click="ApplyTransitionClick" />
                             <MenuItem Tag="crossfade" Header="Apply audio crossfade" Click="ApplyAudioCrossfadeClick" />
@@ -116,11 +133,16 @@
                             <MenuItem Tag="nest" Header="Nest selection into a compound clip" Click="CommandClick" />
                             <MenuItem Tag="open-compound" Header="Open compound clip" Click="CommandClick" />
                             <MenuItem Tag="break-apart" Header="Break compound clip apart" Click="CommandClick" />
+                            <MenuItem Tag="make-multicam" Header="Make a multicam clip from the selection" Click="CommandClick" />
+                            <MenuItem Tag="detect-scenes" Header="Cut at scene changes" Click="CommandClick" />
+                            <MenuItem Tag="render-in-place" Header="Render in place" Click="CommandClick" />
+                            <MenuItem Tag="restore-original" Header="Restore the original" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="add-video-track" Header="Add video track" Click="AddVideoTrackClick" />
                             <MenuItem Tag="add-audio-track" Header="Add audio track" Click="AddAudioTrackClick" />
                             <MenuItem Tag="add-bus" Header="Add a mixer bus" Click="CommandClick" />
                             <MenuItem Tag="voiceover" Header="Record a voiceover" Click="CommandClick" />
+                            <MenuItem Tag="adr" Header="Record ADR over the marked line" Click="CommandClick" />
                             <MenuItem Tag="transcript" Header="Transcript and captions from speech…" Click="CommandClick" />
                             <MenuItem Tag="sync-audio" Header="Sync selected clips by sound" Click="CommandClick" />
                             <MenuItem Tag="match-loudness" Header="Level selected clips to -16 LUFS" Click="CommandClick" />
@@ -145,6 +167,12 @@
                             <MenuItem Tag="safe-zones" Header="Safe zones" IsCheckable="True" IsChecked="{Binding Project.ShowSafeAreas}" />
                             <MenuItem Tag="graph-editor" Header="Graph editor" Click="CommandClick" />
                             <MenuItem Tag="scopes" Header="Scopes" Click="CommandClick" />
+                            <MenuItem Tag="full-screen" Header="Full-screen viewer" Click="CommandClick" />
+                            <MenuItem Tag="multicam-viewer" Header="Multicam angles" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="smart-cache" Header="Smart render cache" IsCheckable="True" IsChecked="{Binding SmartCache, Mode=OneWay}" Click="CommandClick" />
+                            <MenuItem Tag="cache-range" Header="Render the marked range into the cache" Click="CommandClick" />
+                            <MenuItem Tag="clear-cache" Header="Clear the render cache" Click="CommandClick" />
                             <Separator />
                             <MenuItem x:Name="ThemeMenu" Header="Theme">
                                 <MenuItem Header="Dark" Tag="Dark" Click="ThemeClick" />

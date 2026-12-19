@@ -239,6 +239,7 @@ public sealed class PlaybackEngine : IDisposable
         ViewModel.ApplyDynamicTrim();
         LastPlayhead = ViewModel.ViewerTime;
         LastSignature = 0;
+        _ = ViewModel.SettleCacheAsync();
     }
 
     public void ApplySettings()
@@ -482,7 +483,8 @@ public sealed class PlaybackEngine : IDisposable
         bool Playing = ViewModel.IsPlaying;
         long PlanStarted = Stopwatch.GetTimestamp();
         UpdateProxies(Project);
-        List<Layer> Layers = RenderPlan.At(Project, Time);
+        List<Layer>? Cached = Playing && Project == ViewModel.Project ? ViewModel.Cache.Swap(Project, ViewModel.TimelineVersion, Time) : null;
+        List<Layer> Layers = Cached ?? RenderPlan.At(Project, Time);
         List<Demand> Demands = Compositor.Demands(Project, Layers, Playing ? Config.PlaybackLookaheadSeconds * Clock.Rate : 0);
         Compositor.ImageLimit = Math.Max(Project.CanvasWidth, Project.CanvasHeight);
         if (Playing || WaitingForVideo)
@@ -557,6 +559,11 @@ public sealed class PlaybackEngine : IDisposable
             if (GpuTimes.Count > 4096)
             {
                 GpuTimes.RemoveRange(0, 2048);
+            }
+
+            if (Cached is null && Project.SmartCache && Math.Max(ComposeMilliseconds, Surface.GpuMilliseconds) > Config.CacheHeavyMilliseconds)
+            {
+                ViewModel.Cache.NoteHeavy(Time);
             }
 
             RenderMilliseconds = RenderMilliseconds * 0.9 + Math.Max(Stopwatch.GetElapsedTime(Started).TotalMilliseconds, Surface.GpuMilliseconds) * 0.1;

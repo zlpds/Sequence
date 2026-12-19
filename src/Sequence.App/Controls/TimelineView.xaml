@@ -16,6 +16,7 @@
             <MenuItem Header="Cut" InputGestureText="Ctrl+X" Click="CutClick" />
             <MenuItem Header="Copy" InputGestureText="Ctrl+C" Click="CopyClick" />
             <MenuItem Header="Paste at the playhead" InputGestureText="Ctrl+V" Click="PasteClick" />
+            <MenuItem Header="Paste attributes…" Tag="paste-attributes" Click="CommandItemClick" />
             <Separator />
             <MenuItem Header="Speed">
                 <MenuItem Header="Half speed" Tag="0.5" Click="SpeedClick" />
@@ -28,6 +29,10 @@
             <MenuItem Header="Nest into a compound clip" InputGestureText="Alt+G" Click="NestClick" />
             <MenuItem Header="Open compound clip" Click="OpenCompoundClick" />
             <MenuItem Header="Break compound clip apart" Click="BreakApartClick" />
+            <MenuItem Header="Make a multicam clip from the selection" Tag="make-multicam" Click="CommandItemClick" />
+            <MenuItem Header="Cut at scene changes" Tag="detect-scenes" Click="CommandItemClick" />
+            <MenuItem Header="Render in place" Tag="render-in-place" Click="CommandItemClick" />
+            <MenuItem Header="Restore the original" Tag="restore-original" Click="CommandItemClick" />
             <Separator />
             <MenuItem Header="Frame">
                 <MenuItem Header="Fit inside the frame" Tag="Fit" Click="FitClick" />

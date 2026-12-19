@@ -149,6 +149,7 @@ internal static class LookChecks
         await CheckTrackingAsync(Ffmpeg, Folder);
         CheckSharing();
         await CheckOpticalFlowAsync(Ffmpeg, Folder);
+        await ProjectChecks.OnUi(() => CheckRenderingAsync(Ffmpeg, Folder, Bars));
 
         string Output = Path.Combine(Folder, "looks.mp4");
         Stopwatch Timer = Stopwatch.StartNew();
@@ -187,6 +188,58 @@ internal static class LookChecks
         double[] Found = Corrections.Select(Item => Item.X * 600).ToArray();
         double Match = Correlation(Expected, Found);
         Check(Match > 0.9, $"Stabilizing should counter the shake, the correction only matches it by {Match:0.00}");
+    }
+
+    private static async Task CheckRenderingAsync(string Ffmpeg, string Folder, string Bars)
+    {
+        string Scenes = Path.Combine(Folder, "scenes.mp4");
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"color=c=red:s={Width}x{Height}:d=1:r=30", "-f", "lavfi", "-i", $"testsrc2=s={Width}x{Height}:d=1:r=30",
+            "-f", "lavfi", "-i", $"color=c=blue:s={Width}x{Height}:d=1:r=30", "-filter_complex", "[0][1][2]concat=n=3:v=1,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", Scenes);
+        MediaAsset Shots = new() { FilePath = Scenes, Name = "scenes.mp4", Kind = MediaKind.Video };
+        await MediaImportService.ProbeAsync(Shots);
+        Sequence.App.ViewModels.MainViewModel Editor = new();
+        Editor.LoadProject(new ProjectState { CanvasWidth = Width, CanvasHeight = Height, FramesPerSecond = 30 });
+        Editor.Project.Assets.Add(Shots);
+        TimelineClip Whole = new() { Asset = Shots, AssetId = Shots.Id, FilePath = Scenes, Kind = MediaKind.Video, InPoint = 0.5, OutPoint = 3 };
+        Editor.Project.Tracks[0].Clips.Add(Whole);
+        Editor.NotifyTimelineChanged();
+        Editor.Select([Whole], Whole);
+        await Editor.DetectScenesAsync();
+        double[] Starts = [.. Editor.Project.Tracks[0].Clips.Select(Clip => Clip.Start).Order()];
+        Check(Starts.Length == 3 && Math.Abs(Starts[1] - 0.5) < 0.05 && Math.Abs(Starts[2] - 1.5) < 0.05, $"Scene detection should cut at each change of shot, got {string.Join(", ", Starts.Select(Start => Start.ToString("0.00")))}");
+
+        Editor.LoadProject(new ProjectState { CanvasWidth = Width, CanvasHeight = Height, FramesPerSecond = 30 });
+        MediaAsset Picture = new() { FilePath = Bars, Kind = MediaKind.Image, Width = Width, Height = Height };
+        Editor.Project.Assets.Add(Picture);
+        TimelineClip Styled = new() { Asset = Picture, AssetId = Picture.Id, FilePath = Bars, Kind = MediaKind.Image, OutPoint = 1, Zoom = 0.7, Rotation = 10, Effects = [Effect("Blur", ("Radius", 6))] };
+        Editor.Project.Tracks[0].Clips.Add(Styled);
+        Editor.NotifyTimelineChanged();
+        byte[] Live = Render(Editor.Project, 0.5);
+        Editor.Select([Styled], Styled);
+        await Editor.RenderInPlaceAsync(Path.Combine(Folder, "Rendered"));
+        TimelineClip Baked = Editor.Project.Tracks[0].Clips.Single();
+        double Gap = Difference(Live, Render(Editor.Project, 0.5));
+        Check(Baked.Kind == MediaKind.Video && Baked.Effects.Count == 0 && Baked.Original.Length > 0 && Gap < 3, $"Rendering in place should bake the look into a new file that looks the same, they differ by {Gap:0.00}");
+        Editor.RestoreOriginal();
+        TimelineClip Back = Editor.Project.Tracks[0].Clips.Single();
+        Check(Back.Kind == MediaKind.Image && Back.Effects.Count == 1 && Math.Abs(Back.Zoom - 0.7) < 1e-9, "Restoring should bring back the clip with its effects");
+
+        Editor.PlayheadSeconds = 0;
+        Editor.SetRangeIn();
+        Editor.PlayheadSeconds = 1;
+        Editor.SetRangeOut();
+        await Editor.CacheRangeAsync();
+        List<Layer>? Cached = Editor.Cache.Swap(Editor.Project, Editor.TimelineVersion, 0.5);
+        Check(Cached is [{ Clip.Kind: MediaKind.Video }] && File.Exists(Cached[0].Clip.FilePath), "A cached range should play from one rendered file");
+        ProjectState FromCache = Canvas(new TimelineClip { Asset = Cached![0].Clip.Asset, FilePath = Cached[0].Clip.FilePath, Kind = MediaKind.Video, OutPoint = 1, Fit = FitMode.Fit });
+        Gap = Difference(Live, Render(FromCache, 0.5));
+        Check(Gap < 4, $"The cached frames should match the live render, they differ by {Gap:0.00}");
+        Editor.Checkpoint(() => Editor.Project.Tracks[0].Clips.Single().Zoom = 0.5);
+        Check(Editor.Cache.Swap(Editor.Project, Editor.TimelineVersion, 0.5) is null, "Changing a cached clip should stop the cache being used");
+        Editor.Undo();
+        Check(Editor.Cache.Swap(Editor.Project, Editor.TimelineVersion, 0.5) is not null, "Undoing the change should make the cache good again");
+        Editor.ClearCache();
+        Check(Editor.Cache.Swap(Editor.Project, Editor.TimelineVersion, 0.5) is null && !Directory.Exists(RenderCache.Folder), "Clearing the cache should delete it");
     }
 
     private static async Task CheckOpticalFlowAsync(string Ffmpeg, string Folder)
