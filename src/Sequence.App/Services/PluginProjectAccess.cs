@@ -207,7 +207,7 @@ internal sealed class PluginProjectAccess(MainViewModel Editor) : IProjectAccess
 
             if (!Enum.TryParse(Easing, true, out KeyEasing Shape))
             {
-                throw new ArgumentException($"Easing can be Smooth, Linear, Hold or Bezier, not {Easing}.");
+                throw new ArgumentException($"Easing can be {string.Join(", ", Enum.GetNames<KeyEasing>())}, not {Easing}.");
             }
 
             CheckTiming(Time, 0, 0, null);

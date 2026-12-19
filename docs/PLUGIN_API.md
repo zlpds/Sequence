@@ -140,7 +140,7 @@ Everything inside one `Edit` call is a single undo step. If the callback throws,
 | `AddMarker(time, name)`, `RemoveMarker(id)` | Markers |
 | `SetRange(in, out)` | Sets or clears the marked range |
 | `SetPlayhead(seconds)` | Moves the playhead |
-| `AddKeyframe(id, property, time, value, easing)`, `ClearKeyframes(id, property)` | Keyframes on any numeric property, in clip time. Easing is `Smooth`, `Linear`, `Hold` or `Bezier` (API 1.4) |
+| `AddKeyframe(id, property, time, value, easing)`, `ClearKeyframes(id, property)` | Keyframes on any numeric property, in clip time. Easing is `Smooth`, `Linear`, `Hold`, `Bezier`, `EaseIn`, `EaseOut`, `Overshoot`, `Elastic` or `Bounce` (API 1.4; the last five since Sequence 0.10) |
 | `AddEffect(id, effectId)`, `SetEffectValue(id, instanceId, parameter, value)` | Adds a built-in or plugin effect and returns its instance ID, then sets its parameters (API 1.4) |
 
 Track indexes follow the snapshot's `Tracks` list: video tracks first, top layer first, then audio tracks.

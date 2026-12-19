@@ -1837,7 +1837,12 @@ public enum KeyEasing
     Smooth,
     Linear,
     Hold,
-    Bezier
+    Bezier,
+    EaseIn,
+    EaseOut,
+    Overshoot,
+    Elastic,
+    Bounce
 }
 
 public sealed record PropertyKeyframe(string Property, double Time, double Value, KeyEasing Easing = KeyEasing.Smooth, double OutTime = 0, double OutValue = 0, double InTime = 0, double InValue = 0);
@@ -1932,7 +1937,7 @@ public static class Curves
             return 0;
         }
 
-        if (Keys.Any(Key => Key.Easing == KeyEasing.Bezier))
+        if (Keys.Any(Key => Key.Easing is not (KeyEasing.Smooth or KeyEasing.Linear or KeyEasing.Hold)))
         {
             int Steps = Math.Max(64, (int)(Time * 240));
             double Width = Time / Steps;
@@ -1988,8 +1993,37 @@ public static class Curves
     {
         KeyEasing.Hold => 0,
         KeyEasing.Linear => Progress,
+        KeyEasing.EaseIn => Progress * Progress * Progress,
+        KeyEasing.EaseOut => 1 - Math.Pow(1 - Progress, 3),
+        KeyEasing.Overshoot => 1 + 2.70158 * Math.Pow(Progress - 1, 3) + 1.70158 * Math.Pow(Progress - 1, 2),
+        KeyEasing.Elastic => Progress <= 0 ? 0 : Progress >= 1 ? 1 : Math.Pow(2, -10 * Progress) * Math.Sin((Progress * 10 - 0.75) * (2 * Math.PI / 3)) + 1,
+        KeyEasing.Bounce => Bounced(Progress),
         _ => Progress * Progress * (3 - 2 * Progress)
     };
+
+    private static double Bounced(double Progress)
+    {
+        const double Spring = 7.5625;
+        if (Progress < 1 / 2.75)
+        {
+            return Spring * Progress * Progress;
+        }
+
+        if (Progress < 2 / 2.75)
+        {
+            Progress -= 1.5 / 2.75;
+            return Spring * Progress * Progress + 0.75;
+        }
+
+        if (Progress < 2.5 / 2.75)
+        {
+            Progress -= 2.25 / 2.75;
+            return Spring * Progress * Progress + 0.9375;
+        }
+
+        Progress -= 2.625 / 2.75;
+        return Spring * Progress * Progress + 0.984375;
+    }
 }
 
 public static class Reframe
