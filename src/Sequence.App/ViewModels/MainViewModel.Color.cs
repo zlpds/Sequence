@@ -118,10 +118,24 @@ public sealed partial class MainViewModel
         return (Mean, Squares.Select((Total, Channel) => Math.Sqrt(Math.Max(1e-6, Total / Math.Max(1, Count) - Mean[Channel] * Mean[Channel]))).ToArray());
     }
 
-    private static byte[] RenderFrame(ProjectState Project, double Time)
+    private static async Task<byte[]> RenderFrameAsync(ProjectState Project, double Time)
     {
-        using OffscreenRenderer Renderer = new(Project, OffscreenRenderer.RasterizeTexts(Project));
-        return Renderer.RenderOne(Time);
+        Dictionary<TimelineClip, GpuFrame?> Texts = await FfmpegExportService.TextImagesAsync(Project);
+        try
+        {
+            return await Task.Run(() =>
+            {
+                using OffscreenRenderer Renderer = new(Project, Texts);
+                return Renderer.RenderOne(Time);
+            });
+        }
+        finally
+        {
+            foreach (GpuFrame? Text in Texts.Values)
+            {
+                Text?.Dispose();
+            }
+        }
     }
 
     public async Task GrabStillAsync()
@@ -145,7 +159,7 @@ public sealed partial class MainViewModel
         Still.ImagePath = Path.Combine(StillFolder, $"{Still.Id:N}.png");
         int Width = Scene.CanvasWidth + (Scene.CanvasWidth & 1);
         int Height = Scene.CanvasHeight + (Scene.CanvasHeight & 1);
-        byte[] Pixels = await Task.Run(() => RenderFrame(Scene, Time));
+        byte[] Pixels = await RenderFrameAsync(Scene, Time);
         BitmapSource Full = BitmapSource.Create(Width, Height, 96, 96, PixelFormats.Bgra32, null, Pixels, Width * 4);
         double Scale = Math.Min(1, Config.StillWidth / (double)Width);
         PngBitmapEncoder Encoder = new();
@@ -223,7 +237,7 @@ public sealed partial class MainViewModel
 
         int Width = Alone.CanvasWidth + (Alone.CanvasWidth & 1);
         int Height = Alone.CanvasHeight + (Alone.CanvasHeight & 1);
-        byte[] Source = await Task.Run(() => RenderFrame(Alone, Local));
+        byte[] Source = await RenderFrameAsync(Alone, Local);
         FormatConvertedBitmap Wanted = new(Target, PixelFormats.Bgra32, null, 0);
         byte[] Goal = new byte[Wanted.PixelWidth * Wanted.PixelHeight * 4];
         Wanted.CopyPixels(Goal, Wanted.PixelWidth * 4, 0);

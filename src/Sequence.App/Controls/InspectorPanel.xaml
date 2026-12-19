@@ -941,7 +941,7 @@
                             </Grid>
                             <CheckBox Content="Level the dialogue" IsChecked="{Binding SelectedClip.DialogueLeveler}" Margin="64,6,0,2"
                                       ToolTip="Brings quiet and loud lines to the same level, slowly enough that it doesn't pump" />
-                            <TextBlock Style="{StaticResource Hint}" Margin="64,0,0,4" Text="{Binding VoiceStatus}" Visibility="{Binding HasVoiceStatus, Converter={StaticResource BooleanToVisibility}}" />
+                            <TextBlock Style="{StaticResource Hint}" Margin="64,0,0,4" TextWrapping="Wrap" Text="{Binding VoiceStatus}" Visibility="{Binding HasVoiceStatus, Converter={StaticResource BooleanToVisibility}}" />
                             <CheckBox Content="Noise gate" IsChecked="{Binding SelectedClip.NoiseGate}" Margin="64,6,0,2" />
                             <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.NoiseGate}">
                                 <Grid.ColumnDefinitions>

@@ -64,15 +64,11 @@ public static class Config
     public const int FlowLevels = 4;
     public const int FlowIterations = 3;
     public const int FlowDownscale = 4;
-    public const double LiveCutSeconds = 0.25;
     public const double PrerollSeconds = 3;
-    public const int CountdownBeeps = 3;
     public const int StillWidth = 480;
     public const int CacheSegmentPadFrames = 6;
     public const double CacheHeavyMilliseconds = 20;
-    public const double CacheIdleSeconds = 2;
     public const int MaskFrameLimit = 3000;
-    public const int McpPort = 47420;
 
     public const double VideoTrackHeight = 62;
     public const double AudioTrackHeight = 54;

@@ -92,7 +92,7 @@ catch (InvalidOperationException)
     DuplicateRejected = true;
 }
 
-Check(Plugins.ApiVersion == new Version(1, 5) && DuplicateRejected, "Plugin API 1.5 should reject duplicate component ids");
+Check(Plugins.ApiVersion == new Version(1, 6) && DuplicateRejected, "Plugin API 1.6 should reject duplicate component ids");
 
 string TestPath = Path.Combine(Path.GetTempPath(), $"SequenceSmoke-{Guid.NewGuid():N}");
 Directory.CreateDirectory(TestPath);

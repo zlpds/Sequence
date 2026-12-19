@@ -29,6 +29,7 @@ public static class Program
         Environment.SetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceUiProjects-{Environment.ProcessId}"));
         Sequence.App.App Application = new();
         Application.InitializeComponent();
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         CheckCuts();
         CheckProjectFormat();
         CheckRippleDelete();
@@ -136,6 +137,7 @@ public static class Program
             Pump(300);
             Render(Window, Path.ChangeExtension(Arguments[0], ".mixer.png"));
             CheckTimelineTools(Window, Editor, Arguments[0]);
+            CheckProTools(Window, Editor, Arguments[0]);
         }
 
         Render(new FormatWindow(Editor), Path.ChangeExtension(Arguments[0], ".format.png"));
@@ -359,6 +361,74 @@ public static class Program
         Render(Words, Path.ChangeExtension(Shot, ".transcript.png"));
         Check(((TextBox)Words.FindName("Words")).Text.Contains("Welcome to the harbour.", StringComparison.Ordinal), "The transcript window should show the words on this timeline");
         Words.Close();
+    }
+
+    private static void CheckProTools(MainWindow Window, MainViewModel Editor, string Shot)
+    {
+        Sequence.App.Controls.InspectorPanel Inspector = Visuals(Window).OfType<Sequence.App.Controls.InspectorPanel>().First();
+        TimelineClip Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Editor.Select([Video], Video);
+        Editor.CopySelection();
+        Render((Window)Activator.CreateInstance(typeof(PasteAttributesWindow), true)!, Path.ChangeExtension(Shot, ".paste-attributes.png"));
+
+        Image Screen = (Image)Window.FindName("Screen");
+        FullScreenWindow Full = new(Window, Screen) { Owner = Window };
+        Full.Show();
+        Pump(400);
+        Check(((Image)Full.Content).Source == Screen.Source, "The full-screen viewer should show the same picture as the viewer");
+        Full.Close();
+
+        Editor.PlayheadSeconds = Video.Start + 0.5;
+        Wait(Editor.GrabStillAsync());
+        Check(Editor.StillViews.Single().Picture is not null, "A grabbed still should show in the gallery");
+        Editor.CompareStill(Editor.Project.Stills[0]);
+        Editor.Wipe = 0.4;
+        Editor.AddModelMask(Sequence.App.Services.MaskStore.BuiltIn.Id);
+        Wait(Editor.PickSubjectAtAsync(Editor.Project.CanvasWidth * 0.5, Editor.Project.CanvasHeight * 0.5));
+        Check(Video.Masks.Any(Mask => Mask.IsModel) && Sequence.App.Services.MaskStore.Find(Video, Video.Masks.Last()) is not null, $"Picking a subject should mask it on every frame: {Editor.Status}");
+        Tab(Inspector, "EffectsTab");
+        Unfold(Inspector);
+        RenderInspector(Inspector, Path.ChangeExtension(Shot, ".gallery.png"));
+        Pump(400);
+        Render(Window, Path.ChangeExtension(Shot, ".compare.png"));
+        Editor.CompareStill(Editor.Project.Stills[0]);
+        Tab(Inspector, "ClipTab");
+
+        TimelineClip Sound = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Audio);
+        Editor.Select([Sound], Sound);
+        Editor.VoiceIsolated = true;
+        Sound.DialogueLeveler = true;
+        Unfold(Inspector);
+        RenderInspector(Inspector, Path.ChangeExtension(Shot, ".voice.png"));
+        Check(Editor.IsolationAmount == "Strong", "Turning voice isolation on should pick the middle strength");
+
+        Editor.Select([Video], Video);
+        Editor.DuplicateSelected();
+        TimelineClip Copy = Editor.SelectedClip!;
+        Track Upper = Editor.AddTrack(TrackKind.Video);
+        Editor.MoveToTrack(Copy, Upper);
+        Copy.Start = Video.Start;
+        foreach (TimelineClip Partner in Editor.Partners(Copy))
+        {
+            Partner.Start = Video.Start;
+        }
+
+        Editor.NotifyTimelineChanged();
+        Editor.Select([Video, Copy], Video);
+        Wait(Editor.MakeMulticamAsync(false));
+        Check(Editor.HasMulticam && Editor.IsMulticamSelected, $"Two angles should make a multicam clip: {Editor.Status}");
+        Editor.PlayheadSeconds = Editor.SelectedClip!.Start + 0.5;
+        Window.ShowMulticam(true);
+        Pump(800);
+        Check(Editor.AngleCells.Count == 2, "The multicam viewer should label both angles");
+        Render(Window, Path.ChangeExtension(Shot, ".multicam.png"));
+        Editor.SwitchAngle(1);
+        Unfold(Inspector);
+        RenderInspector(Inspector, Path.ChangeExtension(Shot, ".multicam-inspector.png"));
+        Window.ShowMulticam(false);
+        Editor.Loop = true;
+        Check(Window.Commands.Find("loop") is { } Loop && Loop.Bindings.Count > 0, "Loop playback should have a shortcut");
+        Editor.Loop = false;
     }
 
     private static void RenderElement(FrameworkElement Element, string FilePath)
