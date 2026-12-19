@@ -138,6 +138,9 @@ Stage 6 status:
 | P10.4 More outputs | Done. PNG, TIFF and JPEG sequences, transparent ProRes 4444 and VP9, marked range, single clip, and a WAV of the mix from the same render |
 | P9.4 Multicam and source monitor | Done. The source viewer has its own in and out, and selected angles sync by cross-correlating their sound. Four angles land within a frame |
 | P9.5 Templates and search | Done. Project presets in New project, importing media and timelines from another project, and search that moves to whichever timeline holds the match |
+| P9.6 Interchange | Done. Timelines come in from FCP7 XML (Premiere Pro, Resolve), FCPXML (Final Cut Pro, Resolve), CMX 3600 EDL and OpenTimelineIO with links, dissolves and speed, and go out as XML, EDL and OTIO. AAF isn't read or written |
+| P9.7 Media organisation | Done. Nested bins, colour labels, favourites, searchable notes, subclips and a sortable list view |
+| P6.6 Speech | Done. whisper.cpp runs on this computer to transcribe selected clips; the transcript cuts the timeline when words are deleted, removes pauses and makes captions |
 | P12.4 Comparisons | Blocked on Premiere Pro and VEGAS licenses |
 
 Two items sit outside the stages:

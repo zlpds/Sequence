@@ -45,6 +45,7 @@ Unknown properties are ignored when reading, so a project saved by a newer build
 | `buses` | array of `{ id, name, volumeDb, mute, effects }` | [] | Mixer buses. Tracks reach them through `sends` and `outputBus` |
 | `masterEffects` | array of effects | [] | Run on the whole mix |
 | `assets` | array of media | [] | |
+| `bins` | array of strings | [] | Bin paths in the media pool, nested with `/`, such as `Footage/Day 1`. Empty bins are kept here |
 | `markers` | array of markers | [] | |
 | `tracks` | array of tracks | V1 and A1 | Video tracks come first, top layer first |
 | `rangeIn`, `rangeOut` | number or null | null | The marked in/out range |
@@ -59,11 +60,14 @@ Unknown properties are ignored when reading, so a project saved by a newer build
 | `name` | string | |
 | `filePath` | string | Path to the source file. Absolute normally; collected projects use paths relative to the project file, and a missing absolute path is also looked for next to the project and in its `Media` folder |
 | `markIn`, `markOut` | number or null | The source viewer's in and out, used by insert and overwrite |
+| `isSubclip` | bool | A subclip: it drops into the timeline with just `markIn` to `markOut` |
+| `bin` | string | The bin it's filed in, empty for the top level |
+| `label`, `favorite`, `notes` | string, bool, string | Colour label (`Red`, `Orange`, `Yellow`, `Green`, `Blue`, `Purple` or empty), favourite flag and free notes |
 | `kind` | `Video`, `Audio` or `Image` | |
 | `duration` | number | Seconds |
 | `width`, `height`, `framesPerSecond`, `videoCodec`, `hasAudio` | | Filled in by probing; re-probed if missing |
 
-Thumbnails, waveforms, decoded sound and proxies are caches in `%LOCALAPPDATA%\Sequence`, not part of the project.
+Thumbnails, waveforms, decoded sound, proxies and speech transcripts are caches in `%LOCALAPPDATA%\Sequence`, not part of the project.
 
 ## Track
 
@@ -85,7 +89,7 @@ Every clip has `id`, `kind` (`Video`, `Audio`, `Image`, `Text`, `Sequence`, `Adj
 
 | Group | Properties |
 |---|---|
-| Transitions and fades | `transition` (`None`, `Fade`, `Dissolve`, `SlideLeft`, `SlideRight`), `transitionSeconds`, `fadeInSeconds`, `fadeOutSeconds`, `crossfadeSeconds`, `crossfadeCurve` (`EqualPower`, `Linear`, `Exponential`) |
+| Transitions and fades | `transition` (`None`, `Fade`, `Dissolve`, `SlideLeft`, `SlideRight`, `WipeLeft`, `WipeRight`, `WipeUp`, `WipeDown`, `Iris`, `ClockWipe`, `PushLeft`, `PushRight`, `PushUp`, `PushDown`, `ZoomIn`, `WhipLeft`, `WhipRight`, `BlurDissolve`, `Glitch`, `DipToBlack`, `DipToWhite`), `transitionSeconds`, `fadeInSeconds`, `fadeOutSeconds`, `crossfadeSeconds`, `crossfadeCurve` (`EqualPower`, `Linear`, `Exponential`) |
 | Audio | `volume` (1 is unchanged), `pan` (-1 to 1), `fadeInCurve`, `fadeOutCurve` (`Linear`, `EqualPower`, `Exponential`, `SCurve`), `lowEq`, `midEq`, `highEq`, `highPassHz`, `lowPassHz`, `noiseGate`, `noiseGateThresholdDb`, `compressor`, `compressorThresholdDb`, `compressorRatio`, `compressorAttackMs`, `compressorReleaseMs`, `compressorMakeupDb`, `limiter`, `limiterCeilingDb`, `room` |
 | Framing | `fit` (`Fit`, `Fill`, `Blur`), `zoom`, `focalX`, `focalY` (0 to 1 across the frame), `keyframes` (list of `{ time, x, y }` in source seconds) |
 | Transform | `opacity` (0 to 1), `rotation` (degrees), `offsetX`, `offsetY` (fractions of the frame), `anchorX`, `anchorY` (the pivot, 0 to 1 across the layer), `parentId` (another clip whose transform this one follows), `curvedPath`, `motionBlur`, `shutter` (degrees, 1 to 720) |

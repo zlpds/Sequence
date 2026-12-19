@@ -31,9 +31,13 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 ### Editing
 
 - Multi-track timeline with linked video and audio, snapping, a magnetic mode, markers, in/out ranges and full undo
+- 21 transitions you can lengthen by dragging on the cut: dissolves, wipes, iris, clock wipe, pushes, slides, zoom, whip pans, blur, glitch and dips to black or white
 - Insert and overwrite from a source viewer, lift and extract, roll, slip, slide and ripple trims
 - Speed changes, reverse, freeze frames and speed ramps
 - Several timelines per project, compound clips, adjustment layers and track groups
+- Bins in the media pool, colour labels, favourites, searchable notes, subclips and a list view with sortable columns
+- Bring timelines over from Premiere Pro, DaVinci Resolve and Final Cut (FCP7 XML, FCPXML, EDL and OpenTimelineIO), and send them back as XML, EDL or OTIO
+- Transcribe speech on your own computer, cut by deleting words, remove pauses and turn the transcript into captions
 - Sync clips by their sound, search the timeline with Ctrl+F, and rebind every shortcut (Premiere Pro and DaVinci Resolve layouts included)
 
 ### Picture
@@ -47,6 +51,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 ### Motion and titles
 
 - Keyframe anything with a number. Each setting shows whether it's animated and whether the playhead sits on a key, and [ and ] jump between keys
+- Drag, retime and re-ease keyframes right on the timeline, with a row for each animated setting
 - A graph editor that shows several curves at once, with Bézier handles, box select, frame snapping and nine kinds of easing including overshoot, elastic and bounce
 - Parenting, nulls, expressions like `wiggle(2, 0.05)`, motion paths and motion blur
 - Text with tracking, leading, gradient fills, two strokes, shadows and per-character, word or line reveals

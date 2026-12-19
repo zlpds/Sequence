@@ -8,4 +8,6 @@ Flyleaf.FFmpeg.ABI and the Vortice libraries, including Vortice.XAudio2 for soun
 
 The C# scripting host uses Roslyn (Microsoft.CodeAnalysis.CSharp.Scripting), licensed under the MIT License.
 
+Speech transcription uses whisper.cpp and its Whisper models, both under the MIT License. They aren't shipped with Sequence: the first transcription downloads them from <https://github.com/ggml-org/whisper.cpp> and <https://huggingface.co/ggerganov/whisper.cpp> and checks each file against a fixed SHA-256 hash before using it.
+
 Sequence hosts VST3 plugins without any of Steinberg's SDK code. VST is a registered trademark of Steinberg Media Technologies GmbH.

@@ -33,9 +33,31 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | Ctrl+S, Ctrl+Alt+S | Save, save a numbered version |
 | Ctrl+T, Ctrl+I, Ctrl+M | Add text, import, export |
 | [ and ] | Previous or next keyframe on the selected clip |
+| Alt+T | Transcript: cut by deleting words, remove pauses, make captions |
 | Shift+F3, Ctrl+Shift+W | Graph editor, scopes |
 | Ctrl+Shift+O, Ctrl+Shift+R | Quick open a video, record a voiceover |
 | Ctrl+, | Settings |
+
+## On the timeline
+
+| Keys | Action |
+|---|---|
+| Drag a keyframe diamond, Alt-drag | Move it, snapped to frames and the playhead; Alt skips snapping |
+| Ctrl-click a diamond, Del | Add it to the selection, delete the selected keyframes |
+| Double-click a diamond, double-click an empty part of a keyframe row | Jump to it, add a keyframe there |
+| Right-click a diamond | Easing, delete, open the graph editor |
+| Drag the bright edge of a transition | Make it longer or shorter |
+| Right-click a transition or a clip | Choose the transition |
+
+The selected clip shows a row for each animated setting when the track is tall enough; otherwise all its keyframes share one row.
+
+## In the media pool
+
+| Keys | Action |
+|---|---|
+| Double-click a bin, Backspace | Open it, go up a level |
+| Drag media onto a bin or the path bar | File it there, or one level up |
+| Right-click media | Bins, labels, favourites, notes, subclips |
 
 ## In the graph editor
 
