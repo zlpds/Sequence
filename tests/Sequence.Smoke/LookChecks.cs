@@ -18,6 +18,8 @@ internal static class LookChecks
         await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"color=c=white:s={Width}x{Height}", "-frames:v", "1", White);
         await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"color=c=0xE02020:s={Width / 2}x{Height}", "-f", "lavfi", "-i", $"color=c=0x20C020:s={Width / 2}x{Height}", "-filter_complex", "hstack", "-frames:v", "1", Split);
         await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"testsrc2=s={Width}x{Height}", "-frames:v", "1", Bars);
+        string Pattern = Path.Combine(Folder, "pattern.png");
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"testsrc=s={Width}x{Height}", "-frames:v", "1", Pattern);
 
         byte[] Plain = Render(Still(Gray));
         Check(Near(At(Plain, 160, 90), (128, 128, 128), 3), $"A plain gray still should render gray, got {At(Plain, 160, 90)}");
@@ -80,6 +82,25 @@ internal static class LookChecks
         }
 
         Check(EffectCatalog.BuiltIn.Where(Definition => !Definition.IsAudio).All(Definition => Definition.Group.Length > 0), "Every built-in picture effect should sit in a group of the Add effect menu");
+        byte[] Leaving = Render(Still(Bars));
+        byte[] Arriving = Render(Still(Pattern));
+        foreach (TransitionKind Kind in Enum.GetValues<TransitionKind>().Where(Kind => Kind >= TransitionKind.WipeLeft))
+        {
+            TimelineClip First = Still(Bars);
+            TimelineClip Second = Still(Pattern);
+            (Second.Start, Second.Transition, Second.TransitionSeconds) = (2, Kind, 1);
+            ProjectState Edit = Canvas(First);
+            Edit.Tracks[0].Clips.Add(Second);
+            foreach (double Time in new[] { 2.3, 2.7 })
+            {
+                byte[] During = Render(Edit, Time);
+                Check(Difference(During, Leaving) > 0.2 && Difference(During, Arriving) > 0.2, $"{Kind} should show something between the two shots at {Time} s");
+            }
+
+            Check(Difference(Render(Edit, 3.5), Arriving) < 0.01, $"{Kind} should end on the incoming shot");
+            Check(!Compositor.ShaderErrors.ContainsKey("TransitionMask") && !Compositor.ShaderErrors.ContainsKey("TransitionDip"), "The transition shaders should compile");
+        }
+
         Check(Near(At(Render(Still(Gray, Effect("Invert"))), 160, 90), (127, 127, 127), 3) && Near(At(Render(Still(White, Effect("Invert"))), 160, 90), (0, 0, 0), 3), "Invert should turn white black and leave middle gray");
         byte[] Boxed = Render(Still(White, Effect("Letterbox", ("Aspect", 2.39))));
         Check(Near(At(Boxed, 160, 2), (0, 0, 0), 2) && Near(At(Boxed, 160, 90), (255, 255, 255), 2), "A 2.39 letterbox on a 16:9 frame should black out the top and keep the middle");
@@ -233,10 +254,10 @@ internal static class LookChecks
 
     private static byte[] Render(TimelineClip Clip) => Render(Canvas(Clip));
 
-    private static byte[] Render(ProjectState Project)
+    private static byte[] Render(ProjectState Project, double Time = 0.5)
     {
         using OffscreenRenderer Renderer = new(Project, new Dictionary<TimelineClip, GpuFrame?>());
-        return Renderer.RenderOne(0.5);
+        return Renderer.RenderOne(Time);
     }
 
     private static (int R, int G, int B) At(byte[] Pixels, int X, int Y)
