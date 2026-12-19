@@ -1114,6 +1114,8 @@ public partial class MainWindow : Window
             Make("add-null", "Add null object", "Timeline", ViewModel.AddNull, []),
             Make("import-captions", "Import captions", "File", ImportCaptionsFromDialog, []),
             Make("import-project", "Import from another project", "File", ImportProjectFromDialog, []),
+            Make("import-timeline", "Import a timeline from Premiere, Resolve or Final Cut (XML, FCPXML, EDL, OTIO)", "File", ImportTimelineFromDialog, []),
+            Make("export-timeline", "Export the timeline as XML, EDL or OTIO", "File", ExportTimelineToDialog, []),
             Make("save-project-preset", "Save project settings as a preset", "File", SaveProjectPreset, []),
             Make("run-script", "Run a C# script", "File", () => _ = RunScriptFromDialogAsync(), []),
             Make("quick-open", "Quick open a video", "File", () => _ = QuickOpenFromDialog(), ["Ctrl+Shift+O"], Anywhere: true),
@@ -1152,6 +1154,24 @@ public partial class MainWindow : Window
         if (Output.ToString().Trim() is { Length: > 0 } Printed)
         {
             MessageBox.Show(this, Printed, Path.GetFileName(Dialog.FileName), MessageBoxButton.OK, Worked ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+    }
+
+    private void ImportTimelineFromDialog()
+    {
+        OpenFileDialog Dialog = new() { Title = "Import a timeline", Filter = Interchange.OpenFilter };
+        if (Dialog.ShowDialog(this) == true)
+        {
+            ViewModel.ImportTimeline(Dialog.FileName);
+        }
+    }
+
+    private void ExportTimelineToDialog()
+    {
+        SaveFileDialog Dialog = new() { Title = "Export the timeline for another editor", Filter = Interchange.SaveFilter, FileName = ViewModel.Project.OpenSequenceName };
+        if (Dialog.ShowDialog(this) == true)
+        {
+            ViewModel.ExportTimeline(Dialog.FileName);
         }
     }
 

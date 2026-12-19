@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.9">
+    <resources>
+        <format id="r0" width="1920" height="1080" frameDuration="1/25s" name="FFVideoFormat1080p25"/>
+        <asset id="r1" name="Wide.mp4" start="0/1s" duration="250/25s" hasVideo="1" hasAudio="1" format="r0">
+            <media-rep kind="original-media" src="file:///D:/Shoot/Wide.mp4"/>
+        </asset>
+        <asset id="r2" name="Close.mp4" start="0/1s" duration="500/25s" hasVideo="1" hasAudio="0" format="r0">
+            <media-rep kind="original-media" src="file:///D:/Shoot/Close.mp4"/>
+        </asset>
+        <asset id="r3" name="Score.wav" start="0/1s" duration="1500/25s" hasVideo="0" hasAudio="1">
+            <media-rep kind="original-media" src="file:///D:/Music/Score.wav"/>
+        </asset>
+        <effect id="r4" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>
+    </resources>
+    <library>
+        <event name="Edit">
+            <project name="Rough cut">
+                <sequence format="r0" duration="300/25s" tcStart="0/1s" tcFormat="NDF">
+                    <spine>
+                        <asset-clip ref="r1" offset="0/1s" name="Wide" start="50/25s" duration="100/25s" format="r0" tcFormat="NDF">
+                            <asset-clip ref="r3" lane="-1" offset="50/25s" name="Score" start="0/1s" duration="300/25s"/>
+                            <title ref="r4" lane="2" offset="75/25s" name="Basic Title" duration="50/25s"/>
+                        </asset-clip>
+                        <transition name="Cross Dissolve" offset="88/25s" duration="25/25s"/>
+                        <asset-clip ref="r2" offset="100/25s" name="Close" start="0/1s" duration="200/25s" format="r0" tcFormat="NDF">
+                            <asset-clip ref="r2" lane="1" offset="125/25s" name="Insert" start="300/25s" duration="25/25s"/>
+                        </asset-clip>
+                    </spine>
+                </sequence>
+            </project>
+        </event>
+    </library>
+</fcpxml>

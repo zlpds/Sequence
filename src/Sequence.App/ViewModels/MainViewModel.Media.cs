@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Sequence.App.Models;
+using Sequence.App.Services;
 
 namespace Sequence.App.ViewModels;
 
@@ -255,6 +256,52 @@ public sealed partial class MainViewModel
         Checkpoint(() => Project.Assets.Insert(Project.Assets.IndexOf(Asset) + 1, Subclip));
         SelectedAsset = Subclip;
         Status = $"Made a subclip of {Asset.Name}. It drops into the timeline with just the marked part.";
+    }
+
+    public void ImportTimeline(string FilePath)
+    {
+        InterchangeResult Result;
+        try
+        {
+            Result = Interchange.Read(FilePath, Project.FramesPerSecond);
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or OverflowException
+            or InvalidOperationException or System.Xml.XmlException or System.Text.Json.JsonException or KeyNotFoundException or NullReferenceException)
+        {
+            Status = $"{Path.GetFileName(FilePath)} couldn't be read: {Error.Message}";
+            return;
+        }
+
+        if (!Project.EveryClip.Any())
+        {
+            Checkpoint(() =>
+            {
+                Project.FramesPerSecond = Result.Project.FramesPerSecond;
+                (Project.CanvasWidth, Project.CanvasHeight) = (Result.Project.CanvasWidth, Result.Project.CanvasHeight);
+            });
+        }
+
+        Guid Opened = Result.Project.OpenSequenceId;
+        int Clips = Result.Project.Tracks.Sum(Track => Track.Clips.Count);
+        ImportProject(Result.Project);
+        OpenSequence(Opened);
+        int Missing = Result.Project.Assets.Count(Asset => Asset.IsMissing);
+        Status = $"Imported {Result.Project.ProjectName}: {Plural(Clips, "clip")}"
+            + (Result.Skipped > 0 ? $", {Result.Skipped} left out (titles, generators, nested sequences or effects Sequence can't read)" : "")
+            + (Missing > 0 ? $". {Plural(Missing, "file")} couldn't be found, relink them from a folder." : "");
+    }
+
+    public void ExportTimeline(string FilePath)
+    {
+        try
+        {
+            int Skipped = Interchange.Write(Project, FilePath);
+            Status = $"Saved {Path.GetFileName(FilePath)}" + (Skipped > 0 ? $". {Plural(Skipped, "clip")} stayed behind: titles, shapes, compound clips and freeze frames, or tracks the format can't hold." : "");
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
+        {
+            Status = $"{Path.GetFileName(FilePath)} couldn't be saved: {Error.Message}";
+        }
     }
 
     private static string Plural(int Count, string Noun) => Count == 1 ? $"1 {Noun}" : $"{Count} {Noun}s";

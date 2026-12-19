@@ -1,0 +1,12 @@
+TITLE: Timeline 1
+FCM: NON-DROP FRAME
+
+001  AX       V     C        00:00:02:00 00:00:06:00 01:00:00:00 01:00:04:00
+* FROM CLIP NAME: Wide.mp4
+
+002  AX       V     C        00:00:05:00 00:00:05:00 01:00:04:00 01:00:04:00
+002  AX       V     D    024 00:00:00:00 00:00:03:00 01:00:04:00 01:00:07:00
+* FROM CLIP NAME: Close.mp4
+
+003  AX       AA    C        00:00:10:00 00:00:17:00 01:00:00:00 01:00:07:00
+* FROM CLIP NAME: Score.wav

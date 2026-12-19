@@ -66,6 +66,7 @@
                             <MenuItem Tag="import" Header="Import media…" Click="ImportClick" />
                             <MenuItem Tag="import-captions" Header="Import captions…" Click="CommandClick" />
                             <MenuItem Tag="import-project" Header="Import from another project…" Click="CommandClick" />
+                            <MenuItem Tag="import-timeline" Header="Import a timeline from Premiere, Resolve or Final Cut…" Click="CommandClick" />
                             <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />
                             <MenuItem Tag="relink-folder" Header="Relink missing media from a folder…" Click="CommandClick" />
                             <MenuItem Tag="remove-unused" Header="Remove unused media" Click="RemoveUnusedMediaClick" />
@@ -74,6 +75,7 @@
                             <MenuItem Tag="export-range" Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
                             <MenuItem Tag="export-clip" Header="Export selected clip…" Click="ExportClipClick" IsEnabled="{Binding HasSelection}" />
                             <MenuItem Tag="export-captions" Header="Export captions…" Click="CommandClick" />
+                            <MenuItem Tag="export-timeline" Header="Export the timeline for Premiere, Resolve or Final Cut…" Click="CommandClick" />
                             <MenuItem Tag="render-queue" Header="Render queue…" Click="RenderQueueClick" />
                             <Separator />
                             <MenuItem Tag="project-settings" Header="Project settings…" Click="ProjectSettingsClick" />
