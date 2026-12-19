@@ -146,3 +146,23 @@ With NVENC, the 1080p export lands at about the same time as x264 superfast on t
 | A 1080p frame with six effects, a mask and a blended layer | 9.8 ms | 10.3 ms |
 
 The first full run put idle CPU at 0% against 1.25% and undo about 7% slower. The idle figure was the 15.6 ms clock tick over a 5 s sample, so `--only idle` now takes three 10 s samples. The undo cost was real: after an undo the media pool refreshed its view three times instead of once, and every selection change redrew the selected clip's track twice for the timeline keyframe rows. Both were fixed before release.
+
+### Check for 0.12.0
+
+0.11.0 and 0.12.0 were published ReadyToRun and benchmarked back to back on the dev machine. A game editor was running the whole time and used a lot of the CPU and graphics card, so single runs swung widely in both builds, the old one included. Each group was run several times, alternating the two builds and the order they started in, and the table gives medians.
+
+| Measure | 0.11.0 | 0.12.0 |
+|---|---|---|
+| Longest freeze playing through transitions, six runs each | 67.9 ms | 61.0 ms |
+| Refreshes later than 24 ms in that run | 17.5 | 14 |
+| Longest freeze playing 4K, and across a cut at 60 and 120 s (one full run each) | 31.9, 16.2, 16.6 ms | 32.2, 16.2, 15.3 ms |
+| Edit and undo on 600 clips, 95th percentile, seven runs each | 42.1 ms | 41.4 ms |
+| Scroll and zoom step, 10,000 clips, four runs each | 2.42 and 4.77 ms | 2.46 and 4.62 ms |
+| A 1080p frame with six effects, a mask and a blended layer, nine runs each | 9.9 ms | 9.9 ms |
+| A minute of four-track mixing, nine runs each | 552 ms | 461 ms |
+| Hardware export and smart export, nine runs each | 4.58 and 5.74 s | 4.62 and 5.47 s |
+| CPU x264 export, cuts and layers, nine runs each | 6.44 and 6.19 s | 7.26 and 7.02 s |
+
+The CPU export is the only line where the medians differ, and it's the one most exposed to the other program: FFmpeg encodes below normal priority, so it gets whatever CPU is left. Single runs ranged from 5.95 to 9.97 s on 0.11.0 and 5.64 to 9.59 s on 0.12.0, and the last three rounds put 0.12.0 ahead (6.67, 6.55 and 5.64 s against 9.97, 6.44 and 5.97 s). A build from midway through the release measured the same. The code that runs during those exports, rendering each frame and mixing the sound, measured level or faster on its own in the rows above.
+
+The new features cost nothing until they're used. Optical flow, multicam, object masks, ducking and voice isolation only run on clips and tracks that turn them on, and the render cache returns at once when it's empty. New clip settings left at their defaults aren't written to the project, so undo snapshots stay the size they were.

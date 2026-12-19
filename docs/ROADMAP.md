@@ -77,10 +77,10 @@ Stage 2 status:
 
 | Item | State |
 |---|---|
-| P2.2 Professional edits | Insert and overwrite from a source viewer with its own in and out (three-point editing), lift and extract of the marked range, roll, slip and slide by mouse and keyboard, ripple trims to the playhead (Q, W), rolling the nearest cut to the playhead (E), clip copy, cut and paste. Each has a command, works on linked clips and is covered by the smoke test |
+| P2.2 Professional edits | Insert, overwrite, replace, fit to fill, place on top, append and ripple overwrite from a source viewer with its own in and out (three-point editing) onto target tracks, match frame, paste attributes, select forward and backward, swap by dragging, dynamic trim with J, K and L, lift and extract of the marked range, roll, slip and slide by mouse and keyboard, ripple trims to the playhead (Q, W), rolling the nearest cut to the playhead (E), clip copy, cut and paste. Each has a command, works on linked clips and is covered by the smoke test |
 | P2.3 Nesting and structure | Several timelines per project, compound clips that open, nest and break apart, adjustment layers, track groups. A compound clip renders pixel-identical to its contents and its sound flattens to the same clips |
 | P2.4 Selection and trimming | Marquee, Ctrl-click and Shift-click multi-select, snapping to the playhead and markers while trimming, frame-accurate nudges and trims, a magnetic timeline toggle |
-| P2.5 Speed and time | Constant speed, reverse, freeze frames, speed ramps (a speed curve shaped across the clip), time remapping keyframes, frame blending and pitch-corrected sound, in preview and export |
+| P2.5 Speed and time | Constant speed, reverse, freeze frames, speed ramps (a speed curve shaped across the clip), time remapping keyframes, frame blending, optical flow slow motion on the GPU and pitch-corrected sound, in preview and export. Scene detection cuts a flattened video back into shots |
 | P4.1 Universal keyframes | Opacity, scale, rotation, position, volume, text position, size and opacity, EQ and filter settings animate, and since Stage 5 every animated sound setting is heard in preview too |
 | P4.5 Keyframe editing | Select, copy, paste onto other settings, stretch, offset, reverse and delete keyframes in the inspector. The graph editor is P4.2 in Stage 4 |
 | P3.3 Inspector | Shared settings across a multi-selection as one undo step, `+10`, `-5`, `*2` and `/2` in number fields, right-click to reset |
@@ -94,12 +94,12 @@ Stage 2 status:
 | P5.1 Effect stacks | Ordered, reorderable effect stacks per clip, drawn on the GPU in 16-bit float. A 1080p frame with six effects, a feathered mask and a blended layer above it renders in 27 ms including readback |
 | P5.2 Masks and blend modes | Bézier masks with feather, expansion, opacity, invert and add, subtract or intersect, animated per point. Alpha and luma mattes from the track above, and the common blend modes. All of it matches in export |
 | P5.3 Core effects | Blur, glow, sharpen, grain, vignette, distortion, chromatic aberration and chroma key, each with reset, presets and a smoke render |
-| P5.4 Tracking and keying | Point tracking that follows a moving subject in the fixture clip, a mask that follows the track, stabilization, chroma key, and masks keyframed point by point for rotoscoping. Planar tracking isn't built |
+| P5.4 Tracking and keying | Point tracking that follows a moving subject in the fixture clip, a mask that follows the track, stabilization, chroma key, masks keyframed point by point for rotoscoping, and object masks from a click that a model follows through the clip. The built-in model grows a region of similar colour; plugins can bring their own. Planar tracking isn't built |
 | P5.5 Open effects | Third-party pixel shaders through `IShaderEffect`, saved effect stacks, and effects shared across clips so one edit changes them all. The Duotone sample loads, renders and exports without host changes |
 | P7.1 Primary correction | Lift, gamma and gain, exposure, white balance, saturation and RGB curves, matched between preview and export |
 | P7.2 Secondary correction | Hue, saturation and luma qualifiers, and grades limited to a mask |
 | P7.3 LUTs | Import .cube files with intensity, stack them, and bake the whole grade back out as a LUT that reproduces it |
-| P7.4 Scopes | Waveform, RGB parade, vectorscope and histogram computed on the GPU, plus a spectrum for sound |
+| P7.4 Scopes | Waveform, RGB parade, vectorscope and histogram computed on the GPU, plus a spectrum for sound. A gallery of stills to wipe against, copy grades from and match shots to |
 | P7.5 HDR | Rec. 2020 PQ and HLG output in 10-bit HEVC, with 10-bit sources kept at full depth through a float canvas. The smoke test checks a 10-bit ramp keeps over 600 levels |
 | P4.2 Graph editor | Value and speed graphs, several curves at once, Bézier handles that stay linked unless you break them and weight the curve by their length, box select, multi-key drags with frame snapping, typed times and values, and nine easings (linear, smooth, ease in, ease out, Bézier, hold, overshoot, elastic, bounce). The easing drawn there is what exports. The speed graph is read only |
 | P4.3 Parenting and expressions | Parent any layer to another or to a null; a small expression language with time, wiggle, random and links to other clips and the parent |
@@ -129,18 +129,20 @@ Stage 6 status:
 
 | Item | State |
 |---|---|
-| P11.1 Wider SDK | Done. Snapshots and edit sessions over tracks, clips, text, keyframes on any property, effects, markers, range and playhead, and sound effects through `IAudioEffect` that run in the mixer (API 1.5) |
+| P11.1 Wider SDK | Done. Snapshots and edit sessions over tracks, clips, text, keyframes on any property, effects, markers, range and playhead, sound effects through `IAudioEffect` that run in the mixer (API 1.5), and your own mask and voice models through `IMaskModel` and `IAudioModel` (API 1.6). A bare-bones MCP server plugin, off until started, lets an AI app use the same API |
 | P11.2 Shader effects | Done. `IShaderEffect` takes HLSL source and parameters; compile errors are shown on the clip instead of crashing |
 | P11.3 Scripting and batch | Done. `Sequence.exe --script file.csx` and File > Run a C# script. The smoke test runs a script that exports every project in a folder |
 | P11.4 Plugin management | Done. Each plugin loads in a collectible context, so turning it off unloads it and turning it on loads it again without a restart |
 | P11.5 Docs and compatibility | Done: PROJECT_FORMAT.md, PLUGIN_API.md and a pre-version project fixture checked on every run |
 | P10.3 Full configuration | Done. Codec, profile, rate control, quality, bit depth, frame rate, audio codec and loudness target, all listed before rendering |
 | P10.4 More outputs | Done. PNG, TIFF and JPEG sequences, transparent ProRes 4444 and VP9, marked range, single clip, and a WAV of the mix from the same render |
-| P9.4 Multicam and source monitor | Done. The source viewer has its own in and out, and selected angles sync by cross-correlating their sound. Four angles land within a frame |
+| P9.4 Multicam and source monitor | Done. The source viewer has its own in and out, and selected angles sync by cross-correlating their sound. Four angles land within a frame. Multicam clips show every angle in the viewer and cut between them with 1 to 9, live while playing |
 | P9.5 Templates and search | Done. Project presets in New project, importing media and timelines from another project, and search that moves to whichever timeline holds the match |
 | P9.6 Interchange | Done. Timelines come in from FCP7 XML (Premiere Pro, Resolve), FCPXML (Final Cut Pro, Resolve), CMX 3600 EDL and OpenTimelineIO with links, dissolves and speed, and go out as XML, EDL and OTIO. AAF isn't read or written |
 | P9.7 Media organisation | Done. Nested bins, colour labels, favourites, searchable notes, subclips and a sortable list view |
 | P6.6 Speech | Done. whisper.cpp runs on this computer to transcribe selected clips; the transcript cuts the timeline when words are deleted, removes pauses and makes captions |
+| P6.7 Dialogue | Done. Voice isolation (RNNoise through FFmpeg, or a plugin's model), a dialogue leveller, tracks that duck under the others, bounce to track and ADR takes over a marked line |
+| P10.6 Render cache | Done. Render in place bakes a clip into a ProRes 4444 file and can restore it. The render cache keeps sections as files named by their contents, so edits drop them and undo brings them back; smart cache fills it with the sections that missed real time |
 | P12.4 Comparisons | Blocked on Premiere Pro and VEGAS licenses |
 
 Two items sit outside the stages:

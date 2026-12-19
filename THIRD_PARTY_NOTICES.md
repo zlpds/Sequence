@@ -10,4 +10,6 @@ The C# scripting host uses Roslyn (Microsoft.CodeAnalysis.CSharp.Scripting), lic
 
 Speech transcription uses whisper.cpp and its Whisper models, both under the MIT License. They aren't shipped with Sequence: the first transcription downloads them from <https://github.com/ggml-org/whisper.cpp> and <https://huggingface.co/ggerganov/whisper.cpp> and checks each file against a fixed SHA-256 hash before using it.
 
+Voice isolation runs FFmpeg's `arnndn` filter with `rnnoise-sh.rnnn`, the "somnolent-hogwash" speech model from <https://github.com/GregorR/rnnoise-models>, whose authors state the models aren't creative work and so aren't subject to copyright. It ships in the `Models` folder unchanged.
+
 Sequence hosts VST3 plugins without any of Steinberg's SDK code. VST is a registered trademark of Steinberg Media Technologies GmbH.

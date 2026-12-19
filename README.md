@@ -32,8 +32,11 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 
 - Multi-track timeline with linked video and audio, snapping, a magnetic mode, markers, in/out ranges and full undo
 - 21 transitions you can lengthen by dragging on the cut: dissolves, wipes, iris, clock wipe, pushes, slides, zoom, whip pans, blur, glitch and dips to black or white
-- Insert and overwrite from a source viewer, lift and extract, roll, slip, slide and ripple trims
-- Speed changes, reverse, freeze frames and speed ramps
+- Insert, overwrite, replace, fit to fill, place on top, append and ripple overwrite from a source viewer, onto the tracks you pick
+- Match frame, paste attributes, select forward and backward, swap clips by dragging, lift and extract, roll, slip, slide and ripple trims, and dynamic trimming with J, K and L
+- Multicam clips with every angle in the viewer: press 1 to 9 to cut between angles while it plays
+- Speed changes, reverse, freeze frames, speed ramps and optical flow slow motion
+- Cut a flattened video back into shots at its scene changes, render heavy clips in place, and a render cache that keeps heavy sections ready to play
 - Several timelines per project, compound clips, adjustment layers and track groups
 - Bins in the media pool, colour labels, favourites, searchable notes, subclips and a list view with sortable columns
 - Bring timelines over from Premiere Pro, DaVinci Resolve and Final Cut (FCP7 XML, FCPXML, EDL and OpenTimelineIO), and send them back as XML, EDL or OTIO
@@ -44,7 +47,8 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 
 - Per-clip effect stacks: lift/gamma/gain and curves, LUTs, blur, glow, sharpen, grain, vignette, distortion, chromatic aberration, chroma key
 - Stylized looks: directional and zoom blur, twirl, mirror, kaleidoscope, tiles, pixelate, camera shake, glitch, VHS, halftone, edges, light leak, letterbox, posterize and invert
-- Masks drawn in the viewer that can follow a tracked point, blend modes, and alpha or luma mattes from the track above
+- Masks drawn in the viewer that can follow a tracked point, object masks you make by clicking the subject, blend modes, and alpha or luma mattes from the track above
+- A gallery of stills to compare against with a wipe, copy grades from or match other shots to
 - Stabilize, plus scopes (waveform, RGB parade, vectorscope, histogram, spectrum)
 - Rec. 2020 PQ and HLG grading and export at 10 bits
 
@@ -61,6 +65,8 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 
 - One mixer for preview and export, with buses, sends and master effects
 - EQ, filters, gate, compressor, limiter, reverb, parametric EQ, de-esser and noise reduction on any clip
+- Voice isolation, a dialogue leveller and music that ducks under speech by itself
+- Bounce a track to a new file, and record ADR takes over a marked line
 - VST3 effects, hosted in a separate process so a crashing plugin can't take Sequence down
 - Volume envelopes on the clip, pitch-preserving speed changes, loudness normalization (e.g. -14 LUFS) and voiceover recording
 
@@ -79,7 +85,8 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 
 ### Open to extend
 
-- A C# plugin SDK for commands, exporters, importers, HLSL shader effects and audio effects. See [Plugins](docs/PLUGINS.md)
+- A C# plugin SDK for commands, exporters, importers, HLSL shader effects, audio effects, and your own models for object masks and voice isolation. See [Plugins](docs/PLUGINS.md)
+- A bare-bones MCP server plugin, off until you start it, if you want to connect an AI app yourself. Nothing AI is built in
 - Batch export from the command line and C# scripts against the same project and export code. See [Command line](docs/PLUGIN_API.md#batch-export)
 - A documented project format. See [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)
 

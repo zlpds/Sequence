@@ -1,6 +1,6 @@
 # Plugin API
 
-Plugins are .NET 8 class libraries that reference `Sequence.PluginSdk`. Sequence loads every DLL in the `plugins` folder next to `Sequence.exe` when it starts. The current API is **1.5**. New to plugins? [PLUGINS.md](PLUGINS.md) walks through a first one. `samples/RoughCutPlugin` is a complete working plugin to start from, and `samples/DuotonePlugin` shows a shader effect.
+Plugins are .NET 8 class libraries that reference `Sequence.PluginSdk`. Sequence loads every DLL in the `plugins` folder next to `Sequence.exe` when it starts. The current API is **1.6**. New to plugins? [PLUGINS.md](PLUGINS.md) walks through a first one. `samples/RoughCutPlugin` is a complete working plugin to start from, and `samples/DuotonePlugin` shows a shader effect.
 
 ## A minimal plugin
 
@@ -60,6 +60,8 @@ In the project file, reference the SDK without copying it, so the plugin always 
 | `RegisterImporter` | `IMediaImporter` | Extra file types in Import |
 | `RegisterEffect` | `IShaderEffect` | A picture effect in the inspector's effect list, drawn by the compositor in preview and export |
 | `RegisterEffect` | `IAudioEffect` | A sound effect in the inspector, the bus effects and the master, run by the mixer in preview and export |
+| `RegisterAudioModel` | `IAudioModel` | A choice under Isolate the voice. Runs once over a clip's whole sound in the background |
+| `RegisterMaskModel` | `IMaskModel` | A choice under Masks > Object. Runs once per frame when a mask is analysed |
 | `RegisterWorkspace` | `IWorkspaceDescriptor` | Workspace layouts, stored for future use |
 
 `WriteLog` adds a timestamped line to the log at the bottom of Plugins > Manage plugins, which keeps the last 500 lines. `PluginDataPath` is a folder where a plugin can keep its own files.
@@ -109,6 +111,43 @@ public sealed class Quieter : IAudioEffect
 ```
 
 `Samples` is interleaved stereo at 48 kHz. `Process` runs on the audio thread, so it mustn't block or allocate much. If it throws, that instance goes quiet and the rest of the mix carries on.
+
+## Your own models (API 1.6)
+
+Sequence has no AI built in. These two hooks are where you plug in a model you choose, for example an ONNX file run with `Microsoft.ML.OnnxRuntime` inside your plugin. Both run off the UI thread, and their results are cached on disk, so a slow model costs time once, not every time the clip plays.
+
+An `IMaskModel` gets one frame at a time, front to back from the frame the user clicked, and returns a byte per pixel, 0 for outside the subject and 255 for inside:
+
+```csharp
+public sealed class Subject : IMaskModel
+{
+    public string Id => "example.subject";
+    public string DisplayName => "Subject";
+
+    public Task<byte[]> SegmentAsync(MaskRequest Request, CancellationToken CancellationToken)
+    {
+        byte[] Mask = new byte[Request.Width * Request.Height];
+        // Request.Bgra holds the frame, four bytes a pixel. Request.HintX and HintY are where the user
+        // clicked, 0 to 1 across the frame, and Request.Previous is the mask you returned for the frame
+        // before, null on the first, so you can follow the subject as it moves.
+        return Task.FromResult(Mask);
+    }
+}
+```
+
+Frames are at most 384 pixels wide; the mask is scaled up with the clip, then feathered, inverted and limited to effects like any other mask. `Tolerance` carries the inspector's Range slider, from 0.02 to 1, for models that can use it.
+
+An `IAudioModel` gets a clip's whole sound and returns the cleaned-up version, the same length:
+
+```csharp
+public Task<float[]> ProcessAsync(float[] Samples, int SampleRate, int Channels, IProgress<double> Progress, CancellationToken CancellationToken)
+```
+
+`Samples` is interleaved stereo at 48 kHz. Sequence mixes your result with the original by the amount the user picks, and runs the dialogue leveller after it when that's on.
+
+## Connecting an AI app (MCP)
+
+`plugins/McpServer` is a small plugin that ships with Sequence and does nothing until you run **Start the MCP server for AI apps** from the command palette. Then it listens on `127.0.0.1` only, makes a new token, and opens a note with the address and a ready-made `claude mcp add` line. It speaks the Model Context Protocol's streamable HTTP transport, refuses requests without the token and requests from web pages, and offers eleven tools built on the API above: `read_project`, `add_marker`, `add_clip`, `add_text`, `move_clip`, `trim_clip`, `remove_clip`, `set_clip_property`, `add_keyframe`, `set_playhead` and `set_range`. Every edit is an ordinary undo step. It's deliberately small; copy it as a starting point if you want more tools.
 
 ## Reading and editing the project (API 1.3)
 
@@ -175,7 +214,7 @@ Scripts get `Args`, `Print`, `ProjectsIn(folder)`, `Open(path)`, `SaveAsync(proj
 
 ## Compatibility
 
-- Plugins built for API 1.0 to 1.4 still load: every member added since 1.0 has a default or is only used by plugins that ask for it.
+- Plugins built for API 1.0 to 1.5 still load: every member added since 1.0 has a default or is only used by plugins that ask for it.
 - New members are added in minor versions. Removing or changing a member would raise the major version, and plugins that set `MaximumApiVersion` can opt out ahead of time.
 - The UI smoke test loads the sample plugin, a broken DLL and a turned-off plugin on every run, and checks an edit that fails partway leaves the project unchanged.
 
@@ -183,6 +222,7 @@ Scripts get `Args`, `Print`, `ProjectsIn(folder)`, `Open(path)`, `SaveAsync(proj
 
 | API | Added |
 |---|---|
+| 1.6 | `IAudioModel` and `IMaskModel` for your own models |
 | 1.5 | `IAudioEffect` and `IAudioProcessor`; plugins unload when turned off |
 | 1.4 | `IShaderEffect`, keyframes and effects in edit sessions and snapshots |
 | 1.3 | `IPluginHost.Project` with snapshots and edit sessions, `MaximumApiVersion`, one load context per plugin, the plugin manager |

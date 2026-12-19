@@ -139,5 +139,7 @@ Sequence is licensed under the [AGPL-3.0](../LICENSE). A plugin runs in the same
 | Edit the timeline | [Reading and editing the project](PLUGIN_API.md#reading-and-editing-the-project-api-13) and [`samples/RoughCutPlugin`](../samples/RoughCutPlugin), which builds a rough cut from your markers |
 | Add a picture effect | [Shader effects](PLUGIN_API.md#shader-effects-api-14) and [`samples/DuotonePlugin`](../samples/DuotonePlugin) |
 | Add a sound effect | [Sound effects](PLUGIN_API.md#sound-effects-api-15) |
+| Use your own model for object masks or voice isolation | [Your own models](PLUGIN_API.md#your-own-models-api-16) |
+| Let an AI app drive Sequence | [Connecting an AI app](PLUGIN_API.md#connecting-an-ai-app-mcp) and [`plugins/McpServer`](../plugins/McpServer) |
 | Write a new export format | `IProjectExporter` in [What a plugin can register](PLUGIN_API.md#what-a-plugin-can-register) |
 | Automate without a plugin | [Scripts](PLUGIN_API.md#scripts) and [batch export](PLUGIN_API.md#batch-export) |

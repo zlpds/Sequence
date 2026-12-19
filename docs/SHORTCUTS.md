@@ -17,10 +17,18 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | Ctrl+Alt+Left / Right, Alt+Shift+Left / Right | Slip, slide a frame |
 | Ctrl+Left / Right, Ctrl+Shift+Left / Right | Trim the end, trim the start a frame |
 | Ctrl-drag an edge, Shift-drag an edge | Roll the cut, ripple trim |
-| Ctrl-drag a clip, Ctrl+Shift-drag a clip | Slip, slide |
+| Ctrl-drag a clip, Ctrl+Shift-drag a clip, Ctrl+Alt-drag a clip | Slip, slide, swap it onto another cut |
 | Shift+2, Shift+3 | Source viewer, timeline in the viewer |
 | I, O | Set the range (or the source's in and out in the source viewer) |
 | comma, full stop | Insert or overwrite the source at the playhead |
+| F11, Shift+F11, F12, Shift+F12, Shift+F10 | Replace, fit to fill, place on top, append, ripple overwrite |
+| F | Match frame: open the frame under the playhead in the source viewer |
+| Alt+V | Paste attributes from the copied clip |
+| Y, Alt+Y, Shift+Y | Select everything from the playhead on, up to the playhead, or from the playhead on this track |
+| Alt+W, Alt+Shift+W | Dynamic trim: J and L move the nearest cut, K sets it (roll or ripple) |
+| Ctrl+/, Ctrl+Shift+F | Loop playback, full-screen viewer |
+| Shift+4, 1 to 9, Alt+1 to 9 | Multicam angles in the viewer, cut to an angle, switch the shot without cutting |
+| Ctrl+Shift+G | Grab a still for the gallery |
 | ; and ' | Lift or extract the marked range |
 | Alt+M, N | Magnetic timeline on or off, snapping on or off |
 | Ctrl+R, Shift+F | Play the clip backwards, add a freeze frame |
@@ -35,7 +43,7 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | [ and ] | Previous or next keyframe on the selected clip |
 | Alt+T | Transcript: cut by deleting words, remove pauses, make captions |
 | Shift+F3, Ctrl+Shift+W | Graph editor, scopes |
-| Ctrl+Shift+O, Ctrl+Shift+R | Quick open a video, record a voiceover |
+| Ctrl+Shift+O, Ctrl+Shift+R, Ctrl+Alt+R | Quick open a video, record a voiceover, record ADR over the marked line |
 | Ctrl+, | Settings |
 
 ## On the timeline
@@ -50,6 +58,8 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | Right-click a transition or a clip | Choose the transition |
 
 The selected clip shows a row for each animated setting when the track is tall enough; otherwise all its keyframes share one row.
+
+Click a track's name (V1, A1) to send insert, overwrite and the other source edits to it. Right-click a track's header to make it duck under the others or bounce it to a new track.
 
 ## In the media pool
 
