@@ -149,6 +149,10 @@ Copy-Item (Join-Path $ProjectRoot "target\release\sequence_media_core.dll") $Out
 Copy-Item (Join-Path $ProjectRoot "THIRD_PARTY_NOTICES.md") $OutputPath -Force
 Copy-Item (Join-Path $ProjectRoot "LICENSE") (Join-Path $OutputPath "LICENSE.txt") -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $OutputPath "plugins") | Out-Null
+dotnet build (Join-Path $ProjectRoot "plugins\McpServer\McpServer.csproj") --configuration Release -p:Version=$BuildVersion --output (Join-Path $OutputPath "plugins\McpServer")
+if ($LASTEXITCODE -ne 0) {
+    throw "The MCP plugin did not build."
+}
 
 $ToolsPath = Join-Path $OutputPath "tools"
 New-Item -ItemType Directory -Force -Path $ToolsPath | Out-Null

@@ -25,6 +25,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
             "motion" => Task.Run(MotionChecks.Run),
             "edit" => Task.Run(EditChecks.Run),
             "workflow" => Task.Run(WorkflowChecks.Run),
+            "mcp" => McpChecks.RunAsync(),
             "interchange" => Task.Run(InterchangeChecks.Run),
             "speech" => SpeechChecks.RunAsync(FfmpegPath, Scratch),
             "text" => TextChecks.RunAsync(Scratch),
@@ -45,6 +46,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
 
 EditChecks.Run();
 WorkflowChecks.Run();
+await McpChecks.RunAsync();
 InterchangeChecks.Run();
 MotionChecks.Run();
 ProjectState Defaults = new();
