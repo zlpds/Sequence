@@ -51,12 +51,14 @@ public sealed class PluginService : IPluginHost
     private readonly List<IMediaImporter> ImportersValue = [];
     private readonly List<IEditorCommand> CommandsValue = [];
     private readonly List<IWorkspaceDescriptor> WorkspacesValue = [];
+    private static readonly List<IAudioModel> AudioModelsValue = [];
+    private static readonly List<IMaskModel> MaskModelsValue = [];
     private readonly List<string> LogValue = [];
     private readonly string SettingsPath;
     private readonly HashSet<string> Disabled;
     private IProjectAccess? ProjectValue;
 
-    public Version ApiVersion { get; } = new(1, 5);
+    public Version ApiVersion { get; } = new(1, 6);
     public string PluginDataPath { get; }
     public IReadOnlyList<ISequencePlugin> LoadedPlugins => LoadedPluginsValue;
     public IReadOnlyList<PluginRecord> Records => RecordsValue;
@@ -65,6 +67,28 @@ public sealed class PluginService : IPluginHost
     public IReadOnlyList<IMediaImporter> Importers => ImportersValue;
     public IReadOnlyList<IEditorCommand> Commands => CommandsValue;
     public IReadOnlyList<IWorkspaceDescriptor> Workspaces => WorkspacesValue;
+
+    public static IReadOnlyList<IAudioModel> AudioModels
+    {
+        get
+        {
+            lock (AudioModelsValue)
+            {
+                return [.. AudioModelsValue];
+            }
+        }
+    }
+
+    public static IReadOnlyList<IMaskModel> MaskModels
+    {
+        get
+        {
+            lock (MaskModelsValue)
+            {
+                return [.. MaskModelsValue];
+            }
+        }
+    }
     public IReadOnlyList<string> Log
     {
         get
@@ -144,6 +168,16 @@ public sealed class PluginService : IPluginHost
         ExportersValue.RemoveAll(Exporter => Exporter.GetType().Assembly == Owned);
         ImportersValue.RemoveAll(Importer => Importer.GetType().Assembly == Owned);
         WorkspacesValue.RemoveAll(Workspace => Workspace.GetType().Assembly == Owned);
+        lock (AudioModelsValue)
+        {
+            AudioModelsValue.RemoveAll(Model => Model.GetType().Assembly == Owned);
+        }
+
+        lock (MaskModelsValue)
+        {
+            MaskModelsValue.RemoveAll(Model => Model.GetType().Assembly == Owned);
+        }
+
         foreach (IEffectDescriptor Effect in EffectsValue.Where(Effect => Effect.GetType().Assembly == Owned))
         {
             Models.EffectCatalog.Unregister($"plugin:{Effect.Id}");
@@ -208,6 +242,22 @@ public sealed class PluginService : IPluginHost
     public void RegisterWorkspace(IWorkspaceDescriptor Workspace)
     {
         AddUnique(WorkspacesValue, Workspace, Item => Item.Id, "workspace");
+    }
+
+    public void RegisterAudioModel(IAudioModel Model)
+    {
+        lock (AudioModelsValue)
+        {
+            AddUnique(AudioModelsValue, Model, Item => Item.Id, "audio model");
+        }
+    }
+
+    public void RegisterMaskModel(IMaskModel Model)
+    {
+        lock (MaskModelsValue)
+        {
+            AddUnique(MaskModelsValue, Model, Item => Item.Id, "mask model");
+        }
     }
 
     public void WriteLog(string Message)
@@ -309,6 +359,16 @@ public sealed class PluginService : IPluginHost
             RemoveFrom(ImportersValue, Importers);
             RemoveFrom(CommandsValue, Commands);
             RemoveFrom(WorkspacesValue, Workspaces);
+            lock (AudioModelsValue)
+            {
+                AudioModelsValue.RemoveAll(Model => Model.GetType().Assembly == Plugin.GetType().Assembly);
+            }
+
+            lock (MaskModelsValue)
+            {
+                MaskModelsValue.RemoveAll(Model => Model.GetType().Assembly == Plugin.GetType().Assembly);
+            }
+
             Fail(Record, $"Couldn't start: {Exception.Message}");
         }
     }

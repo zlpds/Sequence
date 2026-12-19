@@ -301,6 +301,10 @@ public sealed class ProjectState : ObservableObject
 
     public List<string> Bins { get; set; } = [];
 
+    public List<Guid> Multicams { get; set; } = [];
+
+    public List<GradeStill> Stills { get; set; } = [];
+
     public ObservableCollection<TimelineMarker> Markers { get; set; } = [];
 
     public ObservableCollection<Track> Tracks
@@ -555,6 +559,9 @@ public sealed class Track : ObservableObject
     private bool MuteValue;
     private bool SoloValue;
     private bool LockedValue;
+    private bool TargetValue;
+    private bool DuckValue;
+    private double DuckDbValue = Config.DuckDb;
     private double MeterValue;
 
     public TrackKind Kind { get; set; }
@@ -707,6 +714,24 @@ public sealed class Track : ObservableObject
         set => SetField(ref LockedValue, value);
     }
 
+    public bool Target
+    {
+        get => TargetValue;
+        set => SetField(ref TargetValue, value);
+    }
+
+    public bool Duck
+    {
+        get => DuckValue;
+        set => SetField(ref DuckValue, value);
+    }
+
+    public double DuckDb
+    {
+        get => DuckDbValue;
+        set => SetField(ref DuckDbValue, Math.Clamp(value, Config.DuckDeepestDb, 0));
+    }
+
     [JsonIgnore]
     public double Meter
     {
@@ -807,6 +832,12 @@ public sealed class TimelineClip : ObservableObject
     private bool ReverseValue;
     private double HoldSecondsValue;
     private bool FrameBlendValue;
+    private bool OpticalFlowValue;
+    private int AngleValue;
+    private int AudioAngleValue = -1;
+    private double VoiceIsolationValue;
+    private string VoiceModelValue = "";
+    private bool DialogueLevelerValue;
     private bool PreservePitchValue = true;
     private double OpacityValue = 1;
     private double RotationValue;
@@ -1298,6 +1329,44 @@ public sealed class TimelineClip : ObservableObject
         get => FrameBlendValue;
         set => SetField(ref FrameBlendValue, value);
     }
+
+    public bool OpticalFlow
+    {
+        get => OpticalFlowValue;
+        set => SetField(ref OpticalFlowValue, value);
+    }
+
+    public int Angle
+    {
+        get => AngleValue;
+        set => SetField(ref AngleValue, Math.Max(0, value));
+    }
+
+    public int AudioAngle
+    {
+        get => AudioAngleValue;
+        set => SetField(ref AudioAngleValue, Math.Max(-1, value));
+    }
+
+    public double VoiceIsolation
+    {
+        get => VoiceIsolationValue;
+        set => SetField(ref VoiceIsolationValue, Math.Clamp(value, 0, 1));
+    }
+
+    public string VoiceModel
+    {
+        get => VoiceModelValue;
+        set => SetField(ref VoiceModelValue, value);
+    }
+
+    public bool DialogueLeveler
+    {
+        get => DialogueLevelerValue;
+        set => SetField(ref DialogueLevelerValue, value);
+    }
+
+    public string Original { get; set; } = "";
 
     public bool PreservePitch
     {

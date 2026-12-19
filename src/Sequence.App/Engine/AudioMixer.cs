@@ -87,6 +87,7 @@ internal sealed class AudioMixer : IDisposable
         }
 
         LastGain.Clear();
+        (DuckAmount, DuckHeld) = (0, 0);
     }
 
     public void Dispose()
@@ -192,9 +193,24 @@ internal sealed class AudioMixer : IDisposable
         ProjectState Shown = LiveProject?.Invoke() ?? Scene;
         List<Track> Tracks = Scene.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ToList();
         bool AnySolo = Tracks.Any(Track => (Live?.Invoke(Track) ?? Track).Solo);
+        bool Ducking = Tracks.Any(Track => Track.Duck);
+        if (Ducking)
+        {
+            Tracks = [.. Tracks.OrderBy(Track => Track.Duck)];
+            Grow(ref KeyBuffer, Length);
+            Array.Clear(KeyBuffer, 0, Length);
+        }
+
+        bool Keyed = false;
         Peaks.Clear();
         foreach (Track Track in Tracks)
         {
+            if (Track.Duck && !Keyed)
+            {
+                Keyed = true;
+                Listen(Frames);
+            }
+
             Track Controls = Live?.Invoke(Track) ?? Track;
             double Gain = Controls.GainWith(AnySolo);
             if (Gain <= 0)
@@ -214,6 +230,15 @@ internal sealed class AudioMixer : IDisposable
 
             Array.Copy(TrackBuffer, DryBuffer, Length);
             Balance(TrackBuffer, Frames, Track, Gain, Controls.Pan);
+            if (Ducking && !Track.Duck)
+            {
+                Add(KeyBuffer, TrackBuffer, Length, 1);
+            }
+            else if (Track.Duck)
+            {
+                Duck(TrackBuffer, Frames, Controls.DuckDb);
+            }
+
             Peaks[Track] = Peak(TrackBuffer, Length);
             foreach (TrackSend Send in Track.Sends)
             {
@@ -278,6 +303,40 @@ internal sealed class AudioMixer : IDisposable
         }
     }
 
+    private float[] KeyBuffer = [];
+    private float[] DuckCurve = [];
+    private double DuckAmount;
+    private double DuckHeld;
+
+    private void Listen(int Frames)
+    {
+        Grow(ref DuckCurve, Frames);
+        double Threshold = Track.DecibelsToGain(Config.DuckThresholdDb);
+        double Attack = 1 - Math.Exp(-1 / (Config.DuckAttackSeconds * Rate));
+        double Release = 1 - Math.Exp(-1 / (Config.DuckReleaseSeconds * Rate));
+        for (int Frame = 0; Frame < Frames; Frame++)
+        {
+            if (Math.Max(Math.Abs(KeyBuffer[Frame * 2]), Math.Abs(KeyBuffer[Frame * 2 + 1])) > Threshold)
+            {
+                DuckHeld = Config.DuckHoldSeconds * Rate;
+            }
+
+            double Want = DuckHeld-- > 0 ? 1 : 0;
+            DuckAmount += (Want - DuckAmount) * (Want > DuckAmount ? Attack : Release);
+            DuckCurve[Frame] = (float)DuckAmount;
+        }
+    }
+
+    private void Duck(float[] Buffer, int Frames, double Depth)
+    {
+        for (int Frame = 0; Frame < Frames; Frame++)
+        {
+            float Gain = (float)Math.Pow(10, Depth * DuckCurve[Frame] / 20);
+            Buffer[Frame * 2] *= Gain;
+            Buffer[Frame * 2 + 1] *= Gain;
+        }
+    }
+
     private float[] Bus(Guid Id, int Length)
     {
         if (!BusBuffers.TryGetValue(Id, out float[]? Buffer) || Buffer.Length < Length)
@@ -311,7 +370,8 @@ internal sealed class AudioMixer : IDisposable
             return;
         }
 
-        if (AudioCache.Source(Clip.Asset?.PcmPath ?? PcmFor(Clip.FilePath)) is not { } Source)
+        string? Treated = Clip.VoiceIsolation > 0 || Clip.DialogueLeveler ? AudioCache.Treated(Clip) : null;
+        if (AudioCache.Source(Treated ?? Clip.Asset?.PcmPath ?? PcmFor(Clip.FilePath)) is not { } Source)
         {
             return;
         }
@@ -677,6 +737,11 @@ internal sealed class AudioMixer : IDisposable
         foreach (string Source in Flat.EveryClip.Where(Clip => Clip.Kind == MediaKind.Audio).Select(Clip => Clip.FilePath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             await AudioCache.EnsureAsync(new MediaAsset { FilePath = Source, Kind = MediaKind.Audio });
+        }
+
+        foreach (TimelineClip Clip in Flat.EveryClip.Where(Clip => Clip.Kind == MediaKind.Audio && (Clip.VoiceIsolation > 0 || Clip.DialogueLeveler)))
+        {
+            await AudioCache.TreatedAsync(Clip);
         }
 
         return Flat;

@@ -95,7 +95,94 @@ internal static class AudioChecks
         CheckProcessor(Tone);
         CheckCompoundSpeed(Tone);
         await CheckMulticamAsync(await Make(Ffmpeg, Folder, "room.wav", "anoisesrc=color=pink:amplitude=0.3:duration=30", "volume='0.3+0.7*abs(sin(t*3))':eval=frame"));
+        CheckDucking(Tone, await Make(Ffmpeg, Folder, "line.wav", "aevalsrc='if(between(t,2,4),0.3*sin(2*PI*1000*t),0)|if(between(t,2,4),0.3*sin(2*PI*1000*t),0)':d=6", null));
+        await CheckCleanupAsync(Hiss, await Make(Ffmpeg, Folder, "uneven.wav", "aevalsrc='if(lt(t,3),0.03,0.4)*sin(2*PI*300*t)|if(lt(t,3),0.03,0.4)*sin(2*PI*300*t)':d=6", null));
+        await ProjectChecks.OnUi(() => CheckBounceAsync(Tone, Folder));
         Console.WriteLine("Audio checks passed");
+    }
+
+    private static void CheckDucking(MediaAsset Music, MediaAsset Line)
+    {
+        ProjectState Project = Scene(Clip(Music, 0, 0, 6));
+        Track Voice = new() { Name = "A2", Kind = TrackKind.Audio };
+        Voice.Clips.Add(Clip(Line, 0, 0, 6));
+        Project.Tracks.Add(Voice);
+        Project.Assets.Add(Line);
+        Track Bed = Project.Tracks[1];
+        Bed.Duck = true;
+        Bed.DuckDb = -15;
+        float[] Mix = Render(Project, 0, 6);
+        double Clear = Amplitude(Mix, 0.5, 1.5, 440);
+        double Under = Amplitude(Mix, 2.5, 3.5, 440);
+        double Back = Amplitude(Mix, 5.2, 5.9, 440);
+        Check(Math.Abs(Clear - 0.5) < 0.03 && Math.Abs(Under - 0.5 * Math.Pow(10, -15 / 20.0)) < 0.03 && Math.Abs(Back - 0.5) < 0.05 && Math.Abs(Amplitude(Mix, 2.5, 3.5, 1000) - 0.3) < 0.03,
+            $"Music marked to duck should drop 15 dB under the voice and come back after, got {Clear:0.000}, {Under:0.000} and {Back:0.000}");
+    }
+
+    private static async Task CheckCleanupAsync(MediaAsset Hiss, MediaAsset Uneven)
+    {
+        TimelineClip Noisy = Clip(Hiss, 0, 0, 4);
+        double Before = Rms(Render(Scene(Noisy), 1, 2));
+        Noisy.VoiceIsolation = 1;
+        Check(await AudioCache.TreatedAsync(Noisy) is { } Isolated && File.Exists(Isolated), "Voice isolation should process the sound in the background");
+        double After = Rms(Render(Scene(Noisy), 1, 2));
+        Check(After < Before * 0.3, $"Voice isolation should take hiss away, it went from {Before:0.0000} to {After:0.0000}");
+
+        Sequence.App.Services.PluginService Host = new(Path.Combine(Path.GetTempPath(), $"SequenceModels-{Guid.NewGuid():N}"));
+        Host.RegisterAudioModel(new Halver());
+        TimelineClip Modelled = Clip(Hiss, 0, 0, 4);
+        (Modelled.VoiceIsolation, Modelled.VoiceModel) = (1, "smoke.halver");
+        await AudioCache.TreatedAsync(Modelled);
+        double Halved = Rms(Render(Scene(Modelled), 1, 2));
+        Check(Math.Abs(Halved - Before / 2) < Before * 0.05, $"A voice model from a plugin should process the sound, got {Halved:0.0000} against {Before / 2:0.0000}");
+
+        TimelineClip Levelled = Clip(Uneven, 0, 0, 6);
+        double Spread = Rms(Render(Scene(Levelled), 4, 1.5)) / Rms(Render(Scene(Levelled), 1, 1.5));
+        Levelled.DialogueLeveler = true;
+        await AudioCache.TreatedAsync(Levelled);
+        double Evened = Rms(Render(Scene(Levelled), 4, 1.5)) / Rms(Render(Scene(Levelled), 1, 1.5));
+        Check(Spread > 10 && Evened < Spread / 3, $"The dialogue leveller should bring quiet and loud parts closer, the gap went from {Spread:0.0}x to {Evened:0.0}x");
+    }
+
+    private static async Task CheckBounceAsync(MediaAsset Tone, string Folder)
+    {
+        Sequence.App.ViewModels.MainViewModel Editor = new();
+        Editor.Project.Assets.Add(Tone);
+        TimelineClip Played = Clip(Tone, 0, 0, 2);
+        Played.Volume = 0.5;
+        Editor.Project.Tracks[1].Clips.Add(Played);
+        Editor.NotifyTimelineChanged();
+        double Before = Rms(Render(Editor.Project, 0.5, 1));
+        await Editor.BounceTrackAsync(Editor.Project.Tracks[1], Path.Combine(Folder, "Bounces"));
+        List<Track> Lanes = Editor.Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ToList();
+        double After = Rms(Render(Editor.Project, 0.5, 1));
+        Check(Lanes.Count == 2 && Lanes[0].Mute && Lanes[1].Clips.Count == 1 && Math.Abs(After - Before) < 0.01,
+            $"Bouncing a track should put the same sound on a new track and mute the original, got {After:0.000} against {Before:0.000}");
+    }
+
+    private sealed class Halver : Sequence.PluginSdk.IAudioModel
+    {
+        public string Id => "smoke.halver";
+        public string DisplayName => "Halver";
+
+        public Task<float[]> ProcessAsync(float[] Samples, int SampleRate, int Channels, IProgress<double> Progress, CancellationToken CancellationToken) =>
+            Task.FromResult(Samples.Select(Sample => Sample / 2).ToArray());
+    }
+
+    private static double Amplitude(float[] Samples, double From, double To, double Frequency)
+    {
+        double Real = 0;
+        double Imaginary = 0;
+        int First = (int)(From * Rate);
+        int Last = (int)(To * Rate);
+        for (int Frame = First; Frame < Last; Frame++)
+        {
+            double Phase = 2 * Math.PI * Frequency * Frame / Rate;
+            Real += Samples[Frame * 2] * Math.Cos(Phase);
+            Imaginary += Samples[Frame * 2] * Math.Sin(Phase);
+        }
+
+        return 2 * Math.Sqrt(Real * Real + Imaginary * Imaginary) / (Last - First);
     }
 
     private static async Task CheckMulticamAsync(MediaAsset Room)

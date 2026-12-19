@@ -210,7 +210,7 @@ public sealed class PlaybackEngine : IDisposable
 
         if (ViewModel.ViewerTime >= ViewModel.ViewerDuration - 0.01)
         {
-            ViewModel.ViewerTime = 0;
+            ViewModel.ViewerTime = ViewModel.Loop ? ViewModel.LoopSpan.From : 0;
             Restarted = true;
         }
 
@@ -236,6 +236,7 @@ public sealed class PlaybackEngine : IDisposable
         WaitingForVideo = false;
         ViewModel.ViewerTime = Math.Min(ViewModel.ViewerDuration, Clock.Pause());
         Sound?.Stop();
+        ViewModel.ApplyDynamicTrim();
         LastPlayhead = ViewModel.ViewerTime;
         LastSignature = 0;
     }
@@ -295,7 +296,7 @@ public sealed class PlaybackEngine : IDisposable
     {
         get
         {
-            ProjectState Viewer = ViewerProject;
+            ProjectState Viewer = ViewModel.MulticamView && !ViewModel.SourceMode ? ViewModel.Project : ViewerProject;
             if (Viewer != ViewModel.Project || !Viewer.AllClips.Any(Clip => Clip.Kind == MediaKind.Sequence))
             {
                 return Viewer;
@@ -311,13 +312,28 @@ public sealed class PlaybackEngine : IDisposable
         }
     }
 
+    private ProjectState? GridCache;
+    private (int Version, Guid Clip) GridFor;
+
     private ProjectState ViewerProject
     {
         get
         {
             if (!ViewModel.SourceMode)
             {
-                return ViewModel.Project;
+                if (!ViewModel.MulticamView)
+                {
+                    return ViewModel.Project;
+                }
+
+                (int, Guid) Key = (ViewModel.TimelineVersion, ViewModel.MulticamAt(ViewModel.PlayheadSeconds)?.SequenceId ?? Guid.Empty);
+                if (GridFor != Key)
+                {
+                    GridFor = Key;
+                    GridCache = ViewModel.MulticamGrid();
+                }
+
+                return GridCache ?? ViewModel.Project;
             }
 
             if (SourceCache is null || SourceCacheAsset != ViewModel.SourceAsset)
@@ -390,7 +406,12 @@ public sealed class PlaybackEngine : IDisposable
             }
 
             double Time = Clock.Position;
-            if (Clock.Rate < 0 && Time <= 0)
+            (double LoopFrom, double LoopTo) = ViewModel.Loop ? ViewModel.LoopSpan : default;
+            if (ViewModel.Loop && Clock.Rate > 0 && Time >= LoopTo && LoopTo - LoopFrom > Config.MinimumClipSeconds)
+            {
+                ViewModel.ViewerTime = LoopFrom;
+            }
+            else if (Clock.Rate < 0 && Time <= 0)
             {
                 ViewModel.ViewerTime = 0;
                 Pause();
@@ -575,9 +596,11 @@ public sealed class PlaybackEngine : IDisposable
         return ((int)Math.Round(Project.CanvasWidth * Scale / 2) * 2, (int)Math.Round(Project.CanvasHeight * Scale / 2) * 2);
     }
 
+    public Window? FullScreen { get; set; }
+
     private double AutoScale(ProjectState Project)
     {
-        if (Screen is null || PresentationSource.FromVisual(Screen) is not { } Source || !Screen.IsVisible)
+        if (FullScreen is not null || Screen is null || PresentationSource.FromVisual(Screen) is not { } Source || !Screen.IsVisible)
         {
             return 1;
         }

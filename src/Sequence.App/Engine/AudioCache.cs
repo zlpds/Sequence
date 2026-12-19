@@ -84,17 +84,19 @@ internal static class AudioCache
         }, TaskScheduler.Default);
     }
 
-    private static async Task<string?> DecodeAsync(string Source, string Target)
+    private static Task<string?> DecodeAsync(string Source, string Target) => DecodeAsync(["-i", Source, "-map", "0:a:0", "-vn"], "aresample=async=1:first_pts=0", Target, File.Exists(Source));
+
+    private static async Task<string?> DecodeAsync(string[] Input, string Filter, string Target, bool Present = true, string? Folder = null)
     {
-        if (FfmpegExportService.FindFfmpeg() is not { } Ffmpeg || !File.Exists(Source))
+        if (FfmpegExportService.FindFfmpeg() is not { } Ffmpeg || !Present)
         {
             return null;
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
         string Partial = $"{Target}.part";
-        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true };
-        foreach (string Argument in new[] { "-v", "error", "-y", "-i", Source, "-map", "0:a:0", "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar", "48000", "-f", "f32le", Partial })
+        ProcessStartInfo Start = new(Ffmpeg) { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = Folder ?? "" };
+        foreach (string Argument in (string[])["-v", "error", "-y", .. Input, "-af", Filter, "-ac", "2", "-ar", "48000", "-f", "f32le", Partial])
         {
             Start.ArgumentList.Add(Argument);
         }
@@ -111,6 +113,80 @@ internal static class AudioCache
 
         File.Move(Partial, Target, true);
         return Target;
+    }
+
+    private readonly record struct Treatment(string FilePath, double Isolation, string Model, bool Leveler);
+
+    private static readonly ConcurrentDictionary<Treatment, Lazy<Task<string?>>> Treating = new();
+
+    public static string? Treated(TimelineClip Clip)
+    {
+        Task<string?> Work = TreatedAsync(Clip);
+        return Work.IsCompletedSuccessfully ? Work.Result : null;
+    }
+
+    public static Task<string?> TreatedAsync(TimelineClip Clip)
+    {
+        Treatment Key = new(Clip.FilePath, Math.Round(Clip.VoiceIsolation, 2), Clip.VoiceIsolation > 0 ? Clip.VoiceModel : "", Clip.DialogueLeveler);
+        return Treating.GetOrAdd(Key, Made => new Lazy<Task<string?>>(() => Task.Run(() => TreatAsync(Made)))).Value;
+    }
+
+    private static async Task<string?> TreatAsync(Treatment Key)
+    {
+        string Stamp = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes($"{Key.Isolation:0.00}|{Key.Model}|{Key.Leveler}")))[..12];
+        string Target = MediaImportService.CachePathFor(Key.FilePath, MediaImportService.AudioFolder, $".{Stamp}.f32");
+        if (File.Exists(Target))
+        {
+            return Target;
+        }
+
+        string Leveler = Key.Leveler ? $",{Config.LevelerFilter}" : "";
+        if (Key.Model.Length > 0 && Services.PluginService.AudioModels.FirstOrDefault(Model => Model.Id == Key.Model) is { } Model)
+        {
+            if (await EnsureAsync(new MediaAsset { FilePath = Key.FilePath, Kind = MediaKind.Audio }) is not { } Dry)
+            {
+                return null;
+            }
+
+            float[] Samples = new float[new FileInfo(Dry).Length / sizeof(float)];
+            using (FileStream Reading = File.OpenRead(Dry))
+            {
+                Reading.ReadExactly(System.Runtime.InteropServices.MemoryMarshal.AsBytes(Samples.AsSpan()));
+            }
+
+            float[] Wet;
+            try
+            {
+                Wet = await Model.ProcessAsync(Samples, Rate, Channels, new Progress<double>(), CancellationToken.None);
+            }
+            catch (Exception Error)
+            {
+                Trace.WriteLine($"Voice model {Model.Id} stopped: {Error.Message}");
+                return null;
+            }
+
+            float Amount = (float)Key.Isolation;
+            for (int Index = 0; Index < Math.Min(Samples.Length, Wet.Length); Index++)
+            {
+                Samples[Index] = Samples[Index] * (1 - Amount) + Wet[Index] * Amount;
+            }
+
+            string Mixed = Key.Leveler ? $"{Target}.wet" : $"{Target}.part";
+            await File.WriteAllBytesAsync(Mixed, System.Runtime.InteropServices.MemoryMarshal.AsBytes(Samples.AsSpan()).ToArray());
+            if (!Key.Leveler)
+            {
+                File.Move(Mixed, Target, true);
+                return Target;
+            }
+
+            string? Leveled = await DecodeAsync(["-f", "f32le", "-ar", "48000", "-ac", "2", "-i", Mixed], Config.LevelerFilter, Target);
+            File.Delete(Mixed);
+            return Leveled;
+        }
+
+        string Isolate = Key.Isolation > 0 ? $",arnndn=m={Config.VoiceModelFile}:mix={Key.Isolation.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}" : "";
+        return await DecodeAsync(["-i", Key.FilePath, "-map", "0:a:0", "-vn"], $"aresample=async=1:first_pts=0,aresample=48000{Isolate}{Leveler}", Target, File.Exists(Key.FilePath),
+            Path.Combine(AppContext.BaseDirectory, "Models"));
     }
 
     public static float[] Peaks(PcmSource Source)

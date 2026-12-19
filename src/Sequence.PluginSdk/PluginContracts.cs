@@ -20,6 +20,8 @@ public interface IPluginHost
     void RegisterImporter(IMediaImporter Importer);
     void RegisterCommand(IEditorCommand Command);
     void RegisterWorkspace(IWorkspaceDescriptor Workspace);
+    void RegisterAudioModel(IAudioModel Model) => throw new NotSupportedException();
+    void RegisterMaskModel(IMaskModel Model) => throw new NotSupportedException();
     void WriteLog(string Message);
     IProjectAccess Project { get; }
 }
@@ -159,6 +161,24 @@ public interface IAudioProcessor : IDisposable
 {
     void Process(Span<float> Samples, int Frames, IReadOnlyDictionary<string, double> Values);
 }
+
+public interface IAudioModel
+{
+    string Id { get; }
+    string DisplayName { get; }
+    string Description => "";
+    Task<float[]> ProcessAsync(float[] Samples, int SampleRate, int Channels, IProgress<double> Progress, CancellationToken CancellationToken);
+}
+
+public interface IMaskModel
+{
+    string Id { get; }
+    string DisplayName { get; }
+    string Description => "";
+    Task<byte[]> SegmentAsync(MaskRequest Request, CancellationToken CancellationToken);
+}
+
+public sealed record MaskRequest(byte[] Bgra, int Width, int Height, double HintX, double HintY, double Tolerance, byte[]? Previous);
 
 public sealed record EffectParameter(
     string Id,

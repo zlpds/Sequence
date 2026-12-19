@@ -148,6 +148,7 @@ internal static class LookChecks
 
         await CheckTrackingAsync(Ffmpeg, Folder);
         CheckSharing();
+        await CheckOpticalFlowAsync(Ffmpeg, Folder);
 
         string Output = Path.Combine(Folder, "looks.mp4");
         Stopwatch Timer = Stopwatch.StartNew();
@@ -186,6 +187,30 @@ internal static class LookChecks
         double[] Found = Corrections.Select(Item => Item.X * 600).ToArray();
         double Match = Correlation(Expected, Found);
         Check(Match > 0.9, $"Stabilizing should counter the shake, the correction only matches it by {Match:0.00}");
+    }
+
+    private static async Task CheckOpticalFlowAsync(string Ffmpeg, string Folder)
+    {
+        string Background = Path.Combine(Folder, "flow-background.png");
+        string Patch = Path.Combine(Folder, "flow-patch.png");
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", $"color=c=0x606060:s={Width}x{Height}", "-frames:v", "1", Background);
+        await Run(Ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc=s=60x60", "-frames:v", "1", Patch);
+        List<MediaAsset> Assets = [];
+        foreach (int Rate in new[] { 10, 40 })
+        {
+            string Output = Path.Combine(Folder, $"flow-{Rate}.mp4");
+            await Run(Ffmpeg, "-y", "-framerate", $"{Rate}", "-loop", "1", "-i", Background, "-framerate", $"{Rate}", "-loop", "1", "-i", Patch, "-filter_complex", "[0][1]overlay=x='30+t*120':y=60,format=yuv420p",
+                "-t", "2", "-r", $"{Rate}", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", Output);
+            MediaAsset Asset = new() { FilePath = Output, Name = Path.GetFileName(Output), Kind = MediaKind.Video };
+            await MediaImportService.ProbeAsync(Asset);
+            Assets.Add(Asset);
+        }
+
+        TimelineClip Slowed(bool Flow) => new() { Asset = Assets[0], AssetId = Assets[0].Id, FilePath = Assets[0].FilePath, Kind = MediaKind.Video, OutPoint = 2, Speed = 0.25, FrameBlend = !Flow, OpticalFlow = Flow };
+        byte[] Want = Render(Canvas(new TimelineClip { Asset = Assets[1], AssetId = Assets[1].Id, FilePath = Assets[1].FilePath, Kind = MediaKind.Video, OutPoint = 2 }), 1.051);
+        double Blended = Difference(Want, Render(Canvas(Slowed(false)), 4.2));
+        double Flowed = Difference(Want, Render(Canvas(Slowed(true)), 4.2));
+        Check(Flowed < Blended * 0.6, $"Optical flow should draw the in-between frame much closer to the real one than blending, the error is {Flowed:0.00} against {Blended:0.00}");
     }
 
     private static void CheckSharing()

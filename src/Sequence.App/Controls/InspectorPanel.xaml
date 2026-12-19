@@ -729,9 +729,33 @@
                         </Grid>
                         <CheckBox Content="Play backwards" IsChecked="{Binding SelectedClip.Reverse}" Margin="0,8,0,0" />
                         <CheckBox Content="Blend frames when slowed down or ramped" IsChecked="{Binding SelectedClip.FrameBlend}" Margin="0,6,0,0" Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}" />
+                        <CheckBox Content="Optical flow: draw the frames in between" IsChecked="{Binding SelectedClip.OpticalFlow}" Margin="0,6,0,0" Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}"
+                                  ToolTip="Tracks how each part of the picture moves and draws new frames in between. Smoother slow motion than blending, and the graphics card does the work" />
                         <CheckBox Content="Keep the pitch when the speed changes" IsChecked="{Binding SelectedClip.PreservePitch}" Margin="0,6,0,0" Visibility="{Binding IsAudioSelected, Converter={StaticResource BooleanToVisibility}}" />
                         <Button Content="Add a freeze frame at the playhead" HorizontalAlignment="Left" Padding="10,0" Height="26" Margin="0,8,0,0" Click="FreezeClick"
                                 Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}" />
+</StackPanel>
+</Expander>
+<Expander Style="{StaticResource Fold}" IsExpanded="True" Visibility="{Binding IsMulticamSelected, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Multicam">
+<Expander.Header><DockPanel><TextBlock Text="Multicam" /></DockPanel></Expander.Header>
+<StackPanel>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Picture" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding AngleNames}" SelectedIndex="{Binding SelectedAngle}" AutomationProperties.Name="Picture angle" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Sound" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding SoundAngleNames}" SelectedIndex="{Binding SelectedSoundAngle}" AutomationProperties.Name="Sound angle" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" Text="Press 1 to 9, even while playing, to cut to an angle. Alt and a number switches this shot without cutting. The Multicam button above the viewer shows every angle." />
 </StackPanel>
 </Expander>
 <Expander Style="{StaticResource Fold}" Visibility="{Binding IsVisualSelected, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Transition in">
@@ -897,6 +921,27 @@
                                 <local:KeyframeButton Grid.Column="3" Tag="LowPassHz" Click="KeyframeToggleClick" />
                             </Grid>
                             <TextBlock Style="{StaticResource Hint}" Margin="64,2,0,4" Text="0 Hz leaves a filter off." />
+                            <CheckBox Content="Isolate the voice" IsChecked="{Binding VoiceIsolated}" Margin="64,6,0,2"
+                                      ToolTip="Takes out music, wind, traffic and room noise and keeps the voice. Runs once in the background, then plays straight from the result" />
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding VoiceIsolated}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Amount" Style="{StaticResource FieldLabel}" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding IsolationChoices}" SelectedItem="{Binding IsolationAmount}" AutomationProperties.Name="Voice isolation amount" />
+                            </Grid>
+                            <Grid Style="{StaticResource Row}" IsEnabled="{Binding VoiceIsolated}" Visibility="{Binding HasVoiceModels, Converter={StaticResource BooleanToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Model" Style="{StaticResource FieldLabel}" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding VoiceModels}" DisplayMemberPath="Name" SelectedValuePath="Id" SelectedValue="{Binding SelectedClip.VoiceModel}" AutomationProperties.Name="Voice model" />
+                            </Grid>
+                            <CheckBox Content="Level the dialogue" IsChecked="{Binding SelectedClip.DialogueLeveler}" Margin="64,6,0,2"
+                                      ToolTip="Brings quiet and loud lines to the same level, slowly enough that it doesn't pump" />
+                            <TextBlock Style="{StaticResource Hint}" Margin="64,0,0,4" Text="{Binding VoiceStatus}" Visibility="{Binding HasVoiceStatus, Converter={StaticResource BooleanToVisibility}}" />
                             <CheckBox Content="Noise gate" IsChecked="{Binding SelectedClip.NoiseGate}" Margin="64,6,0,2" />
                             <Grid Style="{StaticResource Row}" IsEnabled="{Binding SelectedClip.NoiseGate}">
                                 <Grid.ColumnDefinitions>

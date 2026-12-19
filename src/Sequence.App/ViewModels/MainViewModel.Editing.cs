@@ -20,7 +20,8 @@ public sealed partial class MainViewModel
         .. AnimatableProperties, "Fit", "Transition", "TransitionSeconds", "FadeInSeconds", "FadeOutSeconds", "CrossfadeSeconds", "CrossfadeCurve",
         "NoiseGate", "NoiseGateThresholdDb", "Compressor", "CompressorThresholdDb", "CompressorRatio", "CompressorAttackMs", "CompressorReleaseMs",
         "CompressorMakeupDb", "Limiter", "LimiterCeilingDb", "FontFamily", "TextColor", "TextBold", "TextItalic", "TextAlignment", "TextBackground",
-        "TextBackgroundColor", "TextBackgroundOpacity", "TextPadding", "TextOutline", "Outline", "Reverse", "FrameBlend", "PreservePitch"
+        "TextBackgroundColor", "TextBackgroundOpacity", "TextPadding", "TextOutline", "Outline", "Reverse", "FrameBlend", "PreservePitch", "OpticalFlow",
+        "VoiceIsolation", "VoiceModel", "DialogueLeveler"
     ];
 
     private readonly HashSet<TimelineClip> SelectionSet = [];
@@ -156,6 +157,12 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(IsSelectionEditable));
             OnPropertyChanged(nameof(SelectedAnimation));
             OnPropertyChanged(nameof(IsTimedSelected));
+            OnPropertyChanged(nameof(IsMulticamSelected));
+            OnPropertyChanged(nameof(AngleNames));
+            OnPropertyChanged(nameof(SoundAngleNames));
+            OnPropertyChanged(nameof(SelectedAngle));
+            OnPropertyChanged(nameof(SelectedSoundAngle));
+            RefreshVoice();
         }
 
         OnPropertyChanged(nameof(SelectionCount));
@@ -501,15 +508,22 @@ public sealed partial class MainViewModel
             return;
         }
 
+        List<Track> Sources = [.. Inner];
+        if (IsMulticam(Compound))
+        {
+            int Heard = Compound.AudioAngle >= 0 ? Compound.AudioAngle : Compound.Angle;
+            Sources = [.. AngleTracks(Inner).Skip(Compound.Angle).Take(1), .. SoundAngles(Inner).Skip(Heard).Take(1)];
+        }
+
         Checkpoint(() =>
         {
             TrackOf(Compound).Clips.Remove(Compound);
             List<TimelineClip> Placed = [];
-            foreach (Track Source in Inner)
+            foreach (Track Source in Sources)
             {
                 Track Target = Source.Kind == TrackKind.Video
-                    ? Project.Tracks.Where(Track => Track.Kind == TrackKind.Video).Reverse().ElementAtOrDefault(Inner.Where(Track => Track.Kind == TrackKind.Video).Reverse().ToList().IndexOf(Source)) ?? AddTrack(TrackKind.Video)
-                    : Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ElementAtOrDefault(Inner.Where(Track => Track.Kind == TrackKind.Audio).ToList().IndexOf(Source)) ?? AddTrack(TrackKind.Audio);
+                    ? Project.Tracks.Where(Track => Track.Kind == TrackKind.Video).Reverse().ElementAtOrDefault(Sources.Where(Track => Track.Kind == TrackKind.Video).Reverse().ToList().IndexOf(Source)) ?? AddTrack(TrackKind.Video)
+                    : Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ElementAtOrDefault(Sources.Where(Track => Track.Kind == TrackKind.Audio).ToList().IndexOf(Source)) ?? AddTrack(TrackKind.Audio);
                 foreach (TimelineClip Clip in Source.Clips.Where(Clip => Clip.End > Compound.InPoint && Clip.Start < Compound.OutPoint))
                 {
                     TimelineClip Piece = Clip.Clone();
@@ -537,6 +551,8 @@ public sealed partial class MainViewModel
                 {
                     Project.Sequences.Remove(Unused);
                 }
+
+                Project.Multicams.Remove(Compound.SequenceId);
             }
 
             Select(Placed, null);
@@ -701,7 +717,23 @@ public sealed partial class MainViewModel
         DeleteSelected(Close);
     }
 
-    public void PlaceFromSource(bool Insert)
+    public Track TargetVideo => VideoTracks.FirstOrDefault(Track => Track.Target) ?? VideoTrack(0);
+
+    public Track TargetAudio => AudioTracks.FirstOrDefault(Track => Track.Target) ?? AudioTrack(0);
+
+    public void SetTarget(Track Chosen)
+    {
+        Checkpoint(() =>
+        {
+            foreach (Track Track in Project.Tracks.Where(Track => Track.Kind == Chosen.Kind))
+            {
+                Track.Target = Track == Chosen;
+            }
+        });
+        Status = $"Source edits go to {Chosen.Name} now";
+    }
+
+    public void PlaceFromSource(SourceEdit Edit)
     {
         if (SourceAsset is not { } Asset || Asset.IsMissing)
         {
@@ -709,41 +741,318 @@ public sealed partial class MainViewModel
             return;
         }
 
-        double SourceIn = Asset.Kind == MediaKind.Image ? 0 : Asset.MarkIn ?? 0;
-        double SourceOut = Asset.Kind == MediaKind.Image ? Config.DefaultImageSeconds : Asset.MarkOut ?? Asset.Duration;
-        double At = Project.RangeIn ?? PlayheadSeconds;
-        if (Project.RangeIn is { } RangeIn && Project.RangeOut is { } RangeOut && Asset.MarkOut is null && Asset.Kind != MediaKind.Image)
-        {
-            SourceOut = Math.Min(Asset.Duration, SourceIn + RangeOut - RangeIn);
-        }
-
-        double Length = SourceOut - SourceIn;
-        if (Length < Config.MinimumClipSeconds)
-        {
-            Status = "The source in and out are too close together";
-            return;
-        }
-
-        Track Target = Asset.Kind == MediaKind.Audio ? AudioTrack(0) : VideoTrack(0);
+        bool Still = Asset.Kind == MediaKind.Image;
+        double SourceIn = Still ? 0 : Asset.MarkIn ?? 0;
+        double SourceOut = Still ? Config.DefaultImageSeconds : Asset.MarkOut ?? Asset.Duration;
+        Track Target = Asset.Kind == MediaKind.Audio ? TargetAudio : TargetVideo;
+        Track SoundTarget = TargetAudio;
         if (Target.Locked)
         {
             Status = $"Unlock {Target.Name} to edit into it";
             return;
         }
 
+        double At = Project.RangeIn ?? PlayheadSeconds;
+        double Speed = 1;
+        TimelineClip? Under = ClipAt(Target, PlayheadSeconds);
+        if (Edit is SourceEdit.Replace or SourceEdit.RippleOverwrite)
+        {
+            if (Under is null || !CanEdit(Under))
+            {
+                Status = $"Put the playhead over a clip on {Target.Name} to replace it";
+                return;
+            }
+
+            At = Under.Start;
+            if (Edit == SourceEdit.Replace)
+            {
+                SourceIn = Still || Asset.MarkIn is not null ? SourceIn : Math.Max(0, SourcePlayhead - (PlayheadSeconds - Under.Start));
+                SourceOut = Still ? Under.Duration : Math.Min(Asset.Duration, SourceIn + Under.Duration);
+            }
+        }
+        else if (Project.RangeIn is { } RangeIn && Project.RangeOut is { } RangeOut && !Still)
+        {
+            if (Edit == SourceEdit.FitToFill)
+            {
+                Speed = Math.Clamp((SourceOut - SourceIn) / (RangeOut - RangeIn), Config.MinimumSpeed, Config.MaximumSpeed);
+            }
+            else if (Asset.MarkOut is null)
+            {
+                SourceOut = Math.Min(Asset.Duration, SourceIn + RangeOut - RangeIn);
+            }
+        }
+        else if (Edit == SourceEdit.FitToFill)
+        {
+            Status = "Mark a range on the timeline with I and O to fit the source into it";
+            return;
+        }
+
+        double Length = (SourceOut - SourceIn) / Speed;
+        if (Length < Config.MinimumClipSeconds)
+        {
+            Status = "The source in and out are too close together";
+            return;
+        }
+
+        if (Edit == SourceEdit.Append)
+        {
+            At = new[] { Target, SoundTarget }.SelectMany(Track => Track.Clips).Select(Clip => Clip.End).DefaultIfEmpty(0).Max();
+        }
+
         Checkpoint(() =>
         {
-            if (Insert)
+            if (Edit == SourceEdit.PlaceOnTop)
+            {
+                bool Free(Track Track) => !Track.Locked && !Track.Clips.Any(Clip => Clip.Start < At + Length && Clip.End > At);
+                Target = Asset.Kind == MediaKind.Audio
+                    ? AudioTracks.FirstOrDefault(Free) ?? AddTrack(TrackKind.Audio)
+                    : VideoTracks.SkipWhile(Track => Track != Target).FirstOrDefault(Free) ?? AddTrack(TrackKind.Video);
+                SoundTarget = AudioTracks.FirstOrDefault(Track => Track != Target && Free(Track)) ?? AddTrack(TrackKind.Audio);
+            }
+
+            TimelineClip? Replaced = null;
+            if (Under is not null && Edit is SourceEdit.Replace or SourceEdit.RippleOverwrite)
+            {
+                Replaced = Under;
+                List<TimelineClip> Gone = [Under, .. Partners(Under)];
+                SoundTarget = Gone.Where(Clip => Clip.Kind == MediaKind.Audio).Select(TrackOf).FirstOrDefault() ?? SoundTarget;
+                foreach (TimelineClip Clip in Gone)
+                {
+                    TrackOf(Clip).Clips.Remove(Clip);
+                }
+
+                if (Edit == SourceEdit.RippleOverwrite)
+                {
+                    ShiftAfter(Editable, Under.End, Length - Under.Duration);
+                }
+            }
+            else if (Edit == SourceEdit.Insert)
             {
                 InsertSpace(Editable, At, Length);
             }
 
-            TimelineClip Placed = PlaceClip(Asset, Target, At, SourceIn, SourceOut, true);
+            TimelineClip Placed = PlaceClip(Asset, Target, At, SourceIn, SourceOut, true, SoundTarget, Speed);
+            if (Replaced is not null)
+            {
+                CopyAttributes(Replaced, Placed, [PasteGroup.Transform, PasteGroup.Effects, PasteGroup.Masks, PasteGroup.Compositing]);
+            }
+
             Select([Placed], Placed);
         });
         PlayheadSeconds = At + Length;
-        Status = Insert ? $"Inserted {Asset.Name} and pushed the rest along" : $"Overwrote {Timecode.Short(Length)} with {Asset.Name}";
+        Status = Edit switch
+        {
+            SourceEdit.Insert => $"Inserted {Asset.Name} and pushed the rest along",
+            SourceEdit.Replace => $"Replaced the shot with {Asset.Name}",
+            SourceEdit.RippleOverwrite => $"Replaced the shot with {Asset.Name} and moved the rest to fit",
+            SourceEdit.FitToFill => $"Fitted {Asset.Name} into the range at {Speed:0.##}× speed",
+            SourceEdit.PlaceOnTop => $"Placed {Asset.Name} on {Target.Name}",
+            SourceEdit.Append => $"Added {Asset.Name} to the end of {Target.Name}",
+            _ => $"Overwrote {Timecode.Short(Length)} with {Asset.Name}"
+        };
     }
+
+    public void MatchFrame()
+    {
+        double Time = PlayheadSeconds;
+        TimelineClip? Clip = SelectedClip is { Asset: not null } Picked && Picked.Start <= Time && Picked.End > Time ? Picked
+            : Project.Tracks.Where(Track => !Track.Mute).Select(Track => ClipAt(Track, Time)).FirstOrDefault(Found => Found?.Asset is not null);
+        if (Clip?.Asset is not { } Asset)
+        {
+            Status = "Put the playhead over a clip to find its source frame";
+            return;
+        }
+
+        CurrentBin = Asset.Bin;
+        SelectedAsset = Asset;
+        Asset.MarkIn = Math.Min(Clip.InPoint, Clip.OutPoint);
+        Asset.MarkOut = Math.Max(Clip.InPoint, Clip.OutPoint);
+        SourcePlayhead = Clip.SourceTimeAt(Time - Clip.Start);
+        OnPropertyChanged(nameof(SourceRangeLabel));
+        Status = $"Matched {Clip.Name} at {Timecode.Short(SourcePlayhead)} in the source";
+    }
+
+    private static readonly Dictionary<PasteGroup, string[]> PasteProperties = new()
+    {
+        [PasteGroup.Transform] = ["Zoom", "Rotation", "OffsetX", "OffsetY", "Opacity", "AnchorX", "AnchorY", "Fit", "FocalX", "FocalY"],
+        [PasteGroup.Compositing] = ["Blend", "Matte", "MotionBlur", "Shutter"],
+        [PasteGroup.Speed] = ["Speed", "Reverse", "FrameBlend", "OpticalFlow", "PreservePitch"],
+        [PasteGroup.Fades] = ["FadeInSeconds", "FadeOutSeconds", "FadeInCurve", "FadeOutCurve"],
+        [PasteGroup.Sound] =
+        [
+            "Volume", "Pan", "LowEq", "MidEq", "HighEq", "HighPassHz", "LowPassHz", "NoiseGate", "NoiseGateThresholdDb", "Compressor", "CompressorThresholdDb",
+            "CompressorRatio", "CompressorAttackMs", "CompressorReleaseMs", "CompressorMakeupDb", "Limiter", "LimiterCeilingDb", "Room", "VoiceIsolation", "VoiceModel", "DialogueLeveler"
+        ],
+        [PasteGroup.Text] = typeof(TimelineClip).GetProperties().Select(Property => Property.Name)
+            .Where(Name => Name.StartsWith("Text", StringComparison.Ordinal) && Name != "Text" || Name is "FontFamily" or "FontSize" or "Outline").ToArray()
+    };
+
+    public bool CanPasteAttributes => Clipboard.Count > 0;
+
+    public void PasteAttributes(IReadOnlyCollection<PasteGroup> Groups)
+    {
+        List<TimelineClip> Targets = SelectionSet.Where(CanEdit).ToList();
+        if (Clipboard.Count == 0 || Targets.Count == 0 || Groups.Count == 0)
+        {
+            Status = Clipboard.Count == 0 ? "Copy a clip first, then select the clips to paste its attributes onto" : "Select the clips to paste onto";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Target in Targets)
+            {
+                TimelineClip From = Clipboard.Select(Item => Item.Clip).FirstOrDefault(Clip => Clip.Kind == Target.Kind) ?? Clipboard[0].Clip;
+                CopyAttributes(From, Target, Groups);
+                if (Groups.Contains(PasteGroup.Speed))
+                {
+                    Overwrite(TrackOf(Target), Target);
+                }
+            }
+        });
+        Status = $"Pasted {string.Join(", ", Groups.Select(Group => Controls.EnumLabelConverter.Words(Group).ToLowerInvariant()))} onto {Targets.Count} clip{(Targets.Count == 1 ? "" : "s")}";
+    }
+
+    internal static void CopyAttributes(TimelineClip From, TimelineClip To, IReadOnlyCollection<PasteGroup> Groups)
+    {
+        foreach (string Name in Groups.SelectMany(Group => PasteProperties.GetValueOrDefault(Group, [])))
+        {
+            PropertyInfo Property = typeof(TimelineClip).GetProperty(Name)!;
+            Property.SetValue(To, Property.GetValue(From));
+        }
+
+        if (Groups.Contains(PasteGroup.Effects))
+        {
+            To.Effects = new ObservableCollection<ClipEffect>(From.Effects.Select(Effect => Effect.Copy()));
+        }
+
+        if (Groups.Contains(PasteGroup.Masks))
+        {
+            To.Masks = new ObservableCollection<ClipMask>(From.Masks.Select(Mask => Mask.Copy()));
+        }
+
+        if (Groups.Contains(PasteGroup.Keyframes))
+        {
+            To.Animation = new ObservableCollection<PropertyKeyframe>(From.Animation.Where(Key => Key.Time <= To.Duration));
+            To.Expressions = new Dictionary<string, string>(From.Expressions);
+        }
+    }
+
+    public void SelectFrom(bool Forward, bool ThisTrack)
+    {
+        double Time = PlayheadSeconds;
+        Track? Only = ThisTrack ? SelectedClip is { } Clip ? TrackOf(Clip) : TargetVideo : null;
+        List<TimelineClip> Found = Editable.Where(Track => Only is null || Track == Only).SelectMany(Track => Track.Clips)
+            .Where(Clip => Forward ? Clip.End > Time + Config.EditPointTolerance : Clip.Start < Time - Config.EditPointTolerance).ToList();
+        Select(Found, null, !ThisTrack);
+        Status = Found.Count == 0 ? $"Nothing {(Forward ? "after" : "before")} the playhead" : $"Selected {Found.Count} clip{(Found.Count == 1 ? "" : "s")} {(Forward ? "from" : "up to")} the playhead";
+    }
+
+    public void SwapInto(TimelineClip Anchor, IReadOnlyList<(TimelineClip Clip, double OriginalStart)> Moved)
+    {
+        HashSet<TimelineClip> Moving = [.. Moved.Select(Item => Item.Clip)];
+        double Nearest = TrackOf(Anchor).Clips.Where(Clip => !Moving.Contains(Clip)).SelectMany(Clip => new[] { Clip.Start, Clip.End }).Append(0).MinBy(Cut => Math.Abs(Cut - Anchor.Start));
+        double Shift = Nearest - Anchor.Start;
+        foreach (TimelineClip Clip in Moving)
+        {
+            Clip.Start += Shift;
+        }
+
+        RippleMove(Moved);
+        Status = "Swapped the clip into its new place";
+    }
+
+    private (TimelineClip Left, TimelineClip Right, double Cut, bool Ripple)? Trimming;
+
+    public bool DynamicTrim => Trimming is not null;
+
+    public string DynamicTrimLabel => Trimming is { Ripple: true } ? "Ripple trim" : "Roll trim";
+
+    public void ToggleDynamicTrim(bool Ripple)
+    {
+        if (Trimming is not null)
+        {
+            Trimming = null;
+            OnPropertyChanged(nameof(DynamicTrim));
+            Status = "Left dynamic trim";
+            return;
+        }
+
+        double Time = PlayheadSeconds;
+        Track? Track = SelectedClip is { } Clip ? TrackOf(Clip) : TargetVideo;
+        TimelineClip[] Clips = [.. Track.Clips.OrderBy(Clip => Clip.Start)];
+        (TimelineClip Left, TimelineClip Right)? Nearest = Clips.Zip(Clips.Skip(1))
+            .Where(Pair => Math.Abs(Pair.First.End - Pair.Second.Start) < Config.EditPointTolerance * 10 && CanEdit(Pair.First))
+            .OrderBy(Pair => Math.Abs(Pair.First.End - Time))
+            .Select(Pair => ((TimelineClip, TimelineClip)?)(Pair.First, Pair.Second))
+            .FirstOrDefault();
+        if (Nearest is not { } Edit)
+        {
+            Status = "There's no cut on this track to trim";
+            return;
+        }
+
+        Trimming = (Edit.Left, Edit.Right, Edit.Left.End, Ripple);
+        PlayheadSeconds = Edit.Left.End;
+        OnPropertyChanged(nameof(DynamicTrim));
+        OnPropertyChanged(nameof(DynamicTrimLabel));
+        Status = $"{DynamicTrimLabel}: J and L play, K or space sets the cut where you stop";
+    }
+
+    public void ApplyDynamicTrim()
+    {
+        if (Trimming is not { } Edit || Math.Abs(PlayheadSeconds - Edit.Cut) < Config.EditPointTolerance)
+        {
+            return;
+        }
+
+        double Delta = PlayheadSeconds - Edit.Cut;
+        Checkpoint(() =>
+        {
+            if (Edit.Ripple)
+            {
+                double End = Edit.Left.End;
+                double Highest = Edit.Left.SourceLimit == double.MaxValue || Edit.Left.IsFrozen || Edit.Left.Reverse ? double.MaxValue : (Edit.Left.SourceLimit - Edit.Left.OutPoint) / Edit.Left.Speed;
+                Delta = Math.Clamp(Delta, Config.MinimumClipSeconds - Edit.Left.Duration, Highest);
+                foreach (TimelineClip Clip in Partners(Edit.Left).Prepend(Edit.Left))
+                {
+                    Clip.TrimTail(-Delta);
+                }
+
+                ShiftAfter(Editable, End, Delta, [Edit.Left, .. Partners(Edit.Left)]);
+            }
+            else
+            {
+                Delta = Roll(Edit.Left, Edit.Right, Delta);
+                foreach (TimelineClip Left in Partners(Edit.Left))
+                {
+                    if (Partners(Edit.Right).FirstOrDefault(Right => TrackOf(Right) == TrackOf(Left) && Math.Abs(Right.Start - Left.End) < Config.EditPointTolerance * 10) is { } Right)
+                    {
+                        Roll(Left, Right, Delta);
+                    }
+                }
+            }
+        });
+        Trimming = Edit with { Cut = Edit.Left.End };
+        PlayheadSeconds = Edit.Left.End;
+        Status = $"{DynamicTrimLabel}: moved the cut {Timecode.Short(Math.Abs(Delta))} {(Delta > 0 ? "later" : "earlier")}";
+    }
+
+    private bool LoopValue;
+
+    public bool Loop
+    {
+        get => LoopValue;
+        set
+        {
+            if (SetField(ref LoopValue, value))
+            {
+                Status = value ? HasRange ? "Looping the marked range" : "Looping the whole timeline" : "Loop off";
+            }
+        }
+    }
+
+    public (double From, double To) LoopSpan => HasRange && !SourceMode ? (Project.RangeIn!.Value, Project.RangeOut!.Value) : (0, ViewerDuration);
 
     public void MarkSource(bool In)
     {
@@ -1468,4 +1777,28 @@ public sealed class AnimatedValues(MainViewModel Owner) : INotifyPropertyChanged
     }
 
     public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+}
+
+public enum SourceEdit
+{
+    Insert,
+    Overwrite,
+    Replace,
+    FitToFill,
+    PlaceOnTop,
+    Append,
+    RippleOverwrite
+}
+
+public enum PasteGroup
+{
+    Transform,
+    Effects,
+    Masks,
+    Compositing,
+    Speed,
+    Fades,
+    Sound,
+    Text,
+    Keyframes
 }

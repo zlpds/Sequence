@@ -51,6 +51,28 @@ public static class Config
     public const double MaximumCrossfadeSeconds = 5;
     public const double MinimumFilterHz = 20;
     public const double MaximumFilterHz = 20_000;
+    public const double DuckDb = -15;
+    public const double DuckDeepestDb = -40;
+    public const double DuckThresholdDb = -38;
+    public const double DuckAttackSeconds = 0.04;
+    public const double DuckReleaseSeconds = 0.45;
+    public const double DuckHoldSeconds = 0.25;
+    public const string VoiceModelFile = "rnnoise-sh.rnnn";
+    public const string LevelerFilter = "speechnorm=e=12.5:r=0.0001:l=1";
+    public const double SceneThreshold = 10;
+    public const double SceneShortestSeconds = 0.4;
+    public const int FlowLevels = 4;
+    public const int FlowIterations = 3;
+    public const int FlowDownscale = 4;
+    public const double LiveCutSeconds = 0.25;
+    public const double PrerollSeconds = 3;
+    public const int CountdownBeeps = 3;
+    public const int StillWidth = 480;
+    public const int CacheSegmentPadFrames = 6;
+    public const double CacheHeavyMilliseconds = 20;
+    public const double CacheIdleSeconds = 2;
+    public const int MaskFrameLimit = 3000;
+    public const int McpPort = 47420;
 
     public const double VideoTrackHeight = 62;
     public const double AudioTrackHeight = 54;

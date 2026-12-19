@@ -159,6 +159,17 @@
                                     <MenuItem Header="Group with the track below" Click="GroupTrackClick" />
                                     <MenuItem Header="Leave its group" Click="UngroupTrackClick" />
                                     <MenuItem Header="Caption track" IsCheckable="True" IsChecked="{Binding IsCaptions, Mode=OneWay}" Click="CaptionTrackClick" />
+                                    <MenuItem Header="Send source edits here" Click="TrackTargetClick" />
+                                    <MenuItem x:Name="DuckItem" Header="Duck under the other tracks" IsCheckable="True" IsChecked="{Binding Duck, Mode=OneWay}" Click="DuckTrackClick"
+                                              ToolTip="Turns this track down whenever another track has sound, like music under a voice" />
+                                    <MenuItem x:Name="DuckDepthItem" Header="Duck by">
+                                        <MenuItem Header="6 dB" Tag="-6" Click="DuckDepthClick" />
+                                        <MenuItem Header="10 dB" Tag="-10" Click="DuckDepthClick" />
+                                        <MenuItem Header="15 dB" Tag="-15" Click="DuckDepthClick" />
+                                        <MenuItem Header="20 dB" Tag="-20" Click="DuckDepthClick" />
+                                        <MenuItem Header="30 dB" Tag="-30" Click="DuckDepthClick" />
+                                    </MenuItem>
+                                    <MenuItem x:Name="BounceItem" Header="Bounce to a new track" Click="BounceTrackClick" ToolTip="Renders this track with its effects to a new audio file on a new track, and mutes this one" />
                                     <Separator />
                                     <MenuItem Header="Delete track" Click="DeleteTrackClick" />
                                 </ContextMenu>
@@ -171,7 +182,8 @@
                                 </Grid.ColumnDefinitions>
                                 <Button Grid.Column="2" Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="22" Height="22" VerticalAlignment="Top" Margin="0,4,0,0"
                                         ToolTip="Delete this track and everything on it" Click="DeleteTrackClick" />
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <ToggleButton Content="{Binding Name}" IsChecked="{Binding Target, Mode=OneWay}" Click="TrackTargetClick" Style="{StaticResource TrackTarget}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              ToolTip="Where insert, overwrite and the other source edits land. Click to send them to this track." AutomationProperties.Name="Edit destination" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}">
                                         <Run Text="{Binding LongName, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Group, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}" />
@@ -192,6 +204,9 @@
                                 <Setter TargetName="Hide" Property="Visibility" Value="Visible" />
                                 <Setter TargetName="Mute" Property="Visibility" Value="Collapsed" />
                                 <Setter TargetName="Solo" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="DuckItem" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="DuckDepthItem" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="BounceItem" Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>

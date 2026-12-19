@@ -24,7 +24,8 @@ public partial class TimelineView : UserControl
         Slide,
         Envelope,
         Keyframes,
-        TransitionLength
+        TransitionLength,
+        Swap
     }
 
     private (ClipLane Lane, TimelineClip Clip, PropertyKeyframe Grabbed, Dictionary<PropertyKeyframe, PropertyKeyframe> Moving)? KeyDrag;
@@ -231,6 +232,17 @@ public partial class TimelineView : UserControl
         }
 
         DragMode Edge = EdgeAt(LocalX, Width);
+        if (Edge == DragMode.Move && Control && Alt && !Shift)
+        {
+            ViewModel.Select([Clip], Clip);
+            Items = [DragItem.Of(Clip), .. ViewModel.Partners(Clip).Select(DragItem.Of)];
+            Pairs = [];
+            Followers = [];
+            Mode = DragMode.Swap;
+            ViewModel.Status = "Swapping: drop the clip on another cut and the rest moves to make room";
+            return;
+        }
+
         if (Edge == DragMode.Move && (Control || Shift) && !(Control && Shift))
         {
             Mode = DragMode.Pending;
@@ -615,7 +627,7 @@ public partial class TimelineView : UserControl
 
         switch (Mode)
         {
-            case DragMode.Move:
+            case DragMode.Move or DragMode.Swap:
             {
                 DragItem Anchor = Items.First(Item => Item.Clip == Pressed || Pressed is null);
                 double Start = Anchor.Start + Delta;
@@ -630,7 +642,7 @@ public partial class TimelineView : UserControl
                     Item.Clip.Start = Item.Start + Delta;
                 }
 
-                if (Items.Count == 1 + ViewModel.Partners(Anchor.Clip).Count() && TrackAt(Position) is { } Target)
+                if (Mode == DragMode.Move && Items.Count == 1 + ViewModel.Partners(Anchor.Clip).Count() && TrackAt(Position) is { } Target)
                 {
                     ViewModel.MoveToTrack(Anchor.Clip, Target);
                 }
@@ -784,6 +796,9 @@ public partial class TimelineView : UserControl
                 break;
             case DragMode.Pending:
                 ViewModel.AddToSelection([Pressed!]);
+                break;
+            case DragMode.Swap when Pressed is not null:
+                ViewModel.SwapInto(Pressed, Items.Select(Item => (Item.Clip, Item.Start)).ToList());
                 break;
             case DragMode.Move when ViewModel.Magnetic:
                 ViewModel.RippleMove(Items.Select(Item => (Item.Clip, Item.Start)).ToList());
@@ -1073,6 +1088,38 @@ public partial class TimelineView : UserControl
         if (((FrameworkElement)Sender).DataContext is Track Track)
         {
             ViewModel.DeleteTrack(Track);
+        }
+    }
+
+    private void TrackTargetClick(object Sender, RoutedEventArgs Event)
+    {
+        if (Sender is FrameworkElement { DataContext: Track Track })
+        {
+            ViewModel.SetTarget(Track);
+        }
+    }
+
+    private void DuckTrackClick(object Sender, RoutedEventArgs Event)
+    {
+        if (Sender is FrameworkElement { DataContext: Track Track })
+        {
+            ViewModel.ToggleDuck(Track);
+        }
+    }
+
+    private void DuckDepthClick(object Sender, RoutedEventArgs Event)
+    {
+        if (Sender is FrameworkElement { DataContext: Track Track, Tag: string Depth })
+        {
+            ViewModel.SetDuckDepth(Track, double.Parse(Depth, System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    private void BounceTrackClick(object Sender, RoutedEventArgs Event)
+    {
+        if (Sender is FrameworkElement { DataContext: Track Track } && Window.GetWindow(this) is MainWindow Main)
+        {
+            _ = Main.BounceAsync(Track);
         }
     }
 

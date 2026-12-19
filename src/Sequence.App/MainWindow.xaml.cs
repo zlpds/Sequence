@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     private readonly RenderQueue Queue = new();
     private readonly PluginService PluginService = new();
     private readonly UpdateService UpdateService = new();
-    private readonly PlaybackEngine Engine;
+    internal readonly PlaybackEngine Engine;
     private readonly DispatcherTimer AutosaveTimer;
     private readonly DispatcherTimer PresenceTimer;
     private readonly DiscordPresence Presence = new(Config.DiscordApplicationId);
@@ -903,9 +903,72 @@ public partial class MainWindow : Window
     {
         Engine.Pause();
         ViewModel.ViewerTime = Math.Clamp(Seconds, 0, Math.Max(ViewModel.ViewerDuration, 0));
+        ViewModel.ApplyDynamicTrim();
     }
 
-    private void ViewerModeClick(object Sender, RoutedEventArgs Event) => ShowSource((string)((FrameworkElement)Sender).Tag == "Source");
+    private void MatchFrame()
+    {
+        Engine.Pause();
+        ViewModel.MatchFrame();
+        if (ViewModel.SourceAsset is not null)
+        {
+            ShowSource(true);
+        }
+    }
+
+    private void ShowPasteAttributes()
+    {
+        if (!ViewModel.CanPasteAttributes)
+        {
+            ViewModel.PasteAttributes([]);
+            return;
+        }
+
+        if (PasteAttributesWindow.Ask(this) is { Count: > 0 } Groups)
+        {
+            ViewModel.PasteAttributes(Groups);
+        }
+    }
+
+    private void ShowFullScreen() => new FullScreenWindow(this, Screen) { Owner = this }.Show();
+
+    public void ShowMulticam(bool Show)
+    {
+        if (Show && !ViewModel.HasMulticam)
+        {
+            ViewModel.Status = "Select camera angles and use Make a multicam clip first";
+            MulticamViewerButton.IsChecked = false;
+            return;
+        }
+
+        if (ViewModel.SourceMode)
+        {
+            ShowSource(false);
+        }
+
+        ViewModel.MulticamView = Show;
+        MulticamViewerButton.IsChecked = Show;
+        TimelineViewerButton.IsChecked = !Show;
+        ViewerTexts.Visibility = Show ? Visibility.Collapsed : Visibility.Visible;
+        Engine.Refresh();
+    }
+
+    private void ViewerModeClick(object Sender, RoutedEventArgs Event)
+    {
+        string Mode = (string)((FrameworkElement)Sender).Tag;
+        if (Mode == "Multicam")
+        {
+            ShowMulticam(true);
+            return;
+        }
+
+        if (ViewModel.MulticamView)
+        {
+            ShowMulticam(false);
+        }
+
+        ShowSource(Mode == "Source");
+    }
 
     public void ShowSource(bool Source)
     {
@@ -918,9 +981,11 @@ public partial class MainWindow : Window
         }
 
         Engine.Pause();
+        ViewModel.MulticamView &= !Source;
+        MulticamViewerButton.IsChecked = ViewModel.MulticamView;
         ViewModel.SourceMode = Source;
         SourceViewerButton.IsChecked = Source;
-        TimelineViewerButton.IsChecked = !Source;
+        TimelineViewerButton.IsChecked = !Source && !ViewModel.MulticamView;
         ViewerTexts.Visibility = Source ? Visibility.Collapsed : Visibility.Visible;
         Engine.Refresh();
         ViewModel.Status = Source ? "Source viewer: I and O mark the source, comma inserts, full stop overwrites" : "Showing the timeline";
@@ -1081,8 +1146,26 @@ public partial class MainWindow : Window
             Make("nest", "Nest selection into a compound clip", "Timeline", ViewModel.NestSelection, ["Alt+G"], ["Alt+G"], ["Alt+G"]),
             Make("open-compound", "Open compound clip", "Timeline", ViewModel.OpenSelectedCompound, ["Ctrl+Enter"]),
             Make("break-apart", "Break compound clip apart", "Timeline", ViewModel.BreakApart, ["Ctrl+Alt+G"]),
-            Make("insert", "Insert from source", "Edit", () => ViewModel.PlaceFromSource(true), [","], [","], ["F9"]),
-            Make("overwrite", "Overwrite from source", "Edit", () => ViewModel.PlaceFromSource(false), ["."], ["."], ["F10"]),
+            Make("insert", "Insert from source", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.Insert), [","], [","], ["F9"]),
+            Make("overwrite", "Overwrite from source", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.Overwrite), ["."], ["."], ["F10"]),
+            Make("replace", "Replace the clip under the playhead with the source", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.Replace), ["F11"]),
+            Make("fit-to-fill", "Fit the source into the marked range", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.FitToFill), ["Shift+F11"]),
+            Make("place-on-top", "Place the source on the first free track above", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.PlaceOnTop), ["F12"]),
+            Make("append", "Add the source to the end of the timeline", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.Append), ["Shift+F12"]),
+            Make("ripple-overwrite", "Ripple overwrite the clip under the playhead", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.RippleOverwrite), ["Shift+F10"]),
+            Make("match-frame", "Match frame: open this frame's source", "Edit", MatchFrame, ["F"]),
+            Make("paste-attributes", "Paste attributes onto the selection", "Edit", ShowPasteAttributes, ["Alt+V"]),
+            Make("select-forward", "Select every clip from the playhead on", "Edit", () => ViewModel.SelectFrom(true, false), ["Y"], ["A"], ["Y"]),
+            Make("select-backward", "Select every clip up to the playhead", "Edit", () => ViewModel.SelectFrom(false, false), ["Alt+Y"], ["Shift+A"], ["Alt+Y"]),
+            Make("select-forward-track", "Select clips from the playhead on, on this track", "Edit", () => ViewModel.SelectFrom(true, true), ["Shift+Y"]),
+            Make("dynamic-trim", "Dynamic trim: roll the nearest cut with J, K and L", "Trim", () => ViewModel.ToggleDynamicTrim(false), ["Alt+W"], ["Alt+W"], ["W"]),
+            Make("dynamic-ripple", "Dynamic trim: ripple the nearest cut with J, K and L", "Trim", () => ViewModel.ToggleDynamicTrim(true), ["Alt+Shift+W"], ["Alt+Shift+W"], ["Shift+W"]),
+            Make("loop", "Loop playback", "Playback", () => ViewModel.Loop = !ViewModel.Loop, ["Ctrl+/"]),
+            Make("full-screen", "Full-screen viewer", "View", ShowFullScreen, ["Ctrl+Shift+F"]),
+            Make("make-multicam", "Make a multicam clip from the selected angles", "Timeline", () => _ = ViewModel.MakeMulticamAsync(true), []),
+            Make("multicam-viewer", "Show the multicam angles in the viewer", "View", () => ShowMulticam(!ViewModel.MulticamView), ["Shift+4"]),
+            .. Enumerable.Range(0, 9).Select(Angle => Make($"angle-{Angle + 1}", $"Cut to angle {Angle + 1}", "Multicam", () => ViewModel.SwitchAngle(Angle), [$"{Angle + 1}"])),
+            .. Enumerable.Range(0, 9).Select(Angle => Make($"switch-angle-{Angle + 1}", $"Switch this shot to angle {Angle + 1} without cutting", "Multicam", () => ViewModel.SwitchAngle(Angle, false), [$"Alt+{Angle + 1}"])),
             Make("lift", "Lift the range or selection", "Edit", () => ViewModel.Lift(false), [";"], [";"], ["Shift+["]),
             Make("extract", "Extract the range or selection", "Edit", () => ViewModel.Lift(true), ["'"], ["'"], ["Shift+]"]),
             Make("ripple-trim-start", "Ripple trim start to playhead", "Trim", () => ViewModel.RippleTrimToPlayhead(true), ["Q"], ["Q"], ["Ctrl+Shift+["]),
@@ -1127,6 +1210,7 @@ public partial class MainWindow : Window
             Make("next-keyframe", "Next keyframe", "Keyframes", () => ViewModel.JumpToKeyframe(1), ["]"]),
             Make("scopes", "Scopes", "View", ShowScopes, ["Ctrl+Shift+W"]),
             Make("voiceover", "Record a voiceover", "Audio", () => _ = ToggleVoiceoverAsync(), ["Ctrl+Shift+R"]),
+            Make("adr", "Record ADR over the marked line", "Audio", () => _ = RecordLineAsync(), ["Ctrl+Alt+R"]),
             Make("transcript", "Transcript, text editing and captions from speech", "Audio", ShowTranscript, ["Alt+T"]),
             Make("add-bus", "Add a mixer bus", "Audio", ViewModel.AddBus, []),
             Make("match-loudness", "Level selected clips to -16 LUFS", "Audio", () => _ = ViewModel.MatchLoudnessAsync(), []),
@@ -1294,9 +1378,92 @@ public partial class MainWindow : Window
 
     private Recorder? Voiceover;
     private double VoiceoverStart;
+    private (double From, double To)? Line;
+    private DispatcherTimer? LineWatch;
+
+    private string RecordingsFolder => ProjectService.CurrentPath is { } Saved ? Path.Combine(Path.GetDirectoryName(Saved)!, "Recordings") : Path.Combine(Config.DataFolder, "Recordings");
+
+    public Task BounceAsync(Track Lane) => ViewModel.BounceTrackAsync(Lane, RecordingsFolder);
+
+    public async Task RecordLineAsync()
+    {
+        if (Line is not null)
+        {
+            await FinishLineAsync();
+            return;
+        }
+
+        if (Voiceover is not null)
+        {
+            return;
+        }
+
+        if (!ViewModel.HasRange)
+        {
+            ViewModel.Status = "Mark the line with I and O first, then record ADR over it";
+            return;
+        }
+
+        if (Recorder.Devices == 0)
+        {
+            ViewModel.Status = "There's no microphone or line input to record from";
+            return;
+        }
+
+        (double From, double To) = (ViewModel.Project.RangeIn!.Value, ViewModel.Project.RangeOut!.Value);
+        Engine.Pause();
+        ViewModel.Loop = false;
+        ViewModel.PlayheadSeconds = Math.Max(0, From - Config.PrerollSeconds);
+        try
+        {
+            Voiceover = Recorder.Start(Path.Combine(RecordingsFolder, $"ADR {DateTime.Now:yyyy-MM-dd HH.mm.ss}.wav"));
+        }
+        catch (InvalidOperationException Error)
+        {
+            ViewModel.Status = Error.Message;
+            return;
+        }
+
+        VoiceoverStart = ViewModel.PlayheadSeconds;
+        Line = (From, To);
+        ViewModel.IsRecording = true;
+        Engine.Play();
+        ViewModel.Status = $"Recording ADR. The line starts in {From - VoiceoverStart:0.0} seconds and stops by itself";
+        LineWatch = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Normal, async (_, _) =>
+        {
+            if (Line is { } Recording && (ViewModel.PlayheadSeconds >= Recording.To + 0.3 || !ViewModel.IsPlaying))
+            {
+                await FinishLineAsync();
+            }
+        }, Dispatcher);
+    }
+
+    private async Task FinishLineAsync()
+    {
+        LineWatch?.Stop();
+        LineWatch = null;
+        if (Line is not { } Recording || Voiceover is null)
+        {
+            return;
+        }
+
+        Line = null;
+        string Take = Voiceover.Stop();
+        Voiceover = null;
+        Engine.Pause();
+        ViewModel.IsRecording = false;
+        ViewModel.PlayheadSeconds = Recording.From;
+        await ViewModel.PlaceTakeAsync(Take, VoiceoverStart, Recording.From, Recording.To);
+    }
 
     public async Task ToggleVoiceoverAsync()
     {
+        if (Line is not null)
+        {
+            await FinishLineAsync();
+            return;
+        }
+
         if (Voiceover is null)
         {
             if (Recorder.Devices == 0)
@@ -1305,7 +1472,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            string Folder = ProjectService.CurrentPath is { } Saved ? Path.Combine(Path.GetDirectoryName(Saved)!, "Recordings") : Path.Combine(Config.DataFolder, "Recordings");
+            string Folder = RecordingsFolder;
             try
             {
                 Voiceover = Recorder.Start(Path.Combine(Folder, $"Voiceover {DateTime.Now:yyyy-MM-dd HH.mm.ss}.wav"));
@@ -1379,7 +1546,11 @@ public partial class MainWindow : Window
 
     private void Deselect()
     {
-        if (ExportCancellation is not null)
+        if (ViewModel.DynamicTrim)
+        {
+            ViewModel.ToggleDynamicTrim(false);
+        }
+        else if (ExportCancellation is not null)
         {
             ExportCancellation.Cancel();
         }
@@ -1395,6 +1566,16 @@ public partial class MainWindow : Window
         ViewModel.Status = ViewModel.SnapEnabled ? "Snapping on" : "Snapping off";
     }
 
+
+    private void ViewerPreviewMouseDown(object Sender, MouseButtonEventArgs Event)
+    {
+        if (ViewModel.MulticamView && !ViewModel.SourceMode)
+        {
+            Point At = Event.GetPosition(ViewerCanvas);
+            ViewModel.PickAngleAt(At.X, At.Y);
+            Event.Handled = true;
+        }
+    }
 
     private void ViewerMouseDown(object Sender, MouseButtonEventArgs Event)
     {

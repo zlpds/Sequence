@@ -53,6 +53,14 @@ public sealed class ClipEffect : ObservableObject
 
 public readonly record struct CurvePoint(double X, double Y);
 
+public sealed class GradeStill
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string ImagePath { get; set; } = "";
+    public List<ClipEffect> Grade { get; set; } = [];
+}
+
 public readonly record struct PathPoint(double X, double Y, double InX = 0, double InY = 0, double OutX = 0, double OutY = 0)
 {
     [JsonIgnore]
@@ -73,6 +81,13 @@ public sealed class ClipMask
     public bool Invert { get; set; }
     public MaskMode Mode { get; set; }
     public bool ForEffects { get; set; }
+    public string Model { get; set; } = "";
+    public double HintX { get; set; } = 0.5;
+    public double HintY { get; set; } = 0.5;
+    public double Tolerance { get; set; } = 0.25;
+
+    [JsonIgnore]
+    public bool IsModel => Model.Length > 0;
 
     public string Key(string Name) => $"mask:{Id:N}:{Name}";
 
@@ -122,7 +137,11 @@ public sealed class ClipMask
         Opacity = Opacity,
         Invert = Invert,
         Mode = Mode,
-        ForEffects = ForEffects
+        ForEffects = ForEffects,
+        Model = Model,
+        HintX = HintX,
+        HintY = HintY,
+        Tolerance = Tolerance
     };
 
     public static List<PathPoint> Rectangle(double Left, double Top, double Right, double Bottom) =>

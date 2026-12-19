@@ -142,7 +142,7 @@ internal static class RenderPlan
                     int From = Layers.Count;
                     if (Clip.Kind == MediaKind.Sequence && Depth < Config.MaximumNesting && Project.TracksOf(Clip.SequenceId) is { } Inner)
                     {
-                        Layers.AddRange(At(Project, Inner, SourceTime, Depth + 1));
+                        Layers.AddRange(At(Project, Project.Multicams.Count > 0 && Project.Multicams.Contains(Clip.SequenceId) ? Angle(Inner, Clip.Angle) : Inner, SourceTime, Depth + 1));
                     }
                     else
                     {
@@ -186,6 +186,9 @@ internal static class RenderPlan
 
         return Spans.Any(Span => Span.WantsMatte) ? ApplyMattes(Layers, Spans) : Layers;
     }
+
+    private static IEnumerable<Track> Angle(IEnumerable<Track> Inner, int Angle) =>
+        Inner.Where(Track => Track.Kind == TrackKind.Video).Reverse().Skip(Angle).Take(1);
 
     private static List<EffectPass>? Passing(TimelineClip Clip, double Local, double Tail, double FadeIn, TransitionKind Leaving, double Width)
     {
@@ -472,7 +475,7 @@ internal static class RenderPlan
     private static Layer Blend(Layer Layer)
     {
         TimelineClip Clip = Layer.Clip;
-        if (!Clip.FrameBlend || !Clip.IsRetimed || Clip.IsFrozen || Clip.Kind != MediaKind.Video || Clip.Asset is not { FramesPerSecond: > 0 } Asset)
+        if (!Clip.FrameBlend && !Clip.OpticalFlow || !Clip.IsRetimed || Clip.IsFrozen || Clip.Kind != MediaKind.Video || Clip.Asset is not { FramesPerSecond: > 0 } Asset)
         {
             return Layer;
         }

@@ -291,7 +291,14 @@ public sealed class ProjectService
         }
 
         double Pace = Outer.Speed > 0 ? Outer.Speed : 1;
-        foreach (Track Source in Inner.ToList())
+        List<Track> Sources = [.. Inner];
+        if (Copy.Multicams.Contains(Outer.SequenceId))
+        {
+            int Heard = Outer.AudioAngle >= 0 ? Outer.AudioAngle : Outer.Angle;
+            Sources = [.. ViewModels.MainViewModel.AngleTracks(Inner).Skip(Outer.Angle).Take(1), .. ViewModels.MainViewModel.SoundAngles(Inner).Skip(Heard).Take(1)];
+        }
+
+        foreach (Track Source in Sources)
         {
             List<TimelineClip> Window = [];
             foreach (TimelineClip Clip in Source.Clips.Where(Clip => Clip.End > Outer.InPoint && Clip.Start < Outer.OutPoint))

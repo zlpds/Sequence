@@ -359,8 +359,15 @@ internal sealed partial class Compositor : IDisposable
             return;
         }
 
+        GpuFrame? Next = Layer.BlendWeight > 0 ? Canvas.Fetch(Layer.Clip, Layer.BlendTime) : null;
+        if (Next is not null && Layer.Clip.OpticalFlow)
+        {
+            DrawFlow(Frame, Next, Layer.BlendWeight, Destination, Alpha, Target, Layer.Rotation, Pivot);
+            return;
+        }
+
         Draw(Picture.Of(Frame), Destination, Alpha, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
-        if (Layer.BlendWeight > 0 && Canvas.Fetch(Layer.Clip, Layer.BlendTime) is { } Next)
+        if (Next is not null)
         {
             Draw(Picture.Of(Next), Destination, Alpha * Layer.BlendWeight, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
         }
@@ -430,6 +437,7 @@ internal sealed partial class Compositor : IDisposable
             Images.Clear();
             ReleaseBlur();
             ReleaseLooks();
+            ReleaseFlow();
             Vertex.Dispose();
             YuvShader.Dispose();
             RgbShader.Dispose();

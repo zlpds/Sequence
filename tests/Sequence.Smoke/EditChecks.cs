@@ -76,9 +76,9 @@ internal static class EditChecks
         Check(Editor.Project.Tracks[1].Mute && First.Group == Editor.Project.Tracks[1].Group && First.Group.Length > 0, "Muting a grouped track should mute the whole group");
     }
 
-    private static string Describe(IEnumerable<Layer> Layers) => string.Join(";", Layers.Select(Layer => $"{Layer.Clip.Id}@{Layer.SourceTime:0.####} {Layer.Destination} {Layer.Alpha:0.####} {Layer.Rotation:0.##}"));
+    internal static string Describe(IEnumerable<Layer> Layers) => string.Join(";", Layers.Select(Layer => $"{Layer.Clip.Id}@{Layer.SourceTime:0.####} {Layer.Destination} {Layer.Alpha:0.####} {Layer.Rotation:0.##}"));
 
-    private static List<string> Sounds(ProjectState Project) => Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).SelectMany(Track => Track.Clips)
+    internal static List<string> Sounds(ProjectState Project) => Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).SelectMany(Track => Track.Clips)
         .Select(Clip => $"{Clip.Start:0.###}/{Clip.InPoint:0.###}/{Clip.OutPoint:0.###}").Order().ToList();
 
     private static void CheckProjectImport()
@@ -111,7 +111,7 @@ internal static class EditChecks
         File.Delete(PresetPath);
     }
 
-    private static MainViewModel Timeline(params (double Start, double In, double Out)[] Clips)
+    internal static MainViewModel Timeline(params (double Start, double In, double Out)[] Clips)
     {
         MainViewModel Editor = new();
         Editor.Project.FramesPerSecond = 30;
@@ -128,7 +128,7 @@ internal static class EditChecks
         return Editor;
     }
 
-    private static List<TimelineClip> Video(MainViewModel Editor) => [.. Editor.Project.Tracks[0].Clips.OrderBy(Clip => Clip.Start)];
+    internal static List<TimelineClip> Video(MainViewModel Editor) => [.. Editor.Project.Tracks[0].Clips.OrderBy(Clip => Clip.Start)];
 
     private static void Retiming()
     {
@@ -194,13 +194,13 @@ internal static class EditChecks
         Editor.MarkSource(false);
         Editor.SourceMode = false;
         Editor.PlayheadSeconds = 1;
-        Editor.PlaceFromSource(true);
+        Editor.PlaceFromSource(SourceEdit.Insert);
         List<TimelineClip> Clips = Video(Editor);
         Check(Clips.Count == 4 && Near(Clips[1].Start, 1) && Near(Clips[1].InPoint, 30) && Near(Clips[1].Duration, 1.5) && Near(Clips[2].Start, 2.5) && Near(Clips[3].Start, 3.5),
             $"Insert should split at the playhead, add the marked source and push everything later, got {Describe(Clips)}");
         Editor.Undo();
         Editor.PlayheadSeconds = 1;
-        Editor.PlaceFromSource(false);
+        Editor.PlaceFromSource(SourceEdit.Overwrite);
         Clips = Video(Editor);
         Check(Near(Clips[^1].Start, 2.5) && Near(Clips[^1].InPoint, 10.5) && Near(Editor.DurationSeconds, 4), "Overwrite should replace what was underneath without moving the rest");
 
@@ -341,9 +341,9 @@ internal static class EditChecks
         Check(Arguments.Contains(@"C:\Out\a.mix.wav") && Graph.Contains("[1:a]aresample=") && Graph.Contains("apad=whole_dur="), $"The export should read the mixed sound and pad it to the project length: {Graph}");
     }
 
-    private static string Describe(IEnumerable<TimelineClip> Clips) => string.Join(" | ", Clips.Select(Clip => $"{Clip.Start:0.###}+{Clip.Duration:0.###} in {Clip.InPoint:0.###}"));
+    internal static string Describe(IEnumerable<TimelineClip> Clips) => string.Join(" | ", Clips.Select(Clip => $"{Clip.Start:0.###}+{Clip.Duration:0.###} in {Clip.InPoint:0.###}"));
 
-    private static bool Near(double Left, double Right) => Math.Abs(Left - Right) < 1e-6;
+    internal static bool Near(double Left, double Right) => Math.Abs(Left - Right) < 1e-6;
 
     private static void Check(bool Condition, string Message)
     {

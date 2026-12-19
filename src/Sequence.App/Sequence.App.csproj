@@ -39,5 +39,6 @@
   </Target>
   <ItemGroup>
     <Resource Include="Assets\Sequence.ico" />
+    <None Include="Assets\rnnoise-sh.rnnn" Link="Models\rnnoise-sh.rnnn" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -47,6 +47,146 @@ public sealed partial class MainViewModel
         Status = $"Added the voiceover at {Timecode.Short(Start)}";
     }
 
+    public IReadOnlyList<string> IsolationChoices { get; } = ["Gentle", "Strong", "Full"];
+
+    private static readonly double[] IsolationLevels = [0.5, 0.8, 1];
+
+    public bool VoiceIsolated
+    {
+        get => SelectedClip?.VoiceIsolation > 0;
+        set
+        {
+            if (SelectedClip is { } Clip)
+            {
+                Clip.VoiceIsolation = value ? IsolationLevels[1] : 0;
+                RefreshVoice();
+            }
+        }
+    }
+
+    public string IsolationAmount
+    {
+        get => IsolationChoices[Array.FindIndex(IsolationLevels, Level => Level >= (SelectedClip?.VoiceIsolation ?? 0) - 1e-6) is >= 0 and var Found ? Found : 1];
+        set
+        {
+            if (SelectedClip is { VoiceIsolation: > 0 } Clip && IsolationChoices.ToList().IndexOf(value) is >= 0 and var Index)
+            {
+                Clip.VoiceIsolation = IsolationLevels[Index];
+                RefreshVoice();
+            }
+        }
+    }
+
+    public sealed record VoiceModelChoice(string Id, string Name);
+
+    public IReadOnlyList<VoiceModelChoice> VoiceModels => [new("", "Built in (RNNoise)"), .. PluginService.AudioModels.Select(Model => new VoiceModelChoice(Model.Id, Model.DisplayName))];
+
+    public bool HasVoiceModels => PluginService.AudioModels.Count > 0;
+
+    public string VoiceStatus { get; private set; } = "";
+
+    public bool HasVoiceStatus => VoiceStatus.Length > 0;
+
+    private async void RefreshVoice()
+    {
+        OnPropertyChanged(nameof(VoiceIsolated));
+        OnPropertyChanged(nameof(IsolationAmount));
+        if (SelectedClip is not { Kind: MediaKind.Audio } Clip || Clip.VoiceIsolation <= 0 && !Clip.DialogueLeveler)
+        {
+            SetVoiceStatus("");
+            return;
+        }
+
+        Task<string?> Work = AudioCache.TreatedAsync(Clip);
+        if (!Work.IsCompleted)
+        {
+            SetVoiceStatus("Working on the sound in the background. You'll hear the original until it's ready.");
+        }
+
+        string? Done = await Work;
+        if (SelectedClip == Clip)
+        {
+            SetVoiceStatus(Done is null ? "Couldn't clean up this sound" : "");
+        }
+    }
+
+    private void SetVoiceStatus(string Text)
+    {
+        VoiceStatus = Text;
+        OnPropertyChanged(nameof(VoiceStatus));
+        OnPropertyChanged(nameof(HasVoiceStatus));
+    }
+
+    public void ToggleDuck(Track Lane) => Checkpoint(() => Lane.Duck = !Lane.Duck);
+
+    public void SetDuckDepth(Track Lane, double Decibels) => Checkpoint(() => (Lane.Duck, Lane.DuckDb) = (true, Decibels));
+
+    public async Task BounceTrackAsync(Track Source, string Folder)
+    {
+        if (Source.Kind != TrackKind.Audio || Source.Clips.Count == 0)
+        {
+            Status = "Pick an audio track with something on it to bounce";
+            return;
+        }
+
+        int Index = AudioTracks.ToList().IndexOf(Source);
+        ProjectState Alone = ProjectService.Relink(ProjectService.Deserialize(ProjectService.Snapshot(Project)));
+        List<Track> Lanes = Alone.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ToList();
+        foreach (Track Lane in Lanes)
+        {
+            (Lane.Mute, Lane.Solo, Lane.Duck, Lane.OutputBus) = (Lane != Lanes[Index], false, false, Guid.Empty);
+            Lane.Sends.Clear();
+        }
+
+        Alone.MasterEffects.Clear();
+        Alone.MasterVolumeDb = 0;
+        Directory.CreateDirectory(Folder);
+        string FilePath = Path.Combine(Folder, $"{Source.Name} bounce {DateTime.Now:yyyy-MM-dd HH.mm.ss}.wav");
+        Status = $"Bouncing {Source.Name}…";
+        await AudioMixer.RenderFileAsync(Alone, FilePath, CancellationToken.None);
+        MediaAsset Asset = MediaImportService.CreateAssets([FilePath]).Single();
+        await ImportAsync([Asset]);
+        MediaAsset Placed = Project.Assets.FirstOrDefault(Item => Item.FilePath == FilePath) ?? Asset;
+        Checkpoint(() =>
+        {
+            Track Target = AddTrack(TrackKind.Audio);
+            PlaceClip(Placed, Target, 0, 0, Placed.Duration, false);
+            Source.Mute = true;
+        });
+        Status = $"Bounced {Source.Name} to a new track and muted the original";
+    }
+
+    private Track? AdrTrack;
+
+    public async Task PlaceTakeAsync(string FilePath, double Recorded, double From, double To)
+    {
+        if (!File.Exists(FilePath) || new FileInfo(FilePath).Length <= 44)
+        {
+            Status = "Nothing was recorded";
+            return;
+        }
+
+        MediaAsset Asset = MediaImportService.CreateAssets([FilePath]).Single();
+        EnsureBin("ADR takes");
+        Asset.Bin = "ADR takes";
+        await ImportAsync([Asset]);
+        MediaAsset Placed = Project.Assets.FirstOrDefault(Item => Item.FilePath == FilePath) ?? Asset;
+        double Offset = From - Recorded;
+        if (Placed.Duration < Offset + Config.MinimumClipSeconds)
+        {
+            Status = "The take stopped before the line started";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            AdrTrack = AdrTrack is not null && Project.Tracks.Contains(AdrTrack) && !AdrTrack.Locked ? AdrTrack : AddTrack(TrackKind.Audio);
+            PlaceClip(Placed, AdrTrack, From, Offset, Math.Min(Placed.Duration, Offset + To - From), false);
+        });
+        int Takes = Project.Assets.Count(Item => Item.Bin == Asset.Bin);
+        Status = $"Placed take {Takes} on {AdrTrack!.Name}. Earlier takes are in the ADR takes bin";
+    }
+
     public void AddBus()
     {
         AudioBus Bus = new() { Name = Project.Buses.Count == 0 ? "Reverb" : $"Bus {Project.Buses.Count + 1}" };

@@ -246,6 +246,9 @@
                                 <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
                                     <RadioButton Content="Timeline" Style="{StaticResource Segment}" GroupName="ViewerMode" IsChecked="True" x:Name="TimelineViewerButton" Click="ViewerModeClick" Tag="Timeline" ToolTip="Show the timeline (Shift+3)" />
                                     <RadioButton Content="Source" Style="{StaticResource Segment}" GroupName="ViewerMode" x:Name="SourceViewerButton" Click="ViewerModeClick" Tag="Source" ToolTip="Show the clip picked in the media pool, to mark in and out before editing it in (Shift+2)" />
+                                    <RadioButton Content="Multicam" Style="{StaticResource Segment}" GroupName="ViewerMode" x:Name="MulticamViewerButton" Click="ViewerModeClick" Tag="Multicam"
+                                                 Visibility="{Binding HasMulticam, Converter={StaticResource BooleanToVisibility}}"
+                                                 ToolTip="Show every angle of the multicam clip under the playhead. Click an angle, or press 1 to 9, to cut to it (Shift+4)" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding SourceRangeLabel}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="260"
                                            Visibility="{Binding SourceMode, Converter={StaticResource BooleanToVisibility}}" />
@@ -264,6 +267,7 @@
                                 Grid.Row="1"
                                 Background="{DynamicResource ViewerBackdropBrush}"
                                 ClipToBounds="True"
+                                PreviewMouseLeftButtonDown="ViewerPreviewMouseDown"
                                 MouseLeftButtonDown="ViewerMouseDown"
                                 MouseMove="ViewerMouseMove"
                                 MouseLeftButtonUp="ViewerMouseUp"
@@ -386,6 +390,38 @@
                                         </Border>
 
                                         <controls:ViewerOverlay x:Name="Overlay" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" />
+                                        <ItemsControl ItemsSource="{Binding AngleCells}" IsHitTestVisible="False" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <Canvas />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemContainerStyle>
+                                                <Style TargetType="ContentPresenter">
+                                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                                </Style>
+                                            </ItemsControl.ItemContainerStyle>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="{Binding Width}" Height="{Binding Height}" BorderThickness="8">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="BorderBrush" Value="#30FFFFFF" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsLive}" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Margin="20,14" Padding="14,4" HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="40" FontWeight="SemiBold" Foreground="White" Background="#B0000000">
+                                                            <Run Text="{Binding Number, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Name, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </Canvas>
                                 </Viewbox>
                                 <TextBlock Text="Nothing under the playhead"
@@ -425,6 +461,8 @@
                                 </Button>
                                 <Button Content="&#xE76C;" Style="{StaticResource IconButton}" FontSize="12" ToolTip="Next frame (Right)" Click="NextFrameClick" />
                                 <Button Content="&#xE893;" Style="{StaticResource IconButton}" ToolTip="Go to end (End)" Click="GoToEndClick" />
+                                <ToggleButton Content="&#xE8EE;" FontFamily="{StaticResource IconFont}" Margin="6,0,0,0" IsChecked="{Binding Loop}" ToolTip="Loop the marked range, or the whole timeline (Ctrl+/)" AutomationProperties.Name="Loop playback" />
+                                <Button Content="&#xE740;" Style="{StaticResource IconButton}" Margin="2,0,0,0" ToolTip="Full-screen viewer (Ctrl+Shift+F)" Tag="full-screen" Click="CommandClick" AutomationProperties.Name="Full-screen viewer" />
                             </StackPanel>
                             <TextBlock Grid.Column="2" Text="{Binding ViewerDurationLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                         </Grid>

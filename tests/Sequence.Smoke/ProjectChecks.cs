@@ -5,7 +5,17 @@ using Sequence.App.ViewModels;
 
 internal static class ProjectChecks
 {
-    public static Task RunAsync(string Folder, MediaAsset Video, MediaAsset Music)
+    public static Task RunAsync(string Folder, MediaAsset Video, MediaAsset Music) => OnUi(async () =>
+    {
+        await History(Folder, Video);
+        await Archive(Folder, Video, Music);
+        while (MediaImportService.Probing)
+        {
+            await Task.Delay(50);
+        }
+    });
+
+    internal static Task OnUi(Func<Task> Work)
     {
         TaskCompletionSource Done = new();
         Thread Worker = new(() =>
@@ -16,13 +26,7 @@ internal static class ProjectChecks
             {
                 try
                 {
-                    await History(Folder, Video);
-                    await Archive(Folder, Video, Music);
-                    while (MediaImportService.Probing)
-                    {
-                        await Task.Delay(50);
-                    }
-
+                    await Work();
                     Done.SetResult();
                 }
                 catch (Exception Error)
