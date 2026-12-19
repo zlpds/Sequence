@@ -176,6 +176,14 @@ public partial class InspectorPanel : UserControl
         }
     }
 
+    private void KeyframeListDoubleClick(object Sender, MouseButtonEventArgs Event)
+    {
+        if (KeyframeList.SelectedItem is PropertyKeyframe Key && ViewModel.SelectedClip is { } Clip)
+        {
+            ViewModel.PlayheadSeconds = Clip.Start + Key.Time;
+        }
+    }
+
     private void KeyframeCopyClick(object Sender, RoutedEventArgs Event)
     {
         ViewModel.CopyKeyframes();

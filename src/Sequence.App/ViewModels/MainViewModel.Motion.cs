@@ -312,14 +312,23 @@ public sealed partial class MainViewModel
         }
     }
 
-    public void SetKeyframe(PropertyKeyframe Old, PropertyKeyframe New)
+    public void SetKeyframe(PropertyKeyframe Old, PropertyKeyframe New) => SetKeyframes([(Old, New)]);
+
+    public void SetKeyframes(IReadOnlyList<(PropertyKeyframe Old, PropertyKeyframe New)> Changes)
     {
-        if (SelectedClip is not { } Clip || !CanEdit(Clip) || Clip.Animation.IndexOf(Old) is var Index && Index < 0)
+        if (SelectedClip is not { } Clip || !CanEdit(Clip))
         {
             return;
         }
 
-        Clip.Animation[Index] = New;
+        foreach ((PropertyKeyframe Old, PropertyKeyframe New) in Changes)
+        {
+            if (Clip.Animation.IndexOf(Old) is var Index && Index >= 0)
+            {
+                Clip.Animation[Index] = New;
+            }
+        }
+
         Animated.Refresh();
     }
 

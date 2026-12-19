@@ -1082,6 +1082,17 @@ public sealed partial class MainViewModel
 
     public bool IsAnimated(string Property) => SelectedClip?.Animation.Any(Key => Key.Property == Property) == true;
 
+    public KeyMark KeyMarkOf(string Property)
+    {
+        if (SelectedClip is not { } Clip || Clip.KeysFor(Property) is not { Length: > 0 } Keys)
+        {
+            return KeyMark.None;
+        }
+
+        double Local = Math.Clamp(PlayheadSeconds - Clip.Start, 0, Clip.Duration);
+        return Keys.Any(Key => Math.Abs(Key.Time - Local) < FrameSeconds / 2) ? KeyMark.OnKey : KeyMark.Animated;
+    }
+
     public void ToggleKeyframe(string Property)
     {
         if (SelectedClip is not { } Clip || !CanEdit(Clip))
@@ -1432,6 +1443,13 @@ public sealed partial class MainViewModel
             Syncing = false;
         }
     }
+}
+
+public enum KeyMark
+{
+    None,
+    Animated,
+    OnKey
 }
 
 public sealed record TimelineEntry(Guid Id, string Name, bool IsOpen)

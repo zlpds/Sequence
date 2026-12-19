@@ -1121,6 +1121,8 @@ public partial class MainWindow : Window
             Make("save-template", "Save selection as a template", "Timeline", SaveTemplate, []),
             Make("export-captions", "Export captions", "File", ExportCaptionsToDialog, []),
             Make("graph-editor", "Graph editor", "Keyframes", ShowGraphEditor, ["Shift+F3"]),
+            Make("previous-keyframe", "Previous keyframe", "Keyframes", () => ViewModel.JumpToKeyframe(-1), ["["]),
+            Make("next-keyframe", "Next keyframe", "Keyframes", () => ViewModel.JumpToKeyframe(1), ["]"]),
             Make("scopes", "Scopes", "View", ShowScopes, ["Ctrl+Shift+W"]),
             Make("voiceover", "Record a voiceover", "Audio", () => _ = ToggleVoiceoverAsync(), ["Ctrl+Shift+R"]),
             Make("add-bus", "Add a mixer bus", "Audio", ViewModel.AddBus, []),

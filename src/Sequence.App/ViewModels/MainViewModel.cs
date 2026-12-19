@@ -802,14 +802,14 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        double Now = SourceTimeAtPlayhead(Clip);
-        IEnumerable<double> Times = Clip.Keyframes.Select(Key => Key.Time);
+        double Now = PlayheadSeconds;
+        List<double> Times = Clip.Keyframes.Select(Key => Clip.Start + Key.Time - Clip.InPoint).Concat(Clip.Animation.Select(Key => Clip.Start + Key.Time)).Order().ToList();
         double? Target = Direction > 0
             ? Times.Where(Time => Time > Now + 0.001).Cast<double?>().FirstOrDefault()
             : Times.Where(Time => Time < Now - 0.001).Cast<double?>().LastOrDefault();
         if (Target is not null)
         {
-            PlayheadSeconds = Clip.Start + Target.Value - Clip.InPoint;
+            PlayheadSeconds = Target.Value;
         }
     }
 
@@ -1285,6 +1285,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void NotifyTimelineChanged()
     {
         TimelineVersion++;
+        OnPropertyChanged(nameof(TimelineVersion));
         RebuildTimelineIndex();
         OnPropertyChanged(nameof(TimelineWidth));
         OnPropertyChanged(nameof(DurationLabel));
