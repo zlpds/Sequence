@@ -180,7 +180,7 @@ public sealed class PluginService : IPluginHost
         if (Effect is IShaderEffect { Shader.Length: > 0 } Shaded && Effect.Target != EffectTarget.Audio)
         {
             Models.EffectCatalog.Register(new Models.EffectDefinition($"plugin:{Effect.Id}", Effect.DisplayName, $"{Effect.Category} effect from a plugin",
-                Effect.Parameters.Select(Item => new Models.EffectParameter(Item.Id, Item.DisplayName, Item.Minimum, Item.Maximum, Item.DefaultValue)).Take(32).ToList(), Shaded.Shader));
+                Effect.Parameters.Select(Item => new Models.EffectParameter(Item.Id, Item.DisplayName, Item.Minimum, Item.Maximum, Item.DefaultValue)).Take(32).ToList(), Shaded.Shader, Group: Effect.Category));
         }
 
         if (Effect is IAudioEffect Sounded && Effect.Target != EffectTarget.Video)

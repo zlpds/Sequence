@@ -18,6 +18,17 @@ internal static class MotionChecks
         double Ramp = Curves.Integral([new PropertyKeyframe("Speed", 0, 1, KeyEasing.Bezier), new PropertyKeyframe("Speed", 2, 1, KeyEasing.Bezier)], 2);
         Check(Near(Ramp, 2, 0.001), $"The area under a flat Bezier speed curve should be its length, got {Ramp}");
 
+        foreach (KeyEasing Easing in Enum.GetValues<KeyEasing>().Where(Easing => Easing is not (KeyEasing.Hold or KeyEasing.Bezier)))
+        {
+            Check(Near(Curves.Shape(Easing, 0), 0) && Near(Curves.Shape(Easing, 1), 1), $"{Easing} easing should start at the first key and land on the next");
+        }
+
+        Check(Curves.Shape(KeyEasing.EaseIn, 0.5) < 0.5 && Curves.Shape(KeyEasing.EaseOut, 0.5) > 0.5, "Ease in should start slow and ease out should finish slow");
+        Check(Enumerable.Range(1, 99).Any(Step => Curves.Shape(KeyEasing.Overshoot, Step / 100.0) > 1) && Enumerable.Range(1, 99).Any(Step => Curves.Shape(KeyEasing.Elastic, Step / 100.0) > 1), "Overshoot and elastic should go past the next key");
+        Check(Enumerable.Range(0, 101).All(Step => Curves.Shape(KeyEasing.Bounce, Step / 100.0) is >= 0 and <= 1.0001), "Bounce should never pass the next key");
+        double Bounced = Curves.Integral([new PropertyKeyframe("Speed", 0, 1, KeyEasing.Bounce), new PropertyKeyframe("Speed", 2, 1)], 2);
+        Check(Near(Bounced, 2, 0.001), $"A flat bounce speed curve should still cover its length, got {Bounced}");
+
         TimelineClip Formula = new() { Kind = MediaKind.Shape, Name = "Spinner", OutPoint = 4, Opacity = 0.4, Rotation = 10 };
         Formula.Expressions["Opacity"] = "value * 2";
         Formula.Expressions["Rotation"] = "time * 90";

@@ -240,7 +240,30 @@ public partial class InspectorPanel : UserControl
         Opener.ContextMenu.IsOpen = true;
     }
 
-    private void EffectChoiceClick(object Sender, RoutedEventArgs Event) => ViewModel.AddEffect(Tagged<string>(Sender));
+    private void AddEffectMenuClick(object Sender, RoutedEventArgs Event)
+    {
+        ContextMenu Menu = ((Button)Sender).ContextMenu;
+        Menu.Items.Clear();
+        foreach (IGrouping<string, EffectDefinition> Group in ViewModel.EffectChoices.GroupBy(Definition => Definition.Group))
+        {
+            ItemsControl Parent = Menu;
+            if (Group.Key.Length > 0)
+            {
+                MenuItem Heading = new() { Header = Group.Key };
+                Menu.Items.Add(Heading);
+                Parent = Heading;
+            }
+
+            foreach (EffectDefinition Definition in Group)
+            {
+                MenuItem Item = new() { Header = Definition.Name, ToolTip = Definition.Description, Tag = Definition.Kind };
+                Item.Click += (_, _) => ViewModel.AddEffect(Definition.Kind);
+                Parent.Items.Add(Item);
+            }
+        }
+
+        OpenMenuClick(Sender, Event);
+    }
 
     private void RemoveEffectClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveEffect(Tagged<ClipEffect>(Sender));
 

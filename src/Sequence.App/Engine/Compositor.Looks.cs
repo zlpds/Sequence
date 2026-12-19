@@ -426,6 +426,22 @@ internal sealed partial class Compositor
         using ID3D11ShaderResourceView View = Gpu.Device.CreateShaderResourceView(Source);
         foreach (ID3D11PixelShader Shader in LookShaders.Values.Concat([YuvShader, RgbShader, BlurShader, LumaShader, ChromaShader]))
         {
+            Draw(Shader);
+        }
+
+        foreach (EffectDefinition Definition in EffectCatalog.BuiltIn.Where(Definition => Definition.Shader is not null))
+        {
+            lock (Gpu.Gate)
+            {
+                if (PluginShader(Definition) is { } Shader)
+                {
+                    Draw(Shader);
+                }
+            }
+        }
+
+        void Draw(ID3D11PixelShader Shader)
+        {
             lock (Gpu.Gate)
             {
                 ID3D11DeviceContext Context = Gpu.Context;

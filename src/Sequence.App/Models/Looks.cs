@@ -333,7 +333,7 @@ public static class CurveMath
 
 public sealed record EffectParameter(string Name, string Label, double Minimum, double Maximum, double Default, string Format = "0.00");
 
-public sealed record EffectDefinition(string Kind, string Name, string Description, IReadOnlyList<EffectParameter> Parameters, string? Shader = null, int Sound = 0, PluginSdk.IAudioEffect? Processor = null)
+public sealed record EffectDefinition(string Kind, string Name, string Description, IReadOnlyList<EffectParameter> Parameters, string? Shader = null, int Sound = 0, PluginSdk.IAudioEffect? Processor = null, string Group = "")
 {
     public bool IsAudio => Sound > 0;
 
@@ -380,20 +380,20 @@ public static class EffectCatalog
             new("LumaHigh", "Luma to", 0, 1, 1, "0%"),
             new("Softness", "Softness", 0, 1, 0.1, "0%"),
             new("ShowKey", "Show qualifier", 0, 1, 0, "0")
-        ]),
-        new("Lut", "LUT", "Apply a .cube look-up table", [new("Intensity", "Intensity", 0, 1, 1, "0%")]),
-        new("Blur", "Blur", "Gaussian blur", [new("Radius", "Radius", 0, 200, 12, "0 px")]),
+        ], Group: "Color"),
+        new("Lut", "LUT", "Apply a .cube look-up table", [new("Intensity", "Intensity", 0, 1, 1, "0%")], Group: "Color"),
+        new("Blur", "Blur", "Gaussian blur", [new("Radius", "Radius", 0, 200, 12, "0 px")], Group: "Blur and sharpen"),
         new("Glow", "Glow", "Blooms the bright parts of the picture",
-            [new("Threshold", "Threshold", 0, 1, 0.7, "0%"), new("Radius", "Radius", 0, 200, 24, "0 px"), new("Intensity", "Intensity", 0, 3, 1)]),
-        new("Sharpen", "Sharpen", "Unsharp mask", [new("Amount", "Amount", 0, 3, 0.8), new("Radius", "Radius", 0.5, 10, 1.5, "0.0 px")]),
-        new("Grain", "Film grain", "Moving grain, different on every frame", [new("Amount", "Amount", 0, 1, 0.15, "0%"), new("Size", "Size", 1, 4, 1.5, "0.0")]),
+            [new("Threshold", "Threshold", 0, 1, 0.7, "0%"), new("Radius", "Radius", 0, 200, 24, "0 px"), new("Intensity", "Intensity", 0, 3, 1)], Group: "Blur and sharpen"),
+        new("Sharpen", "Sharpen", "Unsharp mask", [new("Amount", "Amount", 0, 3, 0.8), new("Radius", "Radius", 0.5, 10, 1.5, "0.0 px")], Group: "Blur and sharpen"),
+        new("Grain", "Film grain", "Moving grain, different on every frame", [new("Amount", "Amount", 0, 1, 0.15, "0%"), new("Size", "Size", 1, 4, 1.5, "0.0")], Group: "Stylize"),
         new("Vignette", "Vignette", "Darkens the edges of the frame",
-            [new("Amount", "Amount", 0, 1, 0.5, "0%"), new("Size", "Size", 0, 1, 0.6, "0%"), new("Softness", "Softness", 0.01, 1, 0.5, "0%")]),
+            [new("Amount", "Amount", 0, 1, 0.5, "0%"), new("Size", "Size", 0, 1, 0.6, "0%"), new("Softness", "Softness", 0.01, 1, 0.5, "0%")], Group: "Stylize"),
         new("Distort", "Distort", "Lens bulge and wave",
-            [new("Bulge", "Bulge", -1, 1, 0.3), new("Wave", "Wave", 0, 60, 0, "0 px"), new("Wavelength", "Wavelength", 10, 800, 160, "0 px"), new("WaveSpeed", "Wave speed", 0, 10, 1, "0.0")]),
-        new("Chromatic", "Chromatic aberration", "Splits red and blue towards the edges", [new("Amount", "Amount", 0, 40, 4, "0.0 px")]),
+            [new("Bulge", "Bulge", -1, 1, 0.3), new("Wave", "Wave", 0, 60, 0, "0 px"), new("Wavelength", "Wavelength", 10, 800, 160, "0 px"), new("WaveSpeed", "Wave speed", 0, 10, 1, "0.0")], Group: "Distort"),
+        new("Chromatic", "Chromatic aberration", "Splits red and blue towards the edges", [new("Amount", "Amount", 0, 40, 4, "0.0 px")], Group: "Stylize"),
         new("Key", "Chroma key", "Removes a colour, usually a green or blue screen",
-            [new("Hue", "Key hue", 0, 360, 120, "0°"), new("Tolerance", "Tolerance", 0, 1, 0.3, "0%"), new("Softness", "Softness", 0, 1, 0.12, "0%"), new("Spill", "Spill", 0, 1, 0.6, "0%")]),
+            [new("Hue", "Key hue", 0, 360, 120, "0°"), new("Tolerance", "Tolerance", 0, 1, 0.3, "0%"), new("Softness", "Softness", 0, 1, 0.12, "0%"), new("Spill", "Spill", 0, 1, 0.6, "0%")], Group: "Color"),
         new("AudioEq", "Three-band EQ", "Low, mid and high shelves of the old equalizer",
             [new("Low", "Low", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB"), new("Mid", "Mid", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB"), new("High", "High", -24, 24, 0, "+0.0 dB;-0.0 dB;0 dB")], Sound: 1),
         new("AudioHighPass", "High-pass", "Cuts rumble below a frequency", [new("Frequency", "Frequency", 20, 2000, 80, "0 Hz")], Sound: 2),
@@ -413,7 +413,8 @@ public static class EffectCatalog
         new("DeEsser", "De-esser", "Softens sharp s sounds", [new("Frequency", "Frequency", 3000, 12000, 6500, "0 Hz"), new("Threshold", "Threshold", -60, 0, -30, "0 dB"), new("Amount", "Most cut", 0, 24, 8, "0 dB")], Sound: 9),
         new("NoiseReduction", "Noise reduction", "Learns the steady hiss under the sound and turns it down",
             [new("Reduction", "Reduction", 0, 40, 12, "0 dB"), new("Sensitivity", "Sensitivity", 0, 20, 6, "0 dB")], Sound: 10),
-        new("Vst3", "VST3 plugin", "Runs a VST3 effect in its own process so a crash can't take Sequence down", [new("Mix", "Mix", 0, 1, 1, "0%")], Sound: 11)
+        new("Vst3", "VST3 plugin", "Runs a VST3 effect in its own process so a crash can't take Sequence down", [new("Mix", "Mix", 0, 1, 1, "0%")], Sound: 11),
+        .. ShaderEffects.All
     ];
 
     public static IEnumerable<EffectDefinition> All => BuiltIn.Concat(Registered);

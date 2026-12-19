@@ -1081,18 +1081,9 @@
 <StackPanel Visibility="{Binding IsChecked, ElementName=EffectsTab, Converter={StaticResource BooleanToVisibility}}">
 <StackPanel Margin="14,12,14,4" Visibility="{Binding CanHaveEffects, Converter={StaticResource BooleanToVisibility}}">
     <DockPanel LastChildFill="False">
-        <Button Content="Add effect" Style="{StaticResource AccentButton}" Click="OpenMenuClick" ToolTip="Add an effect to the end of this clip's stack">
+        <Button Content="Add effect" Style="{StaticResource AccentButton}" Click="AddEffectMenuClick" ToolTip="Add an effect to the end of this clip's stack">
             <Button.ContextMenu>
-                                    <ContextMenu ItemsSource="{Binding PlacementTarget.DataContext.EffectChoices, RelativeSource={RelativeSource Self}}">
-                                        <ContextMenu.ItemContainerStyle>
-                                            <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-                                                <Setter Property="Header" Value="{Binding Name}" />
-                                                <Setter Property="ToolTip" Value="{Binding Description}" />
-                                                <Setter Property="Tag" Value="{Binding Kind}" />
-                                                <EventSetter Event="Click" Handler="EffectChoiceClick" />
-                                            </Style>
-                                        </ContextMenu.ItemContainerStyle>
-                                    </ContextMenu>
+                <ContextMenu />
             </Button.ContextMenu>
         </Button>
         <Button DockPanel.Dock="Right" Content="&#xE8F1;" Style="{StaticResource IconButton}" FontSize="12" Click="EffectPresetsClick" ToolTip="Add saved effects to every selected clip">

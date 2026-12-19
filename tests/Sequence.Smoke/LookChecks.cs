@@ -72,11 +72,19 @@ internal static class LookChecks
         Check(Math.Abs(Flat.R - Flat.G) < 6 && Math.Abs(Flat.G - Flat.B) < 6, $"An adjustment layer should grade everything under it, got {Flat}");
 
         byte[] Source = Render(Still(Bars));
-        foreach (string Kind in new[] { "Blur", "Glow", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Key" })
+        foreach (string Kind in new[] { "Blur", "Glow", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Key" }.Concat(ShaderEffects.All.Select(Definition => Definition.Kind)))
         {
             byte[] Changed = Render(Still(Bars, new ClipEffect { Kind = Kind }));
             Check(Changed.Length == Source.Length && Difference(Source, Changed) > 0.2, $"The {Kind} effect should change the picture");
+            Check(!Compositor.ShaderErrors.ContainsKey(Kind), $"The {Kind} shader should compile: {Compositor.ShaderErrors.GetValueOrDefault(Kind)}");
         }
+
+        Check(EffectCatalog.BuiltIn.Where(Definition => !Definition.IsAudio).All(Definition => Definition.Group.Length > 0), "Every built-in picture effect should sit in a group of the Add effect menu");
+        Check(Near(At(Render(Still(Gray, Effect("Invert"))), 160, 90), (127, 127, 127), 3) && Near(At(Render(Still(White, Effect("Invert"))), 160, 90), (0, 0, 0), 3), "Invert should turn white black and leave middle gray");
+        byte[] Boxed = Render(Still(White, Effect("Letterbox", ("Aspect", 2.39))));
+        Check(Near(At(Boxed, 160, 2), (0, 0, 0), 2) && Near(At(Boxed, 160, 90), (255, 255, 255), 2), "A 2.39 letterbox on a 16:9 frame should black out the top and keep the middle");
+        byte[] Mirrored = Render(Still(Split, Effect("Mirror")));
+        Check(Near(At(Mirrored, 300, 90), At(Mirrored, 20, 90), 6) && At(Mirrored, 300, 90).R > 150, "Mirror should copy the left half onto the right");
 
         Check(At(Render(Still(White, new ClipEffect { Kind = "Vignette" })), 2, 2).R < 200, "A vignette should darken the corners");
         Check(At(Render(Still(Gray, new ClipEffect { Kind = "Key", Values = new() { ["Hue"] = 0, ["Tolerance"] = 0.3 } })), 160, 90).R > 100, "Keying should leave grays alone");
