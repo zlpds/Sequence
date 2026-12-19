@@ -386,20 +386,25 @@ public sealed class ThumbnailConverter : IValueConverter
 
 public sealed class PropertyLabelConverter : IValueConverter
 {
-    public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture)
+    public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture) =>
+        Describe((Application.Current?.MainWindow?.DataContext as ViewModels.MainViewModel)?.SelectedClip, Value as string ?? "");
+
+    public static string Describe(Models.TimelineClip? Clip, string Property)
     {
-        string Property = Value as string ?? "";
-        if (!Models.TimelineClip.IsScoped(Property))
+        string[] Parts = Property.Split(':');
+        if (Parts.Length == 3 && Parts[0] == "fx")
         {
-            return Property;
+            Models.EffectDefinition? Definition = Clip?.Effects.FirstOrDefault(Effect => Effect.Id.ToString("N") == Parts[1])?.Definition;
+            return $"{Definition?.Name ?? "Effect"} {(Definition?.Parameter(Parts[2])?.Label ?? Parts[2]).ToLowerInvariant()}";
         }
 
-        string[] Parts = Property.Split(':');
-        Models.TimelineClip? Clip = (Application.Current?.MainWindow?.DataContext as ViewModels.MainViewModel)?.SelectedClip;
-        string Owner = Parts[0] == "fx"
-            ? Clip?.Effects.FirstOrDefault(Effect => Effect.Id.ToString("N") == Parts[1])?.Definition?.Name ?? "Effect"
-            : Clip?.Masks.FirstOrDefault(Mask => Mask.Id.ToString("N") == Parts[1])?.Name ?? "Mask";
-        return $"{Owner} {Parts[2]}";
+        if (Parts.Length == 3 && Parts[0] == "mask")
+        {
+            return $"{Clip?.Masks.FirstOrDefault(Mask => Mask.Id.ToString("N") == Parts[1])?.Name ?? "Mask"} {Parts[2].ToLowerInvariant()}";
+        }
+
+        string Label = ViewModels.MainViewModel.Label(Property);
+        return Label.Length == 0 ? Property : char.ToUpperInvariant(Label[0]) + Label[1..];
     }
 
     public object ConvertBack(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Binding.DoNothing;

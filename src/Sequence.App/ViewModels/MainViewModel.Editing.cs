@@ -1404,7 +1404,7 @@ public sealed partial class MainViewModel
         Animated.Refresh();
     }
 
-    private static bool Applies(TimelineClip Clip, string Property) => Property switch
+    internal static bool Applies(TimelineClip Clip, string Property) => Property switch
     {
         _ when TimelineClip.IsScoped(Property) => Clip.Effects.Any(Effect => Property.Contains(Effect.Id.ToString("N"), StringComparison.Ordinal))
             || Clip.Masks.Any(Mask => Property.Contains(Mask.Id.ToString("N"), StringComparison.Ordinal)),

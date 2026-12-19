@@ -5,10 +5,10 @@
         xmlns:controls="clr-namespace:Sequence.App.Controls"
         Title="Graph editor"
         Style="{StaticResource AppWindow}"
-        Width="760"
-        Height="420"
-        MinWidth="520"
-        MinHeight="300"
+        Width="980"
+        Height="520"
+        MinWidth="640"
+        MinHeight="340"
         WindowStyle="None"
         ResizeMode="CanResize"
         ShowInTaskbar="False"
@@ -16,36 +16,69 @@
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
-    <Window.Resources>
-        <controls:PropertyLabelConverter x:Key="PropertyLabel" />
-    </Window.Resources>
     <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
         <DockPanel>
             <DockPanel DockPanel.Dock="Top" Height="40" Background="{DynamicResource PanelHeaderBrush}" LastChildFill="False">
                 <TextBlock Text="Graph editor" Style="{StaticResource PanelTitle}" Margin="16,0" />
                 <TextBlock x:Name="ClipName" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
-                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Close" />
             </DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="12,8" LastChildFill="False">
                 <Border Style="{StaticResource SegmentGroup}">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="Value" Style="{StaticResource Segment}" GroupName="GraphMode" IsChecked="True" Click="ModeClick" Tag="Value" Padding="12,0" />
-                        <RadioButton Content="Speed" Style="{StaticResource Segment}" GroupName="GraphMode" Click="ModeClick" Tag="Velocity" Padding="12,0" ToolTip="How fast the value changes, read only" />
+                        <RadioButton Content="Value" Style="{StaticResource Segment}" GroupName="GraphMode" IsChecked="True" Click="ModeClick" Tag="Value" Padding="12,0" ToolTip="The value over time. Drag keys and handles to change it." />
+                        <RadioButton Content="Speed" Style="{StaticResource Segment}" GroupName="GraphMode" Click="ModeClick" Tag="Velocity" Padding="12,0" ToolTip="How fast the value changes. Read only: shape it in the value graph." />
                     </StackPanel>
                 </Border>
                 <TextBlock Text="Easing" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="16,0,6,0" />
-                <Button Content="Linear" Tag="Linear" Click="EasingClick" Padding="10,0" Margin="0,0,4,0" ToolTip="Straight lines out of the selected keys" />
-                <Button Content="Smooth" Tag="Smooth" Click="EasingClick" Padding="10,0" Margin="0,0,4,0" ToolTip="Ease in and out" />
-                <Button Content="Bezier" Tag="Bezier" Click="EasingClick" Padding="10,0" Margin="0,0,4,0" ToolTip="Shape the curve with handles" />
-                <Button Content="Hold" Tag="Hold" Click="EasingClick" Padding="10,0" Margin="0,0,4,0" ToolTip="Jump at the next key" />
-                <Button DockPanel.Dock="Right" Content="Fit" Click="FitClick" Padding="12,0" ToolTip="Fit the curve into view" />
+                <StackPanel x:Name="EasingBar" Orientation="Horizontal" />
+                <Button Content="More &#x25BE;" Padding="10,0" Click="MoreEasingClick" ToolTip="Overshoot, elastic and bounce">
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="MoreEasing" />
+                    </Button.ContextMenu>
+                </Button>
+                <Button DockPanel.Dock="Right" Content="Fit" Click="FitClick" Padding="12,0" ToolTip="Fit the curves into view (F). With several keys selected, fits them." />
+                <Button DockPanel.Dock="Right" Content="Key at playhead" Click="KeyHereClick" Padding="12,0" Margin="0,0,6,0" ToolTip="Add a keyframe at the playhead on every curve shown" />
             </DockPanel>
-            <TextBlock DockPanel.Dock="Bottom" Margin="12,0,12,8" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                       Text="Drag keys to move them in time and value, Shift-drag to keep their time. Drag handles to shape the easing; a long handle weights the curve. Double-click to add a key, Delete removes the selected ones." />
-            <ListBox x:Name="Properties" DockPanel.Dock="Left" Width="160" Margin="12,0,8,8" SelectionChanged="PropertyChanged" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Animated settings">
+            <TextBlock DockPanel.Dock="Bottom" Margin="12,0,12,8" Style="{StaticResource Hint}"
+                       Text="Double-click to add a key. Drag keys to move them: Shift keeps one direction, Alt turns off frame snapping. Drag empty space to select several. Alt-drag a handle to break it from its twin. Wheel scrolls, Ctrl+wheel zooms time, Alt+wheel zooms values, middle-drag pans, F fits. Right-click for more." />
+            <DockPanel DockPanel.Dock="Bottom" Margin="12,0,12,6" LastChildFill="False">
+                <TextBlock Text="Time" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox x:Name="KeyTime" Width="80" IsEnabled="False" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Keyframe time in seconds"
+                         ToolTip="Seconds from the start of the clip. With several keys selected, moves the first one here and keeps the spacing." PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="TimeCommit" />
+                <TextBlock Text="Value" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="14,0,6,0" />
+                <TextBox x:Name="KeyValue" Width="80" IsEnabled="False" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Keyframe value"
+                         ToolTip="Sets every selected key to this value" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="ValueCommit" />
+                <TextBlock x:Name="Picked" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="14,0,0,0" />
+            </DockPanel>
+            <ListBox x:Name="Channels" DockPanel.Dock="Left" Width="180" Margin="12,0,8,8" SelectionMode="Extended" SelectionChanged="ChannelsChanged" Background="Transparent" BorderThickness="0"
+                     AutomationProperties.Name="Settings to show" ToolTip="Ctrl-click or Shift-click to show several curves at once">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding Converter={StaticResource PropertyLabel}}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="◆" FontFamily="Segoe UI Symbol" FontSize="9" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAnimated}" Value="False">
+                                                <Setter Property="Visibility" Value="Hidden" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Label}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAnimated}" Value="False">
+                                                <Setter Property="Opacity" Value="0.6" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>

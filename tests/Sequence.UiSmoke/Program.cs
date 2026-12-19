@@ -126,7 +126,7 @@ public static class Program
             Tab(Inspector, "AnimateTab");
             RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".animate.png"));
             Tab(Inspector, "ClipTab");
-            Render(new GraphEditorWindow(Editor) { Width = 900, Height = 520 }, Path.ChangeExtension(Arguments[0], ".graph.png"));
+            CheckGraph(Editor, Path.ChangeExtension(Arguments[0], ".graph.png"));
             Render(new ScopesWindow((PlaybackEngine)typeof(MainWindow).GetField("Engine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Window)!), Path.ChangeExtension(Arguments[0], ".scopes.png"));
             Render(new TemplateWindow(Editor), Path.ChangeExtension(Arguments[0], ".templates.png"));
             Editor.AddBus();
@@ -160,6 +160,66 @@ public static class Program
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Window, true);
         Window.Close();
         Application.Shutdown();
+    }
+
+    private static void CheckGraph(MainViewModel Editor, string FilePath)
+    {
+        TimelineClip Clip = Editor.SelectedClip!;
+        Editor.PlayheadSeconds = Clip.Start + 1.5;
+        Check(Editor.KeyMarkOf("Opacity") == KeyMark.OnKey && Editor.KeyMarkOf("Rotation") == KeyMark.None, "The keyframe button should say the playhead sits on an opacity key");
+        Editor.PlayheadSeconds = Clip.Start + 0.7;
+        Check(Editor.KeyMarkOf("Opacity") == KeyMark.Animated, "Between keys the keyframe button should only say the setting is animated");
+        Editor.JumpToKeyframe(1);
+        Check(Math.Abs(Editor.PlayheadSeconds - (Clip.Start + 1.5)) < 1e-6, "Next keyframe should move the playhead to the next opacity key");
+
+        GraphEditorWindow Window = new(Editor) { Width = 980, Height = 520 };
+        Render(Window, FilePath);
+        Sequence.App.Controls.GraphView Graph = (Sequence.App.Controls.GraphView)Window.FindName("Graph");
+        ListBox Channels = (ListBox)Window.FindName("Channels");
+        List<Sequence.App.Controls.GraphChannel> Listed = ((IEnumerable<Sequence.App.Controls.GraphChannel>)Channels.ItemsSource).ToList();
+        Check(Listed[0] is { Property: "Opacity", IsAnimated: true } && Listed.Skip(1).All(Channel => !Channel.IsAnimated) && Listed.Any(Channel => Channel.Property == "FontSize"),
+            "The graph should list the animated setting first and every other setting the clip can animate after it");
+
+        double Frame = Editor.FrameSeconds;
+        Graph.Select([Clip.KeysFor("Opacity")[1]]);
+        Graph.Nudge(3, 0);
+        Check(Math.Abs(Clip.KeysFor("Opacity")[1].Time - (1.5 + 3 * Frame)) < 1e-6, "Nudging a key should move it by whole frames");
+        Graph.Nudge(10_000, 0);
+        Check(Math.Abs(Clip.KeysFor("Opacity")[1].Time - (4 - Frame)) < 1e-6, "A dragged key should stop a frame before its neighbour");
+        Editor.Undo();
+        Clip = Editor.SelectedClip!;
+        Check(Math.Abs(Clip.KeysFor("Opacity")[1].Time - (1.5 + 3 * Frame)) < 1e-6, "Undo should take back one nudge");
+
+        Graph.Select([Clip.KeysFor("Opacity")[0]]);
+        Graph.SetEasing(KeyEasing.Bounce);
+        Check(Clip.KeysFor("Opacity")[0].Easing == KeyEasing.Bounce && Clip.KeysFor("Opacity")[1].Easing != KeyEasing.Bounce, "Easing should change only the selected key");
+        Graph.AddKey("Opacity", 2.5, 0.75);
+        Check(Clip.KeysFor("Opacity").Length == 4 && Graph.Selection.Single().Time == 2.5, "Adding a key should select it");
+        Graph.Change(Key => Key with { Value = 0.25 });
+        Check(Math.Abs(Clip.ValueAt("Opacity", 2.5, 1) - 0.25) < 1e-6, "Typing a value should set the selected key");
+        Graph.DeleteSelected();
+        Check(Clip.KeysFor("Opacity").Length == 3 && Graph.Selection.Count == 0, "Delete should remove the selected key");
+
+        Channels.SelectedItems.Add(Listed.First(Channel => Channel.Property == "FontSize"));
+        Pump(100);
+        Editor.PlayheadSeconds = Clip.Start + 1;
+        Graph.AddAtPlayhead();
+        Check(Clip.KeysFor("FontSize").Length == 1 && Clip.KeysFor("Opacity").Any(Key => Math.Abs(Key.Time - 1) < 1e-6), "Key at playhead should key every curve shown");
+        Graph.Select([Clip.KeysFor("Opacity")[^1]]);
+        Pump(200);
+        RenderTargetBitmap Bitmap = new((int)Window.ActualWidth, (int)Window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        Bitmap.Render(Window);
+        PngBitmapEncoder Encoder = new();
+        Encoder.Frames.Add(BitmapFrame.Create(Bitmap));
+        using (FileStream Stream = File.Create(Path.ChangeExtension(FilePath, ".multi.png")))
+        {
+            Encoder.Save(Stream);
+        }
+
+        Graph.Velocity = true;
+        Pump(100);
+        Check(Graph.ActualWidth > 0 && !((TextBox)Window.FindName("KeyTime")).IsEnabled, "The speed graph should draw and be read only");
+        Window.Close();
     }
 
     private static void Tab(Sequence.App.Controls.InspectorPanel Inspector, string Name)
