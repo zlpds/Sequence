@@ -106,7 +106,8 @@ public sealed partial class MainViewModel
         string? Done = await Work;
         if (SelectedClip == Clip)
         {
-            SetVoiceStatus(Done is null ? "Couldn't clean up this sound" : "");
+            bool Missing = Clip.VoiceIsolation > 0 && Clip.VoiceModel.Length == 0 && !new BuiltIns(AppContext.BaseDirectory).HasVoice;
+            SetVoiceStatus(Done is not null ? "" : Missing ? "Voice isolation isn't installed. Add it in Plugins > Manage plugins." : "Couldn't clean up this sound");
         }
     }
 

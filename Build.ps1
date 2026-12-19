@@ -157,6 +157,10 @@ if ($LASTEXITCODE -ne 0) {
 $McpPath = Join-Path $OutputPath "plugins\McpServer"
 New-Item -ItemType Directory -Force -Path $McpPath | Out-Null
 Copy-Item (Join-Path $ProjectRoot "plugins\McpServer\bin\Release\net8.0\McpServer.dll") $McpPath -Force
+$ExtrasPath = Join-Path $OutputPath "extras"
+New-Item -ItemType Directory -Force -Path $ExtrasPath | Out-Null
+Copy-Item (Join-Path $McpPath "McpServer.dll") $ExtrasPath -Force
+Copy-Item (Join-Path $OutputPath "Models\rnnoise-sh.rnnn") $ExtrasPath -Force
 
 $ToolsPath = Join-Path $OutputPath "tools"
 New-Item -ItemType Directory -Force -Path $ToolsPath | Out-Null

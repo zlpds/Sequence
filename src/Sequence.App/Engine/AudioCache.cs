@@ -184,9 +184,15 @@ internal static class AudioCache
             return Leveled;
         }
 
+        string Models = Path.Combine(AppContext.BaseDirectory, "Models");
+        if (Key.Isolation > 0 && !File.Exists(Path.Combine(Models, Config.VoiceModelFile)))
+        {
+            return null;
+        }
+
         string Isolate = Key.Isolation > 0 ? $",arnndn=m={Config.VoiceModelFile}:mix={Key.Isolation.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}" : "";
         return await DecodeAsync(["-i", Key.FilePath, "-map", "0:a:0", "-vn"], $"aresample=async=1:first_pts=0,aresample=48000{Isolate}{Leveler}", Target, File.Exists(Key.FilePath),
-            Path.Combine(AppContext.BaseDirectory, "Models"));
+            Models);
     }
 
     public static float[] Peaks(PcmSource Source)

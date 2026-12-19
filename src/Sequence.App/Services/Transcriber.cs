@@ -37,13 +37,40 @@ public static partial class Transcriber
 
     private static string ModelPath(SpeechModel Model) => Path.Combine(Folder, "models", Model.File);
 
-    public static long MissingBytes(SpeechModel Model) => (File.Exists(Engine) ? 0 : Config.SpeechEngineBytes) + (File.Exists(ModelPath(Model)) ? 0 : Model.Bytes);
+    private static string Staged => Path.Combine(Folder, "engine.zip");
+
+    public static bool IsInstalled => File.Exists(Engine) || File.Exists(Staged);
+
+    public static long InstalledBytes => Directory.Exists(Folder)
+        ? new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.AllDirectories).Where(File => !File.FullName.StartsWith(Cache, StringComparison.OrdinalIgnoreCase)).Sum(File => File.Length)
+        : 0;
+
+    public static void Remove()
+    {
+        foreach (string Part in new[] { Path.GetDirectoryName(Engine)!, Path.Combine(Folder, "models") })
+        {
+            if (Directory.Exists(Part))
+            {
+                Directory.Delete(Part, true);
+            }
+        }
+
+        File.Delete(Staged);
+    }
+
+    public static long MissingBytes(SpeechModel Model) => (IsInstalled ? 0 : Config.SpeechEngineBytes) + (File.Exists(ModelPath(Model)) ? 0 : Model.Bytes);
 
     public static async Task PrepareAsync(SpeechModel Model, IProgress<string> Progress, CancellationToken Cancellation)
     {
         if (!File.Exists(Engine))
         {
-            string Zip = await DownloadAsync(Config.SpeechEngineUrl, Config.SpeechEngineSha256, Config.SpeechEngineBytes, "the speech engine", Progress, Cancellation);
+            bool Ready = File.Exists(Staged) && Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Staged))).Equals(Config.SpeechEngineSha256, StringComparison.OrdinalIgnoreCase);
+            if (!Ready)
+            {
+                File.Delete(Staged);
+            }
+
+            string Zip = Ready ? Staged : await DownloadAsync(Config.SpeechEngineUrl, Config.SpeechEngineSha256, Config.SpeechEngineBytes, "the speech engine", Progress, Cancellation);
             try
             {
                 string Target = Path.GetDirectoryName(Engine)!;

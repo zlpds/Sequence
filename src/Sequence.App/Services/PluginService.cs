@@ -121,9 +121,64 @@ public sealed class PluginService : IPluginHost
         }
 
         foreach (string FilePath in Directory.EnumerateFiles(DirectoryPath, "*.dll", SearchOption.AllDirectories)
-            .Where(FilePath => !Path.GetFileName(FilePath).Equals(Path.GetFileName(typeof(ISequencePlugin).Assembly.Location), StringComparison.OrdinalIgnoreCase)))
+            .Where(FilePath => !Path.GetFileName(FilePath).Equals(Path.GetFileName(typeof(ISequencePlugin).Assembly.Location), StringComparison.OrdinalIgnoreCase)).ToList())
         {
+            if (File.Exists($"{FilePath}.remove"))
+            {
+                Delete(FilePath);
+                continue;
+            }
+
             TryLoad(FilePath);
+        }
+    }
+
+    public PluginRecord? Add(string FilePath)
+    {
+        File.Delete($"{FilePath}.remove");
+        if (RecordsValue.FirstOrDefault(Record => string.Equals(Record.FilePath, FilePath, StringComparison.OrdinalIgnoreCase)) is { } Known)
+        {
+            Unload(Known);
+            RecordsValue.Remove(Known);
+        }
+
+        TryLoad(FilePath);
+        return RecordsValue.FirstOrDefault(Record => string.Equals(Record.FilePath, FilePath, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public void Remove(string FilePath)
+    {
+        if (RecordsValue.FirstOrDefault(Record => string.Equals(Record.FilePath, FilePath, StringComparison.OrdinalIgnoreCase)) is { } Record)
+        {
+            Unload(Record);
+            RecordsValue.Remove(Record);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        if (!Delete(FilePath) && File.Exists(FilePath))
+        {
+            File.WriteAllText($"{FilePath}.remove", "");
+        }
+    }
+
+    private static bool Delete(string FilePath)
+    {
+        try
+        {
+            string Folder = Path.GetDirectoryName(FilePath)!;
+            File.Delete(FilePath);
+            File.Delete($"{FilePath}.remove");
+            if (!Directory.EnumerateFiles(Folder, "*.dll").Any() && !Path.GetFileName(Folder).Equals(Config.PluginFolderName, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.Delete(Folder, true);
+            }
+
+            return true;
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
