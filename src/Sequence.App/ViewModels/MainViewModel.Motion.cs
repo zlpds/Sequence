@@ -278,15 +278,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        Checkpoint(() =>
-        {
-            Track Captions = AddTrack(TrackKind.Video);
-            Captions.IsCaptions = true;
-            foreach (Services.Cue Cue in Cues)
-            {
-                Captions.Clips.Add(Services.Captions.Clip(Cue, Project.IsPortrait));
-            }
-        });
+        AddCaptionTrack(Cues);
         Status = $"Added {Cues.Count} captions from {Path.GetFileName(FilePath)}";
     }
 

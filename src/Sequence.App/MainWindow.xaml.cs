@@ -1127,6 +1127,7 @@ public partial class MainWindow : Window
             Make("next-keyframe", "Next keyframe", "Keyframes", () => ViewModel.JumpToKeyframe(1), ["]"]),
             Make("scopes", "Scopes", "View", ShowScopes, ["Ctrl+Shift+W"]),
             Make("voiceover", "Record a voiceover", "Audio", () => _ = ToggleVoiceoverAsync(), ["Ctrl+Shift+R"]),
+            Make("transcript", "Transcript, text editing and captions from speech", "Audio", ShowTranscript, ["Alt+T"]),
             Make("add-bus", "Add a mixer bus", "Audio", ViewModel.AddBus, []),
             Make("match-loudness", "Level selected clips to -16 LUFS", "Audio", () => _ = ViewModel.MatchLoudnessAsync(), []),
             Make("sync-audio", "Sync selected clips by sound", "Audio", () => _ = ViewModel.SyncByAudioAsync(), []),
@@ -1346,6 +1347,21 @@ public partial class MainWindow : Window
     }
 
     private GraphEditorWindow? GraphEditor;
+    private TranscriptWindow? Transcript;
+
+    public void ShowTranscript()
+    {
+        if (Transcript is null)
+        {
+            Transcript = new TranscriptWindow(ViewModel) { Owner = this };
+            Transcript.Closed += (_, _) => Transcript = null;
+            Transcript.Show();
+        }
+        else
+        {
+            Transcript.Activate();
+        }
+    }
 
     public void ShowGraphEditor()
     {

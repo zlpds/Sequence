@@ -146,6 +146,31 @@ public static class Config
 
     public static readonly IReadOnlyList<string> MarkerColors = ["#4D9DFF", "#FFE14D", "#FF7A85", "#7CFF8A", "#C58CFF"];
 
+    public const string SpeechEngineUrl = "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip";
+    public const string SpeechEngineSha256 = "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b";
+    public const long SpeechEngineBytes = 9_168_428;
+    public const string SpeechModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
+    public const long AskBeforeDownloadBytes = 100_000_000;
+    public const double CaptionPauseSeconds = 0.6;
+    public const int CaptionCharacters = 42;
+    public const double CaptionLongestSeconds = 5;
+
+    public static readonly IReadOnlyList<Services.SpeechModel> SpeechModels =
+    [
+        new("Fast", "ggml-base-q5_1.bin", 59_707_625, "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
+        new("Accurate", "ggml-small-q5_1.bin", 190_085_487, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
+        new("Best", "ggml-large-v3-turbo-q5_0.bin", 574_041_195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2")
+    ];
+
+    public static readonly IReadOnlyList<Services.SpeechLanguage> SpeechLanguages =
+    [
+        new("Detect", "auto"), new("English", "en"), new("Spanish", "es"), new("French", "fr"), new("German", "de"), new("Italian", "it"), new("Portuguese", "pt"),
+        new("Dutch", "nl"), new("Polish", "pl"), new("Turkish", "tr"), new("Russian", "ru"), new("Ukrainian", "uk"), new("Arabic", "ar"), new("Hindi", "hi"),
+        new("Japanese", "ja"), new("Korean", "ko"), new("Chinese", "zh")
+    ];
+
+    public static readonly IReadOnlyList<double> PauseChoices = [0.5, 0.75, 1, 1.5, 2];
+
     public static readonly IReadOnlyList<(string Name, string Color)> LabelColors =
         [("Red", "#E5534B"), ("Orange", "#E0823D"), ("Yellow", "#D4B83A"), ("Green", "#57AB5A"), ("Blue", "#539BF5"), ("Purple", "#B083F0")];
 

@@ -121,6 +121,7 @@
                             <MenuItem Tag="add-audio-track" Header="Add audio track" Click="AddAudioTrackClick" />
                             <MenuItem Tag="add-bus" Header="Add a mixer bus" Click="CommandClick" />
                             <MenuItem Tag="voiceover" Header="Record a voiceover" Click="CommandClick" />
+                            <MenuItem Tag="transcript" Header="Transcript and captions from speech…" Click="CommandClick" />
                             <MenuItem Tag="sync-audio" Header="Sync selected clips by sound" Click="CommandClick" />
                             <MenuItem Tag="match-loudness" Header="Level selected clips to -16 LUFS" Click="CommandClick" />
                             <Separator />

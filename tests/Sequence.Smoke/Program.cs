@@ -25,6 +25,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
             "motion" => Task.Run(MotionChecks.Run),
             "edit" => Task.Run(EditChecks.Run),
             "interchange" => Task.Run(InterchangeChecks.Run),
+            "speech" => SpeechChecks.RunAsync(FfmpegPath, Scratch),
             "text" => TextChecks.RunAsync(Scratch),
             "delivery" => DeliveryChecks.RunAsync(FfmpegPath, Scratch),
             "audio" => AudioChecks.RunAsync(FfmpegPath, Scratch),
@@ -226,6 +227,7 @@ try
     Console.WriteLine($"Engine checks passed in {EngineTime.Elapsed.TotalSeconds:0.0}s");
     EngineChecks.Step("Look checks");
     await LookChecks.RunAsync(FfmpegPath, TestPath);
+    await SpeechChecks.RunAsync(FfmpegPath, TestPath);
     EngineChecks.Step("Text checks");
     await TextChecks.RunAsync(TestPath);
     EngineChecks.Step("Delivery checks");

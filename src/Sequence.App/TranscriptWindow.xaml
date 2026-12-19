@@ -1,0 +1,52 @@
+<Window x:Class="Sequence.App.TranscriptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Transcript"
+        Style="{StaticResource AppWindow}"
+        Width="620"
+        Height="560"
+        MinWidth="460"
+        MinHeight="320"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Height="40" Background="{DynamicResource PanelHeaderBrush}" LastChildFill="False">
+                <TextBlock Text="Transcript" Style="{StaticResource PanelTitle}" Margin="16,0" />
+                <TextBlock x:Name="Summary" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Close" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="12,10,12,4" LastChildFill="False">
+                <TextBlock Text="Model" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="Model" Width="150" DisplayMemberPath="Label" AutomationProperties.Name="Speech model"
+                          ToolTip="Fast downloads once without asking. Larger models are more accurate and ask before downloading." />
+                <TextBlock Text="Language" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="12,0,6,0" />
+                <ComboBox x:Name="Spoken" Width="110" DisplayMemberPath="Name" AutomationProperties.Name="Spoken language" />
+                <Button x:Name="Cancel" DockPanel.Dock="Right" Content="Stop" Padding="12,0" Visibility="Collapsed" Click="CancelClick" />
+                <Button x:Name="Listen" DockPanel.Dock="Right" Content="Transcribe selected clips" Style="{StaticResource AccentButton}" Padding="12,0" Click="TranscribeClick"
+                        ToolTip="Turns the speech in the selected clips into text. It runs on this computer; nothing is uploaded." />
+            </DockPanel>
+            <TextBlock x:Name="Working" DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="12,2,12,4" />
+            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="12,0,12,10"
+                       Text="Click a word to jump there. Select words and press Delete to cut them from every track and close the gap. Ctrl+Z undoes it." />
+            <DockPanel DockPanel.Dock="Bottom" Margin="12,0,12,8" LastChildFill="False">
+                <Button x:Name="CutWords" Content="Cut the selected words" Padding="12,0" Click="CutClick" IsEnabled="False" />
+                <Button Content="Remove pauses longer than" Padding="12,0" Margin="8,0,4,0" Click="PausesClick" ToolTip="Cuts the silences between words and leaves a short breath on each side" />
+                <ComboBox x:Name="Pause" Width="70" AutomationProperties.Name="Longest pause to keep" />
+                <Button DockPanel.Dock="Right" Content="Make captions" Padding="12,0" Click="CaptionsClick" ToolTip="Adds a caption track with lines timed to the speech" />
+            </DockPanel>
+            <Grid Margin="12,4,12,8">
+                <TextBox x:Name="Words" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontSize="14" Padding="10,8" IsReadOnlyCaretVisible="True"
+                         SelectionChanged="WordsSelectionChanged" PreviewKeyDown="WordsKeyDown" AutomationProperties.Name="Transcript text" />
+                <TextBlock x:Name="Empty" Style="{StaticResource Hint}" TextAlignment="Center" VerticalAlignment="Center" Margin="40,0" FontSize="12" IsHitTestVisible="False"
+                           Text="Select the clips with speech on the timeline and press Transcribe. The first run downloads a 69 MB speech model; after that everything works offline." />
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>
