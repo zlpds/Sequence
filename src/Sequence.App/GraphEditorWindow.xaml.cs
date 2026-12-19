@@ -126,7 +126,7 @@ public partial class GraphEditorWindow : Window
         Picked.Text = Keys.Count switch
         {
             0 => "",
-            1 => $"1 keyframe, {GraphView.Easings.First(Item => Item.Easing == Keys.First().Easing).Name.ToLowerInvariant()} to the next",
+            1 => $"1 keyframe · easing to the next: {GraphView.Easings.First(Item => Item.Easing == Keys.First().Easing).Name}",
             _ => $"{Keys.Count} keyframes"
         };
     }

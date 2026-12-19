@@ -37,7 +37,7 @@ Drag a clip from the media panel onto the timeline. Video with sound lands as a 
 | Add a title | **Ctrl+T** |
 | Undo | **Ctrl+Z** |
 
-Select a clip and the inspector on the right shows its settings in three tabs: the clip itself, its **Effects**, and **Animate** for keyframes. Click the diamond next to any slider to keyframe it.
+Select a clip and the inspector on the right shows its settings in three tabs: the clip itself, its **Effects**, and **Animate** for keyframes. Click the ◇ next to any slider to animate it, then move the playhead and change the value: each change adds or updates a keyframe. The diamond fills in (◆) when the playhead sits on a keyframe, and **[** and **]** jump between keyframes. **Shift+F3** opens the graph editor, where you can drag keys, pick the easing between them and shape it with handles.
 
 Press **Ctrl+Shift+P** to find any command by name, and **Ctrl+Alt+K** to change the keys. If you're coming from Premiere Pro or DaVinci Resolve, the shortcuts window can switch to their layout. The full default list is in [SHORTCUTS.md](SHORTCUTS.md).
 

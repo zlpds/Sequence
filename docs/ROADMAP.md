@@ -101,7 +101,7 @@ Stage 2 status:
 | P7.3 LUTs | Import .cube files with intensity, stack them, and bake the whole grade back out as a LUT that reproduces it |
 | P7.4 Scopes | Waveform, RGB parade, vectorscope and histogram computed on the GPU, plus a spectrum for sound |
 | P7.5 HDR | Rec. 2020 PQ and HLG output in 10-bit HEVC, with 10-bit sources kept at full depth through a float canvas. The smoke test checks a 10-bit ramp keeps over 600 levels |
-| P4.2 Graph editor | Value graph with Bézier handles. The easing drawn there is what exports. A velocity graph and weighted tangents aren't built |
+| P4.2 Graph editor | Value and speed graphs, several curves at once, Bézier handles that stay linked unless you break them and weight the curve by their length, box select, multi-key drags with frame snapping, typed times and values, and nine easings (linear, smooth, ease in, ease out, Bézier, hold, overshoot, elastic, bounce). The easing drawn there is what exports. The speed graph is read only |
 | P4.3 Parenting and expressions | Parent any layer to another or to a null; a small expression language with time, wiggle, random and links to other clips and the parent |
 | P4.4 Motion paths and blur | Curved position paths drawn in the viewer, motion blur by sub-frame sampling that matches between preview and export, saved animation presets |
 | P4.5 Keyframe editing | Done in Stage 3, and the graph editor edits the same keys |
@@ -189,7 +189,7 @@ Today: every action is a command with rebindable shortcuts (Sequence, Premiere P
 
 ## P4: Animation and motion graphics
 
-Today: every numeric setting and effect parameter takes keyframes with smooth, linear, hold or Bézier easing, edited in the inspector and the graph editor (Shift+F3). Layers parent to each other or to nulls, expressions drive values, position can follow a curved path, and motion blur samples between frames.
+Today: every numeric setting and effect parameter takes keyframes with linear, smooth, ease in, ease out, Bézier, hold, overshoot, elastic or bounce easing, edited in the inspector and the graph editor (Shift+F3). Layers parent to each other or to nulls, expressions drive values, position can follow a curved path, and motion blur samples between frames.
 
 | # | Item | First cut | Done when |
 |---|---|---|---|

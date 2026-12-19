@@ -39,13 +39,15 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 ### Picture
 
 - Per-clip effect stacks: lift/gamma/gain and curves, LUTs, blur, glow, sharpen, grain, vignette, distortion, chromatic aberration, chroma key
+- Stylized looks: directional and zoom blur, twirl, mirror, kaleidoscope, tiles, pixelate, camera shake, glitch, VHS, halftone, edges, light leak, letterbox, posterize and invert
 - Masks drawn in the viewer that can follow a tracked point, blend modes, and alpha or luma mattes from the track above
 - Stabilize, plus scopes (waveform, RGB parade, vectorscope, histogram, spectrum)
 - Rec. 2020 PQ and HLG grading and export at 10 bits
 
 ### Motion and titles
 
-- Keyframe anything with a number, with Bézier easing in the graph editor
+- Keyframe anything with a number. Each setting shows whether it's animated and whether the playhead sits on a key, and [ and ] jump between keys
+- A graph editor that shows several curves at once, with Bézier handles, box select, frame snapping and nine kinds of easing including overshoot, elastic and bounce
 - Parenting, nulls, expressions like `wiggle(2, 0.05)`, motion paths and motion blur
 - Text with tracking, leading, gradient fills, two strokes, shadows and per-character, word or line reveals
 - Shapes, caption tracks (SRT, VTT and ASS in and out) and templates with editable text
@@ -77,7 +79,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 - A documented project format. See [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)
 
 <p align="center">
-  <img src="docs/images/graph-editor.png" width="49%" alt="The graph editor shaping an opacity keyframe with Bézier handles">
+  <img src="docs/images/graph-editor.png" width="49%" alt="The graph editor showing opacity, rotation and scale curves with Bézier, elastic and overshoot easing">
   <img src="docs/images/export-settings.png" width="32%" alt="Export settings with codec, encoder and loudness options">
 </p>
 

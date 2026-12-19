@@ -32,6 +32,23 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+S, Ctrl+Alt+S | Save, save a numbered version |
 | Ctrl+T, Ctrl+I, Ctrl+M | Add text, import, export |
+| [ and ] | Previous or next keyframe on the selected clip |
 | Shift+F3, Ctrl+Shift+W | Graph editor, scopes |
 | Ctrl+Shift+O, Ctrl+Shift+R | Quick open a video, record a voiceover |
 | Ctrl+, | Settings |
+
+## In the graph editor
+
+| Keys | Action |
+|---|---|
+| Double-click | Add a keyframe, or move the playhead to the keyframe under the pointer |
+| Drag, Shift-drag, Alt-drag | Move keys, keep them on one axis, move them without frame snapping |
+| Drag on empty space, Ctrl or Shift to add | Select several keys |
+| Alt-drag a handle | Bend one side of a key without the other |
+| Left / Right, Up / Down | Nudge the selected keys a frame, or a little in value (Shift for ten times as far) |
+| Ctrl+A, Del, Esc | Select all keys, delete the selected keys, clear the selection |
+| Ctrl+C, Ctrl+V | Copy keys, paste them at the playhead |
+| Wheel, Ctrl+wheel, Shift+wheel, Alt+wheel | Scroll in time, zoom in time, scroll values, zoom values |
+| Middle-drag, F | Pan, fit the curves (or the selected keys) |
+
+Other shortcuts, such as Space, Ctrl+Z and [ ], work in the graph editor as they do in the main window.
