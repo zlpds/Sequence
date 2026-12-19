@@ -135,6 +135,7 @@ public static class Program
             Render(new BusEffectsWindow(Editor, Bus.Effects, Bus.Name), Path.ChangeExtension(Arguments[0], ".bus.png"));
             Pump(300);
             Render(Window, Path.ChangeExtension(Arguments[0], ".mixer.png"));
+            CheckTimelineTools(Window, Editor, Arguments[0]);
         }
 
         Render(new FormatWindow(Editor), Path.ChangeExtension(Arguments[0], ".format.png"));
@@ -220,6 +221,154 @@ public static class Program
         Pump(100);
         Check(Graph.ActualWidth > 0 && !((TextBox)Window.FindName("KeyTime")).IsEnabled, "The speed graph should draw and be read only");
         Window.Close();
+    }
+
+    private static object? Call(object Target, string Name, params object[] Arguments) =>
+        Target.GetType().GetMethod(Name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Target, Arguments);
+
+    private static void Rest(object Target)
+    {
+        FieldInfo Mode = Target.GetType().GetField("Mode", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Mode.SetValue(Target, Enum.ToObject(Mode.FieldType, 0));
+    }
+
+    private static void Drag(Sequence.App.Controls.TimelineView Timeline, MainViewModel Editor, Sequence.App.Controls.ClipLane Lane, TimelineClip Clip, Point At, double Pixels, bool Control = false)
+    {
+        Editor.BeginGesture();
+        Check((bool)Call(Timeline, "StartTimelineKeys", Lane, Clip, At, 1, Control)!, $"Pressing at {At} should grab a keyframe or a transition handle");
+        typeof(Sequence.App.Controls.TimelineView).GetField("Origin", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Timeline, new Point(0, 0));
+        Call(Timeline, Clip.Transition != TransitionKind.None && Lane.TransitionBand(Clip) is { } Band && Math.Abs(At.X - Band.Right) < 6 ? "StretchTransition" : "MoveTimelineKeys", new Point(Pixels, 0));
+        Call(Timeline, "FinishKeys");
+        Rest(Timeline);
+        Editor.EndGesture();
+    }
+
+    private static void CheckTimelineTools(MainWindow Window, MainViewModel Editor, string Shot)
+    {
+        Sequence.App.Controls.TimelineView Timeline = Visuals(Window).OfType<Sequence.App.Controls.TimelineView>().First();
+        TimelineClip Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Editor.Select([Video], Video);
+        Video.Animation.Add(new PropertyKeyframe("Opacity", 1, 1));
+        Video.Animation.Add(new PropertyKeyframe("Opacity", 3, 0.5));
+        Video.Animation.Add(new PropertyKeyframe("Zoom", 1, 1));
+        Video.Animation.Add(new PropertyKeyframe("Zoom", 2, 1.4));
+        Editor.NotifyAnimation();
+        Editor.PlayheadSeconds = Video.End + 2;
+        Pump(300);
+        Sequence.App.Controls.ClipLane Lane = Visuals(Window).OfType<Sequence.App.Controls.ClipLane>().First(Item => Item.Track?.Clips.Contains(Video) == true);
+        List<(string? Property, double Y)> Rows = Lane.KeyRows(Video);
+        Check(Rows.Select(Row => Row.Property).SequenceEqual(["Opacity", "Zoom"]), $"The selected clip should show a keyframe row per animated setting, got {string.Join(", ", Rows.Select(Row => Row.Property ?? "all"))}");
+        double Pixels = Editor.PixelsPerSecond;
+        Point Spot(string Property, double Time) => new(Lane.Bounds(Video).X + Time * Pixels, Rows.First(Row => Row.Property == Property).Y);
+        Check(Lane.KeysAt(Video, Spot("Opacity", 1)) is ("Opacity", [{ Time: 1 }]), "Pressing a diamond should find its keyframe");
+
+        Drag(Timeline, Editor, Lane, Video, Spot("Opacity", 1), 2);
+        Check(Video.KeysFor("Opacity")[0].Time == 1, "A two pixel wobble shouldn't move a keyframe");
+        Drag(Timeline, Editor, Lane, Video, Spot("Opacity", 1), 0.5 * Pixels + 1);
+        double Moved = Video.KeysFor("Opacity")[0].Time;
+        Check(Math.Abs(Moved - 1.5) < Editor.FrameSeconds / 2 + 1e-9 && Math.Abs(Moved / Editor.FrameSeconds - Math.Round(Moved / Editor.FrameSeconds)) < 1e-6,
+            $"Dragging a keyframe half a second should land it on a frame near 1.5 s, got {Moved}");
+        Check(Video.KeysFor("Zoom")[0].Time == 1, "Dragging an opacity key shouldn't move the zoom keys");
+        Drag(Timeline, Editor, Lane, Video, Spot("Opacity", Moved), 50 * Pixels);
+        Check(Math.Abs(Video.KeysFor("Opacity")[0].Time - (3 - Editor.FrameSeconds)) < 1e-6, "A keyframe should stop a frame before its neighbour");
+        Editor.Undo();
+        Video = Editor.SelectedClip!;
+        Check(Math.Abs(Video.KeysFor("Opacity")[0].Time - Moved) < 1e-6, "Undo should put the keyframe back after one drag");
+        Pump(200);
+        Lane = Visuals(Window).OfType<Sequence.App.Controls.ClipLane>().First(Item => Item.Track?.Clips.Contains(Video) == true);
+        Rows = Lane.KeyRows(Video);
+
+        Editor.BeginGesture();
+        Call(Timeline, "StartTimelineKeys", Lane, Video, Spot("Zoom", 2), 1, false);
+        Rest(Timeline);
+        Editor.EndGesture();
+        Check(Editor.KeyframesFocused && Editor.SelectedKeyframes.Single().Property == "Zoom", "Clicking a keyframe should select it and give keyframes the Delete key");
+        Editor.DeleteSelected(false);
+        Check(Video.KeysFor("Zoom").Length == 1 && Editor.Project.AllClips.Contains(Video), "Delete should remove the keyframe, not the clip");
+        Rows = Lane.KeyRows(Video);
+        Check((bool)Call(Timeline, "StartTimelineKeys", Lane, Video, Spot("Opacity", 2.2), 2, false)!, "Double-clicking an empty part of a row should add a keyframe");
+        Rest(Timeline);
+        Check(Video.KeysFor("Opacity").Length == 3, "The double-click should have added an opacity keyframe");
+        Editor.SelectedKeyframes.Clear();
+        Editor.SelectedKeyframes.Add(Video.KeysFor("Opacity")[0]);
+        ContextMenu Easing = (ContextMenu)Call(Timeline, "KeyMenu", Video)!;
+        MenuItem Bounce = Easing.Items.OfType<MenuItem>().First(Item => (string)Item.Header == "Bounce");
+        Bounce.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(Video.KeysFor("Opacity")[0].Easing == KeyEasing.Bounce, "The keyframe menu should change the easing");
+
+        TimelineClip Still = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Image);
+        Editor.Select([Still], Still);
+        Editor.ApplyTransition(TransitionKind.WipeLeft);
+        Pump(200);
+        Check(Lane.TransitionBand(Still) is { } Band && Math.Abs(Band.X - Still.Start * Pixels) < 1, "A transition on a cut should show as a band on the timeline");
+        double Length = Still.TransitionSeconds;
+        Drag(Timeline, Editor, Lane, Still, new Point(Lane.TransitionBand(Still)!.Value.Right, 6), 0.5 * Pixels);
+        Check(Math.Abs(Still.TransitionSeconds - (Length + 0.5)) < 0.02, $"Dragging the transition's edge should lengthen it, went from {Length} to {Still.TransitionSeconds}");
+        Editor.Select([Video], Video);
+        Pump(400);
+        Render(Window, Path.ChangeExtension(Shot, ".timeline-keys.png"));
+
+        MediaAsset Film = Video.Asset!;
+        int Root = Editor.AssetView.Cast<MediaAsset>().Count();
+        Editor.NewBin("Footage");
+        Editor.MoveToBin([Film], "Footage");
+        Check(Editor.AssetView.Cast<MediaAsset>().Count() == Root - 1 && Editor.ChildBins.Single() is { Name: "Footage", Count: 1 }, "Moving a clip into a bin should take it off the top level");
+        Editor.CurrentBin = "Footage";
+        Check(Editor.AssetView.Cast<MediaAsset>().Single() == Film && Editor.InBin, "Opening the bin should show what's in it");
+        Editor.RenameBin("Footage", "Day 1");
+        Check(Film.Bin == "Day 1" && Editor.CurrentBin == "Day 1", "Renaming a bin should move its media with it");
+        Editor.SetLabel([Film], "Green");
+        Editor.ToggleFavorite([Film]);
+        Editor.SetNotes(Film, "Best take of the harbour");
+        Editor.CurrentBin = "";
+        Editor.SearchText = "harbour";
+        Check(Editor.AssetView.Cast<MediaAsset>().Single() == Film, "Search should find notes in any bin");
+        Editor.SearchText = "";
+        Editor.AssetFilter = "Favorites";
+        Check(Editor.AssetView.Cast<MediaAsset>().All(Asset => Asset.Favorite), "The favourites filter should only show favourites");
+        Editor.AssetFilter = "All";
+        Film.MarkIn = 1;
+        Film.MarkOut = 3;
+        Editor.MakeSubclip(Film);
+        MediaAsset Part = Editor.Project.Assets.Single(Asset => Asset.IsSubclip);
+        Editor.AppendAsset(Part);
+        TimelineClip Placed = Editor.Project.AllClips.First(Clip => Clip.Asset == Part && Clip.Kind == MediaKind.Video);
+        Check(Placed.InPoint == 1 && Math.Abs(Placed.Duration - 2) < 1e-6 && Part.Bin == "Day 1", "A subclip should drop in with only its marked part");
+        Editor.CurrentBin = "Day 1";
+        Editor.MediaAsList = true;
+        Editor.SortMedia("Duration");
+        Pump(300);
+        Sequence.App.Controls.MediaPoolPanel Pool = Visuals(Window).OfType<Sequence.App.Controls.MediaPoolPanel>().First();
+        RenderElement(Pool, Path.ChangeExtension(Shot, ".bins.png"));
+        Editor.MediaAsList = false;
+        Editor.CurrentBin = "";
+        Editor.DeleteBin("Day 1");
+        Check(Film.Bin.Length == 0 && Editor.Project.Bins.Count == 0, "Removing a bin should keep its media");
+
+        string Exchange = Path.Combine(Path.GetDirectoryName(Shot)!, "exchange.xml");
+        Guid Main = Editor.Project.OpenSequenceId;
+        int Sequences = Editor.Project.Sequences.Count;
+        Editor.ExportTimeline(Exchange);
+        Editor.ImportTimeline(Exchange);
+        Check(Editor.Project.Sequences.Count == Sequences + 1 && Editor.Project.Tracks.SelectMany(Track => Track.Clips).Count(Clip => Clip.Kind == MediaKind.Video) >= 2,
+            $"Exporting and importing the timeline should bring it back as a new timeline: {Editor.Status}");
+        Editor.OpenSequence(Main);
+
+        Transcriber.Save(Film, [new(0.4, 0.8, "Welcome"), new(0.8, 1.1, "to"), new(1.1, 1.6, "the"), new(1.6, 2.2, "harbour."), new(4.0, 4.4, "It's"), new(4.4, 5.0, "early.")]);
+        TranscriptWindow Words = new(Editor) { Owner = Window };
+        Render(Words, Path.ChangeExtension(Shot, ".transcript.png"));
+        Check(((TextBox)Words.FindName("Words")).Text.Contains("Welcome to the harbour.", StringComparison.Ordinal), "The transcript window should show the words on this timeline");
+        Words.Close();
+    }
+
+    private static void RenderElement(FrameworkElement Element, string FilePath)
+    {
+        RenderTargetBitmap Bitmap = new((int)Element.ActualWidth, Math.Max(1, (int)Element.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        Bitmap.Render(Element);
+        PngBitmapEncoder Encoder = new();
+        Encoder.Frames.Add(BitmapFrame.Create(Bitmap));
+        using FileStream Stream = File.Create(FilePath);
+        Encoder.Save(Stream);
     }
 
     private static void Tab(Sequence.App.Controls.InspectorPanel Inspector, string Name)

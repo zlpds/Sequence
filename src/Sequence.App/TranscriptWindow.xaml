@@ -24,10 +24,10 @@
             </DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="12,10,12,4" LastChildFill="False">
                 <TextBlock Text="Model" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <ComboBox x:Name="Model" Width="150" DisplayMemberPath="Label" AutomationProperties.Name="Speech model"
+                <ComboBox x:Name="Model" Width="150" AutomationProperties.Name="Speech model"
                           ToolTip="Fast downloads once without asking. Larger models are more accurate and ask before downloading." />
                 <TextBlock Text="Language" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="12,0,6,0" />
-                <ComboBox x:Name="Spoken" Width="110" DisplayMemberPath="Name" AutomationProperties.Name="Spoken language" />
+                <ComboBox x:Name="Spoken" Width="110" AutomationProperties.Name="Spoken language" />
                 <Button x:Name="Cancel" DockPanel.Dock="Right" Content="Stop" Padding="12,0" Visibility="Collapsed" Click="CancelClick" />
                 <Button x:Name="Listen" DockPanel.Dock="Right" Content="Transcribe selected clips" Style="{StaticResource AccentButton}" Padding="12,0" Click="TranscribeClick"
                         ToolTip="Turns the speech in the selected clips into text. It runs on this computer; nothing is uploaded." />
@@ -38,11 +38,12 @@
             <DockPanel DockPanel.Dock="Bottom" Margin="12,0,12,8" LastChildFill="False">
                 <Button x:Name="CutWords" Content="Cut the selected words" Padding="12,0" Click="CutClick" IsEnabled="False" />
                 <Button Content="Remove pauses longer than" Padding="12,0" Margin="8,0,4,0" Click="PausesClick" ToolTip="Cuts the silences between words and leaves a short breath on each side" />
-                <ComboBox x:Name="Pause" Width="70" AutomationProperties.Name="Longest pause to keep" />
+                <ComboBox x:Name="Pause" Width="64" AutomationProperties.Name="Longest pause to keep" />
+                <TextBlock Text="s" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="4,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="Make captions" Padding="12,0" Click="CaptionsClick" ToolTip="Adds a caption track with lines timed to the speech" />
             </DockPanel>
             <Grid Margin="12,4,12,8">
-                <TextBox x:Name="Words" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontSize="14" Padding="10,8" IsReadOnlyCaretVisible="True"
+                <TextBox x:Name="Words" IsReadOnly="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontSize="14" Padding="10,8" IsReadOnlyCaretVisible="True"
                          SelectionChanged="WordsSelectionChanged" PreviewKeyDown="WordsKeyDown" AutomationProperties.Name="Transcript text" />
                 <TextBlock x:Name="Empty" Style="{StaticResource Hint}" TextAlignment="Center" VerticalAlignment="Center" Margin="40,0" FontSize="12" IsHitTestVisible="False"
                            Text="Select the clips with speech on the timeline and press Transcribe. The first run downloads a 69 MB speech model; after that everything works offline." />

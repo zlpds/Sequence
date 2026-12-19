@@ -26,7 +26,6 @@ public partial class TranscriptWindow : Window
         Spoken.ItemsSource = Config.SpeechLanguages;
         Spoken.SelectedIndex = 0;
         Pause.ItemsSource = Config.PauseChoices;
-        Pause.ItemStringFormat = "0.## s";
         Pause.SelectedIndex = 1;
         ViewModel.PropertyChanged += Changed;
         Closed += (_, _) =>

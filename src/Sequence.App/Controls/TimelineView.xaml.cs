@@ -29,6 +29,7 @@ public partial class TimelineView : UserControl
 
     private (ClipLane Lane, TimelineClip Clip, PropertyKeyframe Grabbed, Dictionary<PropertyKeyframe, PropertyKeyframe> Moving)? KeyDrag;
     private (TimelineClip Clip, double Seconds)? Stretching;
+    private bool KeysMoved;
 
     private (ClipLane Lane, TimelineClip Clip, PropertyKeyframe Key)? Shaping;
 
@@ -192,7 +193,7 @@ public partial class TimelineView : UserControl
             return;
         }
 
-        if (Clip is not null && ViewModel.CanEdit(Clip) && LaneOf(Event) is { } KeyLane && StartTimelineKeys(KeyLane, Clip, Event, Control))
+        if (Clip is not null && ViewModel.CanEdit(Clip) && LaneOf(Event) is { } KeyLane && StartTimelineKeys(KeyLane, Clip, Event.GetPosition(KeyLane), Event.ClickCount, Control))
         {
             return;
         }
@@ -329,9 +330,9 @@ public partial class TimelineView : UserControl
     private static bool OnTransitionHandle(ClipLane Lane, TimelineClip Clip, Point At) =>
         Lane.TransitionBand(Clip) is { } Band && At.Y <= Band.Bottom + 2 && Math.Abs(At.X - Band.Right) <= 5;
 
-    private bool StartTimelineKeys(ClipLane Lane, TimelineClip Clip, MouseButtonEventArgs Event, bool Control)
+    private bool StartTimelineKeys(ClipLane Lane, TimelineClip Clip, Point At, int Clicks, bool Control)
     {
-        Point At = Event.GetPosition(Lane);
+        KeysMoved = false;
         if (OnTransitionHandle(Lane, Clip, At))
         {
             ViewModel.Select([Clip], Clip);
@@ -347,7 +348,7 @@ public partial class TimelineView : UserControl
 
         if (Keys.Count == 0)
         {
-            if (Row is null || Event.ClickCount != 2)
+            if (Row is null || Clicks != 2)
             {
                 return false;
             }
@@ -367,7 +368,7 @@ public partial class TimelineView : UserControl
             ViewModel.Select([Clip], Clip);
         }
 
-        if (Event.ClickCount == 2)
+        if (Clicks == 2)
         {
             ViewModel.PlayheadSeconds = Clip.Start + Keys[0].Time;
             Mode = DragMode.None;
@@ -390,6 +391,28 @@ public partial class TimelineView : UserControl
         return true;
     }
 
+    private void StretchTransition(Point Position)
+    {
+        if (Stretching is ({ } Stretched, double Before))
+        {
+            Stretched.TransitionSeconds = Before + (Position.X - Origin.X) / ViewModel.PixelsPerSecond;
+            ViewModel.NotifyTimelineChanged();
+            ViewModel.Status = $"{EnumLabelConverter.Words(Stretched.Transition)}, {Stretched.TransitionSeconds:0.00} s";
+        }
+    }
+
+    private void FinishKeys()
+    {
+        if (Mode is DragMode.Envelope or DragMode.Keyframes)
+        {
+            Shaping = null;
+            KeyDrag = null;
+            ViewModel.NotifyAnimation();
+        }
+
+        Stretching = null;
+    }
+
     private void Mark(IReadOnlyCollection<PropertyKeyframe> Keys)
     {
         ViewModel.SelectedKeyframes.Clear();
@@ -406,6 +429,12 @@ public partial class TimelineView : UserControl
             return;
         }
 
+        if (!KeysMoved && Math.Abs(Position.X - Origin.X) < 3)
+        {
+            return;
+        }
+
+        KeysMoved = true;
         double Target = Grabbed.Time + (Position.X - Origin.X) / ViewModel.PixelsPerSecond;
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
         {
@@ -422,7 +451,6 @@ public partial class TimelineView : UserControl
 
         Mark(Moving.Values);
         Lane.InvalidateVisual();
-        ViewModel.NotifyTimelineChanged();
         ViewModel.Status = $"Keyframe at {Grabbed.Time + Seconds:0.00} s into the clip";
     }
 
@@ -504,11 +532,9 @@ public partial class TimelineView : UserControl
             return;
         }
 
-        if (Mode == DragMode.TransitionLength && Stretching is ({ } Stretched, double Before))
+        if (Mode == DragMode.TransitionLength)
         {
-            Stretched.TransitionSeconds = Before + (Position.X - Origin.X) / ViewModel.PixelsPerSecond;
-            ViewModel.NotifyTimelineChanged();
-            ViewModel.Status = $"{EnumLabelConverter.Words(Stretched.Transition)}, {Stretched.TransitionSeconds:0.00} s";
+            StretchTransition(Position);
             return;
         }
 
@@ -735,15 +761,7 @@ public partial class TimelineView : UserControl
     private void SurfaceMouseUp(object Sender, MouseButtonEventArgs Event)
     {
         Point Position = Event.GetPosition(Surface);
-        if (Mode is DragMode.Envelope or DragMode.Keyframes)
-        {
-            Shaping = null;
-            KeyDrag = null;
-            ViewModel.NotifyAnimation();
-        }
-
-        Stretching = null;
-
+        FinishKeys();
         switch (Mode)
         {
             case DragMode.Pending when Pressed is null:

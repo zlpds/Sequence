@@ -33,6 +33,8 @@ public sealed class ClipLane : FrameworkElement
     private static readonly Brush RowShade = Frozen(new SolidColorBrush(Color.FromArgb(0x70, 0, 0, 0)));
     private static readonly Pen Outline = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)), 1));
     private Pen? Chosen;
+    private Brush? BandTint;
+    private static readonly Pen BandEdge = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)), 1));
     private Pen? Envelope;
     private bool Pending;
 
@@ -67,14 +69,19 @@ public sealed class ClipLane : FrameworkElement
         double Length = Clip.TransitionSeconds;
         if (Clip.Transition != TransitionKind.Fade)
         {
-            TimelineClip[] Ordered = Track.Order().Clips;
-            int Index = Array.IndexOf(Ordered, Clip);
-            if (Index < 1 || Math.Abs(Ordered[Index - 1].End - Clip.Start) > 0.001)
+            TrackOrder Order = Track.Order();
+            TimelineClip? Previous = null;
+            for (int Index = Order.FirstActive(Clip.Start - 0.002); Index < Order.Clips.Length && Order.Clips[Index].Start <= Clip.Start + 0.001; Index++)
+            {
+                Previous = Order.Clips[Index] != Clip && Math.Abs(Order.Clips[Index].End - Clip.Start) < 0.001 ? Order.Clips[Index] : Previous;
+            }
+
+            if (Previous is null)
             {
                 return null;
             }
 
-            Length = Math.Min(Clip.TransitionSeconds, Math.Min(Ordered[Index - 1].Duration, Clip.Duration) / 2);
+            Length = Math.Min(Clip.TransitionSeconds, Math.Min(Previous.Duration, Clip.Duration) / 2);
         }
 
         return new Rect(Clip.Start * PixelsPerSecond, 3, Math.Max(4, Length * PixelsPerSecond), Header - 4);
@@ -169,6 +176,7 @@ public sealed class ClipLane : FrameworkElement
         }
 
         Palette.Clear();
+        BandTint = null;
         Chosen = null;
         Envelope = null;
 
@@ -210,9 +218,9 @@ public sealed class ClipLane : FrameworkElement
         Rect Body = new(Area.X, Area.Y + Header, Area.Width, Math.Max(0, Area.Height - Header));
         if (TransitionBand(Clip) is { } Band)
         {
-            Brush Tint = Find("AccentBrush").Clone();
-            Tint.Opacity = 0.35;
-            Context.DrawRoundedRectangle(Tint, null, Band, 2, 2);
+            BandTint ??= Frozen(new SolidColorBrush(((SolidColorBrush)Find("AccentBrush")).Color) { Opacity = 0.6 });
+            Context.DrawRoundedRectangle(BandTint, null, Band, 2, 2);
+            Context.DrawLine(BandEdge, new Point(Band.X + 1, Band.Bottom - 1), new Point(Band.Right - 3, Band.Y + 1));
             Context.DrawRectangle(Find("AccentBrush"), null, new Rect(Band.Right - 2, Band.Y, 2, Band.Height));
         }
 

@@ -11,12 +11,15 @@ namespace Sequence.App.Services;
 
 public sealed record SpeechModel(string Name, string File, long Bytes, string Sha256)
 {
-    public string Label => $"{Name} ({Bytes / 1_000_000} MB)";
+    public override string ToString() => $"{Name} ({Bytes / 1_000_000} MB)";
 }
 
 public sealed record SpokenWord(double Start, double End, string Text);
 
-public sealed record SpeechLanguage(string Name, string Code);
+public sealed record SpeechLanguage(string Name, string Code)
+{
+    public override string ToString() => Name;
+}
 
 public static partial class Transcriber
 {
