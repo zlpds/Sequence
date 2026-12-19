@@ -140,7 +140,7 @@ With NVENC, the 1080p export lands at about the same time as x264 superfast on t
 | Longest freeze playing through transitions | 40.0 ms | 27.5 ms |
 | Longest freeze playing 4K | 33.0 ms | 31.8 ms |
 | Scroll and zoom step, 10,000 clips | 2.18 and 4.09 ms | 1.86 and 3.79 ms |
-| Edit and undo on 600 clips, 95th percentile (median of alternating runs) | 33.4 ms | 34.1 ms |
+| Edit and undo on 600 clips, 95th percentile (median of alternating runs) | 33.7 ms | 34.1 ms |
 | Idle CPU, six 10 s samples (`--only idle`) | 1.10% of a core | 0.78% |
 | Cuts-only, multi-track and smart export | 4.71, 4.71, 4.48 s | 4.77, 4.83, 4.55 s |
 | A 1080p frame with six effects, a mask and a blended layer | 9.8 ms | 10.3 ms |
