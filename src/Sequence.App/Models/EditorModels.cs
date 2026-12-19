@@ -1332,12 +1332,14 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref FrameBlendValue, value);
     }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool OpticalFlow
     {
         get => OpticalFlowValue;
         set => SetField(ref OpticalFlowValue, value);
     }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Angle
     {
         get => AngleValue;
@@ -1350,6 +1352,7 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref AudioAngleValue, Math.Max(-1, value));
     }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double VoiceIsolation
     {
         get => VoiceIsolationValue;
@@ -1362,13 +1365,15 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref VoiceModelValue, value);
     }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DialogueLeveler
     {
         get => DialogueLevelerValue;
         set => SetField(ref DialogueLevelerValue, value);
     }
 
-    public string Original { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Original { get; set; }
 
     public bool PreservePitch
     {

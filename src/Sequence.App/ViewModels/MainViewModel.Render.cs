@@ -167,11 +167,9 @@ public sealed partial class MainViewModel
         Status = Done == 1 ? $"Rendered {Clips[0].Name} in place. Restore it from the clip menu" : $"Rendered {Done} clips in place";
     }
 
-    public bool CanRestoreOriginal => SelectedClip is { Original.Length: > 0 };
-
     public void RestoreOriginal()
     {
-        List<TimelineClip> Baked = SelectionSet.Where(Clip => Clip.Original.Length > 0 && CanEdit(Clip)).ToList();
+        List<TimelineClip> Baked = SelectionSet.Where(Clip => Clip.Original is { Length: > 0 } && CanEdit(Clip)).ToList();
         if (Baked.Count == 0)
         {
             Status = "Select a clip that was rendered in place";
@@ -184,7 +182,7 @@ public sealed partial class MainViewModel
         {
             foreach (TimelineClip Clip in Baked)
             {
-                if (JsonSerializer.Deserialize(Clip.Original, ProjectJson.Default.TimelineClip) is not { } Original)
+                if (JsonSerializer.Deserialize(Clip.Original!, ProjectJson.Default.TimelineClip) is not { } Original)
                 {
                     continue;
                 }

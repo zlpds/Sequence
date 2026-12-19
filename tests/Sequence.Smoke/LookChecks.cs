@@ -300,7 +300,7 @@ internal static class LookChecks
         await Editor.RenderInPlaceAsync(Path.Combine(Folder, "Rendered"));
         TimelineClip Baked = Editor.Project.Tracks[0].Clips.Single();
         double Gap = Difference(Live, Render(Editor.Project, 0.5));
-        Check(Baked.Kind == MediaKind.Video && Baked.Effects.Count == 0 && Baked.Original.Length > 0 && Gap < 3, $"Rendering in place should bake the look into a new file that looks the same, they differ by {Gap:0.00}");
+        Check(Baked.Kind == MediaKind.Video && Baked.Effects.Count == 0 && Baked.Original is { Length: > 0 } && Gap < 3, $"Rendering in place should bake the look into a new file that looks the same, they differ by {Gap:0.00}");
         Editor.RestoreOriginal();
         TimelineClip Back = Editor.Project.Tracks[0].Clips.Single();
         Check(Back.Kind == MediaKind.Image && Back.Effects.Count == 1 && Math.Abs(Back.Zoom - 0.7) < 1e-9, "Restoring should bring back the clip with its effects");
