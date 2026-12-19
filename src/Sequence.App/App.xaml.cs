@@ -26,6 +26,12 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs Event)
     {
+        if (McpBridge.IsRequested(Event.Args))
+        {
+            Shutdown(McpBridge.Run());
+            return;
+        }
+
         if (Event.Args.FirstOrDefault() == "--vst-host")
         {
             int Code;

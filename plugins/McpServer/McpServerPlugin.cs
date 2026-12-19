@@ -11,54 +11,164 @@ namespace McpServer;
 
 public sealed class McpServerPlugin : ISequencePlugin, IDisposable
 {
-    private const int DefaultPort = 47420;
+    public const int DefaultPort = 47420;
+    public const string SettingsName = "McpServer.json";
     private const string Protocol = "2025-06-18";
     private static readonly string[] Protocols = ["2025-06-18", "2025-03-26", "2024-11-05"];
     private IPluginHost? Host;
     private TcpListener? Listener;
     private CancellationTokenSource? Stopping;
+    private Settings Saved = new();
 
-    public string Name => "MCP server";
-    public Version Version => new(1, 0);
+    public sealed class Settings
+    {
+        public int Port { get; set; } = DefaultPort;
+        public string Token { get; set; } = "";
+        public bool Start { get; set; } = true;
+    }
+
+    public string Name => "AI app connector (MCP)";
+    public Version Version => new(1, 1);
     public string Author => "Sequence";
-    public string Description => "Lets an AI app you choose read and edit the open project over the Model Context Protocol. Nothing listens until you start it, and only this computer can connect.";
+    public string Description => "Lets ChatGPT, Claude and other AI apps read and edit the open project over the Model Context Protocol. Only this computer can connect, and every edit can be undone.";
     public Version MinimumApiVersion => new(1, 5);
 
-    public string Token { get; private set; } = "";
+    public string Token => Saved.Token;
     public int Port { get; private set; }
     public bool Running => Listener is not null;
+
+    private string SettingsPath => Path.Combine(Host?.PluginDataPath ?? Path.GetTempPath(), SettingsName);
 
     public void Initialize(IPluginHost Host)
     {
         this.Host = Host;
-        Host.RegisterCommand(new Command("sequence.mcp.start", "Start the MCP server for AI apps", async () =>
+        try
         {
-            Start(DefaultPort);
-            string Notes = Path.Combine(Host.PluginDataPath, "MCP connection.txt");
-            Directory.CreateDirectory(Host.PluginDataPath);
-            await File.WriteAllTextAsync(Notes, Connection());
+            Saved = File.Exists(SettingsPath) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath)) ?? new() : new();
+        }
+        catch (JsonException)
+        {
+            Saved = new();
+        }
+
+        if (Saved.Token.Length < 32)
+        {
+            Saved.Token = NewToken();
+            Save();
+        }
+
+        Host.RegisterCommand(new Command("sequence.mcp.connect", "Connect an AI app (ChatGPT, Claude…)", async () =>
+        {
+            if (!Running)
+            {
+                Saved.Start = true;
+                StartSaved();
+            }
+
+            string Notes = Path.Combine(Host.PluginDataPath, "Connect an AI app.txt");
+            await File.WriteAllTextAsync(Notes, Connection(Environment.ProcessPath ?? "Sequence.exe"));
             Process.Start(new ProcessStartInfo(Notes) { UseShellExecute = true });
         }));
-        Host.RegisterCommand(new Command("sequence.mcp.stop", "Stop the MCP server", () =>
+        Host.RegisterCommand(new Command("sequence.mcp.start", "Turn on the AI app connector", () =>
         {
+            Saved.Start = true;
+            StartSaved();
+            return Task.CompletedTask;
+        }));
+        Host.RegisterCommand(new Command("sequence.mcp.stop", "Turn off the AI app connector", () =>
+        {
+            Saved.Start = false;
+            Save();
             Stop();
             return Task.CompletedTask;
         }));
+        Host.RegisterCommand(new Command("sequence.mcp.token", "Make a new key for AI apps (disconnects them)", () =>
+        {
+            Saved.Token = NewToken();
+            Save();
+            return Task.CompletedTask;
+        }));
+        if (Saved.Start)
+        {
+            StartSaved();
+        }
     }
 
-    public string Connection() => $"""
-        Sequence is listening for MCP clients on this computer only.
+    private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
 
-        Address: http://127.0.0.1:{Port}/mcp
-        Header:  Authorization: Bearer {Token}
+    private void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(Saved));
+    }
 
-        Claude Code:
-          claude mcp add --transport http sequence http://127.0.0.1:{Port}/mcp --header "Authorization: Bearer {Token}"
+    private void StartSaved()
+    {
+        for (int Attempt = 0; Attempt < 20 && !Running; Attempt++)
+        {
+            try
+            {
+                Start(Saved.Port + Attempt);
+            }
+            catch (SocketException)
+            {
+                Listener = null;
+            }
+        }
 
-        Apps that only start servers themselves can bridge with mcp-remote:
-          npx mcp-remote http://127.0.0.1:{Port}/mcp --header "Authorization: Bearer {Token}"
+        if (Running)
+        {
+            Saved.Port = Port;
+            Save();
+        }
+        else
+        {
+            Host?.WriteLog($"The AI app connector couldn't find a free port from {Saved.Port}");
+        }
+    }
 
-        The token changes every time you start the server. Stop it from the command palette.
+    public string Connection(string Program) => Note(Program, JsonSerializer.Serialize(Program));
+
+    private string Note(string Program, string Quoted) => $$"""
+        Sequence's AI app connector is on. Only this computer can reach it, and anything an AI app
+        changes is an ordinary undo step. Turn it off in Plugins > Manage plugins or from the Plugins menu.
+
+        CLAUDE DESKTOP
+        Settings > Developer > Edit Config, then add this to claude_desktop_config.json and restart Claude:
+
+          {
+            "mcpServers": {
+              "sequence": { "command": {{Quoted}}, "args": ["--mcp"] }
+            }
+          }
+
+        CLAUDE CODE
+          claude mcp add --transport http sequence http://127.0.0.1:{{Port}}/mcp --header "Authorization: Bearer {{Token}}"
+
+        CHATGPT DESKTOP AND CODEX
+        Add an MCP server that runs a command: "{{Program}}" with the argument --mcp. In the ChatGPT
+        desktop app that's under Settings, in the plugins or MCP section. In Codex, add this to
+        ~/.codex/config.toml:
+
+          [mcp_servers.sequence]
+          command = '{{Program}}'
+          args = ["--mcp"]
+
+        CHATGPT ON THE WEB (developer mode)
+        ChatGPT's servers can't reach your computer directly, so it needs an HTTPS tunnel. Run one, for
+        example:  cloudflared tunnel --url http://127.0.0.1:{{Port}}
+        then turn on developer mode in ChatGPT's settings, add a custom app or connector, choose
+        No authentication, and give it the tunnel's address with your key on the end:
+
+          https://<your tunnel address>/mcp/{{Token}}
+
+        Anyone with that address can edit your open project, so close the tunnel when you're done.
+        "Make a new key for AI apps" in the Plugins menu turns every old address and key off.
+
+        ANY OTHER APP
+          Address: http://127.0.0.1:{{Port}}/mcp
+          Header:  Authorization: Bearer {{Token}}
+          Or run:  "{{Program}}" --mcp   (stdio)
         """;
 
     public void Start(int Wanted)
@@ -68,13 +178,13 @@ public sealed class McpServerPlugin : ISequencePlugin, IDisposable
             return;
         }
 
-        Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
-        Listener = new TcpListener(IPAddress.Loopback, Wanted);
-        Listener.Start();
-        Port = ((IPEndPoint)Listener.LocalEndpoint).Port;
+        TcpListener Opened = new(IPAddress.Loopback, Wanted);
+        Opened.Start();
+        Listener = Opened;
+        Port = ((IPEndPoint)Opened.LocalEndpoint).Port;
         Stopping = new CancellationTokenSource();
-        _ = AcceptAsync(Listener, Stopping.Token);
-        Host?.WriteLog($"MCP server listening on 127.0.0.1:{Port}");
+        _ = AcceptAsync(Opened, Stopping.Token);
+        Host?.WriteLog($"AI app connector listening on 127.0.0.1:{Port}");
     }
 
     public void Stop()
@@ -173,12 +283,15 @@ public sealed class McpServerPlugin : ISequencePlugin, IDisposable
             return (403, null);
         }
 
-        if (!Headers.TryGetValue("Authorization", out string? Bearer) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Bearer), Encoding.UTF8.GetBytes($"Bearer {Token}")))
+        string Route = Path.Split('?')[0].TrimEnd('/');
+        bool Keyed = Route.StartsWith("/mcp/", StringComparison.Ordinal) && Same(Route[5..], Token);
+        bool Signed = Headers.TryGetValue("Authorization", out string? Bearer) && Same(Bearer, $"Bearer {Token}");
+        if (!Keyed && !Signed)
         {
             return (401, null);
         }
 
-        if (!Path.StartsWith("/mcp", StringComparison.Ordinal))
+        if (Route != "/mcp" && !Keyed)
         {
             return (404, null);
         }
@@ -233,6 +346,8 @@ public sealed class McpServerPlugin : ISequencePlugin, IDisposable
             return (200, Error(Id, -32601, $"There's no method called {Called}"));
         }
     }
+
+    private static bool Same(string Given, string Expected) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Given), Encoding.UTF8.GetBytes(Expected));
 
     private static string Error(JsonNode? Id, int Code, string Text) =>
         new JsonObject { ["jsonrpc"] = "2.0", ["id"] = Id, ["error"] = new JsonObject { ["code"] = Code, ["message"] = Text } }.ToJsonString();
