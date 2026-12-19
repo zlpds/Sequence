@@ -18,17 +18,20 @@ internal sealed record EffectPass(ClipEffect Effect, float[] Values);
 
 internal sealed record MaskShape(IReadOnlyList<(double X, double Y)> Line, double Feather, double Expansion, double Opacity, bool Invert, MaskMode Mode, bool ForEffects);
 
+internal sealed record ModelMask(string Key, int Index, Services.MaskFile File, double Feather, double Opacity, bool Invert, bool ForEffects);
+
 internal sealed class Look
 {
     public required IReadOnlyList<EffectPass> Effects { get; init; }
     public required IReadOnlyList<MaskShape> Masks { get; init; }
+    public IReadOnlyList<ModelMask> Models { get; init; } = [];
     public BlendMode Blend { get; init; }
     public MatteMode Matte { get; init; }
     public IReadOnlyList<Layer> MatteLayers { get; set; } = [];
     public IReadOnlyList<Layer> Smear { get; set; } = [];
     public int Shape { get; init; }
 
-    public bool NeedsSurface => Effects.Count > 0 || Masks.Count > 0 || Blend != BlendMode.Normal || Matte != MatteMode.None || Smear.Count > 0;
+    public bool NeedsSurface => Effects.Count > 0 || Masks.Count > 0 || Models.Count > 0 || Blend != BlendMode.Normal || Matte != MatteMode.None || Smear.Count > 0;
 
     public override int GetHashCode()
     {
@@ -55,6 +58,11 @@ internal sealed class Look
             {
                 Hash.Add(Point);
             }
+        }
+
+        foreach (ModelMask Mask in Models)
+        {
+            Hash.Add((Mask.Key, Mask.Index, Mask.Feather, Mask.Opacity, Mask.Invert, Mask.ForEffects));
         }
 
         foreach (Layer Item in MatteLayers.Concat(Smear))
@@ -319,7 +327,7 @@ internal static class RenderPlan
 
         Effects.AddRange(Passes ?? []);
         List<MaskShape> Masks = Clip.Masks
-            .Where(Mask => Mask.Points.Count > 2 || Mask.Keys.Count > 0)
+            .Where(Mask => !Mask.IsModel && (Mask.Points.Count > 2 || Mask.Keys.Count > 0))
             .Select(Mask => new MaskShape(
                 Outline.Flatten(Mask.PointsAt(Local)),
                 Math.Max(0, Clip.ValueAt(Mask.Key("Feather"), Local, Mask.Feather)),
@@ -329,7 +337,17 @@ internal static class RenderPlan
                 Mask.Mode,
                 Mask.ForEffects))
             .ToList();
-        return Layer with { Look = new Look { Effects = Effects, Masks = Masks, Blend = Clip.Blend, Matte = Clip.Matte, Shape = ShapeHash(Clip.Shape), Smear = Smear ?? [] } };
+        List<ModelMask> Models = [];
+        foreach (ClipMask Mask in Clip.Masks)
+        {
+            if (Mask.IsModel && Services.MaskStore.Find(Clip, Mask) is { } File)
+            {
+                Models.Add(new ModelMask(Services.MaskStore.KeyOf(Clip, Mask), File.IndexAt(Layer.SourceTime), File, Math.Max(0, Clip.ValueAt(Mask.Key("Feather"), Local, Mask.Feather)),
+                    Math.Clamp(Clip.ValueAt(Mask.Key("Opacity"), Local, Mask.Opacity), 0, 1), Mask.Invert, Mask.ForEffects));
+            }
+        }
+
+        return Layer with { Look = new Look { Effects = Effects, Masks = Masks, Models = Models, Blend = Clip.Blend, Matte = Clip.Matte, Shape = ShapeHash(Clip.Shape), Smear = Smear ?? [] } };
     }
 
     private static int ShapeHash(ShapeStyle? Style)

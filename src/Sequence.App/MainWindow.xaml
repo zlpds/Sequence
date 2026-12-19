@@ -308,6 +308,10 @@
                                             Background="Black"
                                             ClipToBounds="{Binding IsReframing, Converter={StaticResource Invert}}">
                                         <Image x:Name="Screen" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear" IsHitTestVisible="False" />
+                                        <Canvas Width="{Binding WipeX}" Height="{Binding Project.CanvasHeight}" ClipToBounds="True" IsHitTestVisible="False" Visibility="{Binding IsComparing, Converter={StaticResource BooleanToVisibility}}">
+                                            <Image Source="{Binding ComparedPicture}" Width="{Binding Project.CanvasWidth}" Height="{Binding Project.CanvasHeight}" Stretch="Fill" />
+                                            <Rectangle Canvas.Right="0" Width="4" Height="{Binding Project.CanvasHeight}" Fill="{DynamicResource AccentBrush}" />
+                                        </Canvas>
                                         <Rectangle Canvas.Left="{Binding ViewerRect.X}" Canvas.Top="{Binding ViewerRect.Y}" Width="{Binding ViewerRect.Width}" Height="{Binding ViewerRect.Height}"
                                                    Stroke="#B3FFFFFF" StrokeThickness="3" StrokeDashArray="4 3" IsHitTestVisible="False"
                                                    Visibility="{Binding IsReframing, Converter={StaticResource BooleanToVisibility}}" />

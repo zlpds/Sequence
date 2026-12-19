@@ -641,12 +641,29 @@ public sealed class MaskView : ObservableObject
         Parameters =
         [
             new ParameterView(Owner, Mask.Key("Feather"), new EffectParameter("Feather", "Feather", 0, 200, 8, "0 px")),
-            new ParameterView(Owner, Mask.Key("Expansion"), new EffectParameter("Expansion", "Expand", -100, 100, 0, "0 px")),
+            .. Mask.IsModel ? Array.Empty<ParameterView>() : [new ParameterView(Owner, Mask.Key("Expansion"), new EffectParameter("Expansion", "Expand", -100, 100, 0, "0 px"))],
             new ParameterView(Owner, Mask.Key("Opacity"), new EffectParameter("Opacity", "Opacity", 0, 1, 1, "0%"))
         ];
     }
 
     public ClipMask Mask { get; }
+    public bool IsModel => Mask.IsModel;
+    public bool IsShape => !Mask.IsModel;
+    public string Progress { get; private set; } = "";
+    public bool HasProgress => Progress.Length > 0;
+
+    public double Tolerance
+    {
+        get => Mask.Tolerance;
+        set => Owner.SetMask(Mask, Item => Item.Tolerance = Math.Clamp(value, 0.02, 1));
+    }
+
+    public void Report(string Text)
+    {
+        Progress = Text;
+        OnPropertyChanged(nameof(Progress));
+        OnPropertyChanged(nameof(HasProgress));
+    }
     public IReadOnlyList<ParameterView> Parameters { get; }
     public string Name => Mask.Name;
     public string KeyLabel => Mask.Keys.Count == 0 ? "Fixed shape" : $"{Mask.Keys.Count} shape key{(Mask.Keys.Count == 1 ? "" : "s")}";

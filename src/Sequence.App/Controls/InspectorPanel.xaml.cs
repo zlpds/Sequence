@@ -352,6 +352,46 @@ public partial class InspectorPanel : UserControl
 
     private void AddMaskClick(object Sender, RoutedEventArgs Event) => ViewModel.AddMask(Enum.Parse<ShapeKind>(Tagged<string>(Sender)));
 
+    private void AddModelMaskClick(object Sender, RoutedEventArgs Event)
+    {
+        if (ViewModel.MaskModelChoices.Count == 1)
+        {
+            ViewModel.AddModelMask(ViewModel.MaskModelChoices[0].Id);
+            return;
+        }
+
+        ContextMenu Menu = ((Button)Sender).ContextMenu;
+        Menu.Items.Clear();
+        foreach (Sequence.PluginSdk.IMaskModel Model in ViewModel.MaskModelChoices)
+        {
+            MenuItem Item = new() { Header = Model.DisplayName, ToolTip = Model.Description };
+            Item.Click += (_, _) => ViewModel.AddModelMask(Model.Id);
+            Menu.Items.Add(Item);
+        }
+
+        OpenMenuClick(Sender, Event);
+    }
+
+    private void PickSubjectClick(object Sender, RoutedEventArgs Event) => ViewModel.PickSubject(Tagged<ClipMask>(Sender));
+
+    private async void AnalyseMaskClick(object Sender, RoutedEventArgs Event) => await ViewModel.AnalyseMaskAsync(Tagged<ClipMask>(Sender));
+
+    private void ApplyStillClick(object Sender, RoutedEventArgs Event) => ViewModel.ApplyStill(Tagged<GradeStill>(Sender));
+
+    private async void MatchStillClick(object Sender, RoutedEventArgs Event) => await ViewModel.MatchStillAsync(Tagged<GradeStill>(Sender));
+
+    private void CompareStillClick(object Sender, RoutedEventArgs Event) => ViewModel.CompareStill(Tagged<GradeStill>(Sender));
+
+    private void DeleteStillClick(object Sender, RoutedEventArgs Event) => ViewModel.DeleteStill(Tagged<GradeStill>(Sender));
+
+    private void CommandClick(object Sender, RoutedEventArgs Event)
+    {
+        if (Sender is FrameworkElement { Tag: string Id } && Window.GetWindow(this) is MainWindow Main && Main.Commands.Find(Id) is { } Command)
+        {
+            Command.Run();
+        }
+    }
+
     private void RemoveMaskClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveMask(Tagged<ClipMask>(Sender));
 
     private void KeyMaskClick(object Sender, RoutedEventArgs Event) => ViewModel.KeyMaskPath(Tagged<ClipMask>(Sender));

@@ -1124,6 +1124,44 @@
 </Expander>
 </StackPanel>
 <StackPanel Visibility="{Binding IsChecked, ElementName=EffectsTab, Converter={StaticResource BooleanToVisibility}}">
+<Expander Style="{StaticResource Fold}" Visibility="{Binding CanHaveLook, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Gallery">
+<Expander.Header><DockPanel><TextBlock DockPanel.Dock="Right" Style="{StaticResource FoldSummary}" Text="{Binding StillViews.Count}" /><TextBlock Text="Gallery" /></DockPanel></Expander.Header>
+<StackPanel>
+                        <Button Content="Grab still" HorizontalAlignment="Left" Padding="10,0" Height="26" Tag="grab-still" Click="CommandClick" ToolTip="Save this frame and its grade to compare and match other shots to (Ctrl+Shift+G)" />
+                        <ItemsControl ItemsSource="{Binding StillViews}" Margin="0,6,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="4" Margin="0,0,6,6" Width="124">
+                                        <StackPanel>
+                                            <Image Source="{Binding Picture}" Height="64" Stretch="Uniform" />
+                                            <TextBlock Text="{Binding Name}" FontSize="11" Margin="0,3,0,3" TextTrimming="CharacterEllipsis" />
+                                            <UniformGrid Rows="1">
+                                                <Button Content="&#xE8FB;" Style="{StaticResource IconButton}" FontSize="11" Height="22" Tag="{Binding Still}" Click="ApplyStillClick" ToolTip="Give the selected clips this grade" AutomationProperties.Name="Apply grade" />
+                                                <Button Content="&#xE7B3;" Style="{StaticResource IconButton}" FontSize="11" Height="22" Tag="{Binding Still}" Click="MatchStillClick" ToolTip="Match the selected clip's colours to this still" AutomationProperties.Name="Match colours" />
+                                                <Button Content="&#xE8A9;" Style="{StaticResource IconButton}" FontSize="11" Height="22" Tag="{Binding Still}" Click="CompareStillClick" ToolTip="Show this still beside the viewer picture" AutomationProperties.Name="Compare" />
+                                                <Button Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Height="22" Tag="{Binding Still}" Click="DeleteStillClick" ToolTip="Remove from the gallery" AutomationProperties.Name="Remove still" />
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid Style="{StaticResource Row}" Visibility="{Binding IsComparing, Converter={StaticResource BooleanToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Wipe" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Wipe}" AutomationProperties.Name="Compare wipe" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0" TextWrapping="Wrap" Text="Grab a still of a shot you like, then match other shots to it or compare them side by side." />
+</StackPanel>
+</Expander>
 <StackPanel Margin="14,12,14,4" Visibility="{Binding CanHaveEffects, Converter={StaticResource BooleanToVisibility}}">
     <DockPanel LastChildFill="False">
         <Button Content="Add effect" Style="{StaticResource AccentButton}" Click="AddEffectMenuClick" ToolTip="Add an effect to the end of this clip's stack">
@@ -1215,7 +1253,7 @@
                                                 <Button DockPanel.Dock="Right" Content="&#xE74D;" Style="{StaticResource IconButton}" FontSize="11" Width="24" Height="24" Tag="{Binding Mask}" Click="RemoveMaskClick" ToolTip="Remove" AutomationProperties.Name="Remove mask" />
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             </DockPanel>
-                                            <Grid Margin="0,4,0,2">
+                                            <Grid Margin="0,4,0,2" Visibility="{Binding IsShape, Converter={StaticResource BooleanToVisibility}}">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="72" />
                                                     <ColumnDefinition Width="*" />
@@ -1223,16 +1261,29 @@
                                                 <TextBlock Text="Mode" Style="{StaticResource FieldLabel}" />
                                                 <ComboBox Grid.Column="1" ItemsSource="{Binding DataContext.MaskModes, RelativeSource={RelativeSource AncestorType=UserControl}}" SelectedItem="{Binding Mode}" AutomationProperties.Name="Mask mode" />
                                             </Grid>
+                                            <Grid Margin="0,4,0,2" Visibility="{Binding IsModel, Converter={StaticResource BooleanToVisibility}}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="72" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Range" Style="{StaticResource FieldLabel}" ToolTip="How far from the picked colour still counts as the object" />
+                                                <Slider Grid.Column="1" Minimum="0.02" Maximum="1" Value="{Binding Tolerance}" AutomationProperties.Name="Mask range" />
+                                            </Grid>
                                             <ItemsControl ItemsSource="{Binding Parameters}" ItemTemplate="{StaticResource ParameterRow}" />
                                             <UniformGrid Rows="1" Margin="0,4,0,0">
                                                 <CheckBox Content="Invert" IsChecked="{Binding Invert}" />
                                                 <CheckBox Content="For effects only" IsChecked="{Binding ForEffects}" ToolTip="Leave the clip whole and let effects limit themselves to this mask" />
                                             </UniformGrid>
-                                            <DockPanel Margin="0,6,0,0">
+                                            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsShape, Converter={StaticResource BooleanToVisibility}}">
                                                 <Button DockPanel.Dock="Right" Content="Track" Tag="{Binding Mask}" Click="TrackMaskClick" Margin="4,0,0,0" ToolTip="Follow the picture under the mask's centre from the playhead to the end of the clip" />
                                                 <Button DockPanel.Dock="Right" Content="Key shape" Tag="{Binding Mask}" Click="KeyMaskClick" ToolTip="Keyframe the mask's current shape at the playhead for rotoscoping" />
                                                 <TextBlock Text="{Binding KeyLabel}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
                                             </DockPanel>
+                                            <UniformGrid Rows="1" Margin="0,6,0,0" Visibility="{Binding IsModel, Converter={StaticResource BooleanToVisibility}}">
+                                                <Button Content="Pick" Tag="{Binding Mask}" Click="PickSubjectClick" Margin="0,0,3,0" ToolTip="Click what you want to mask in the viewer" />
+                                                <Button Content="Analyse" Tag="{Binding Mask}" Click="AnalyseMaskClick" Margin="3,0,0,0" ToolTip="Run the model over every frame of the clip again" />
+                                            </UniformGrid>
+                                            <TextBlock Text="{Binding Progress}" Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="{Binding HasProgress, Converter={StaticResource BooleanToVisibility}}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
@@ -1240,7 +1291,12 @@
                         </ItemsControl>
                         <UniformGrid Rows="1" Margin="0,4,0,0">
                             <Button Content="Rectangle" Margin="0,0,3,0" Tag="Rectangle" Click="AddMaskClick" ToolTip="Add a rectangle mask" />
-                            <Button Content="Ellipse" Margin="3,0,0,0" Tag="Ellipse" Click="AddMaskClick" ToolTip="Add an ellipse mask" />
+                            <Button Content="Ellipse" Margin="3,0,3,0" Tag="Ellipse" Click="AddMaskClick" ToolTip="Add an ellipse mask" />
+                            <Button Content="Object" Margin="3,0,0,0" Click="AddModelMaskClick" ToolTip="Mask a person or thing by clicking it. Plugins can add their own models for this">
+                                <Button.ContextMenu>
+                                    <ContextMenu />
+                                </Button.ContextMenu>
+                            </Button>
                         </UniformGrid>
                         <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Drag a mask's points in the viewer. Alt-click a point to toggle a smooth curve." />
 </StackPanel>

@@ -84,6 +84,7 @@ public sealed class ClipMask
     public string Model { get; set; } = "";
     public double HintX { get; set; } = 0.5;
     public double HintY { get; set; } = 0.5;
+    public double HintTime { get; set; }
     public double Tolerance { get; set; } = 0.25;
 
     [JsonIgnore]
@@ -141,6 +142,7 @@ public sealed class ClipMask
         Model = Model,
         HintX = HintX,
         HintY = HintY,
+        HintTime = HintTime,
         Tolerance = Tolerance
     };
 

@@ -1607,6 +1607,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasMulticam));
+        RefreshStills();
         OnPropertyChanged(nameof(AudioTracks));
         OnPropertyChanged(nameof(PlayheadLabel));
         NotifyTimelineChanged();

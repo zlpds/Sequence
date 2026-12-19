@@ -150,6 +150,7 @@ internal static class LookChecks
         CheckSharing();
         await CheckOpticalFlowAsync(Ffmpeg, Folder);
         await ProjectChecks.OnUi(() => CheckRenderingAsync(Ffmpeg, Folder, Bars));
+        await ProjectChecks.OnUi(() => CheckColorAsync(Gray, Split));
 
         string Output = Path.Combine(Folder, "looks.mp4");
         Stopwatch Timer = Stopwatch.StartNew();
@@ -188,6 +189,86 @@ internal static class LookChecks
         double[] Found = Corrections.Select(Item => Item.X * 600).ToArray();
         double Match = Correlation(Expected, Found);
         Check(Match > 0.9, $"Stabilizing should counter the shake, the correction only matches it by {Match:0.00}");
+    }
+
+    private static async Task CheckColorAsync(string Gray, string Split)
+    {
+        Sequence.App.ViewModels.MainViewModel Editor = new();
+        Editor.LoadProject(new ProjectState { CanvasWidth = Width, CanvasHeight = Height, FramesPerSecond = 30 });
+        TimelineClip Halves = Still(Split);
+        Editor.Project.Assets.Add(Halves.Asset!);
+        Editor.Project.Tracks[0].Clips.Add(Halves);
+        Editor.NotifyTimelineChanged();
+        Editor.Select([Halves], Halves);
+        Editor.AddModelMask(MaskStore.BuiltIn.Id);
+        Check(Editor.PickingSubject is not null, "Adding an object mask should ask for a click on the subject");
+        await Editor.PickSubjectAtAsync(Width * 0.25, Height * 0.5);
+        byte[] Kept = Render(Editor.Project, 0.5);
+        Check(At(Kept, 60, 90).R > 180 && Near(At(Kept, 260, 90), (0, 0, 0), 4), $"An object mask should keep the picked colour and cut the rest, got {At(Kept, 60, 90)} and {At(Kept, 260, 90)}");
+        ClipMask Object = Halves.Masks.Single();
+        Editor.SetMask(Object, Mask => Mask.Invert = true);
+        byte[] Inverted = Render(Editor.Project, 0.5);
+        Check(Near(At(Inverted, 60, 90), (0, 0, 0), 4) && At(Inverted, 260, 90).G > 150, "An inverted object mask should cut the picked colour");
+        Editor.SetMask(Object, Mask => (Mask.Invert, Mask.ForEffects) = (false, true));
+        Halves.Effects.Add(Effect("Color", ("Saturation", 0)));
+        Halves.Effects[0].LimitToMask = true;
+        Halves.NotifyLook();
+        byte[] Limited = Render(Editor.Project, 0.5);
+        (int R, int G, int B) Left = At(Limited, 60, 90);
+        Check(Math.Abs(Left.R - Left.G) < 8 && At(Limited, 260, 90).G > 150, $"A grade limited to an object mask should only change the object, got {Left} and {At(Limited, 260, 90)}");
+
+        Sequence.App.Services.PluginService Host = new(Path.Combine(Path.GetTempPath(), $"SequenceMasks-{Guid.NewGuid():N}"));
+        Host.RegisterMaskModel(new TopHalf());
+        Check(Editor.MaskModelChoices.Any(Model => Model.Id == "smoke.top"), "A mask model from a plugin should be offered");
+        TimelineClip Plain = Still(Gray);
+        Editor.Project.Assets.Add(Plain.Asset!);
+        Editor.Project.Tracks[0].Clips.Clear();
+        Editor.Project.Tracks[0].Clips.Add(Plain);
+        Editor.NotifyTimelineChanged();
+        Editor.Select([Plain], Plain);
+        Editor.AddModelMask("smoke.top");
+        await Editor.PickSubjectAtAsync(160, 40);
+        byte[] Top = Render(Editor.Project, 0.5);
+        Check(Near(At(Top, 160, 30), (128, 128, 128), 4) && Near(At(Top, 160, 150), (0, 0, 0), 4), "A plugin mask model should decide what the mask keeps");
+
+        Editor.LoadProject(new ProjectState { CanvasWidth = Width, CanvasHeight = Height, FramesPerSecond = 30 });
+        TimelineClip Bright = Still(Gray, Effect("Color", ("Exposure", 0.5)));
+        TimelineClip Dull = Still(Gray);
+        Dull.Start = 2;
+        Editor.Project.Assets.Add(Bright.Asset!);
+        Editor.Project.Tracks[0].Clips.Add(Bright);
+        Editor.Project.Tracks[0].Clips.Add(Dull);
+        Editor.NotifyTimelineChanged();
+        Editor.Select([Bright], Bright);
+        Editor.PlayheadSeconds = 0.5;
+        await Editor.GrabStillAsync();
+        GradeStill Reference = Editor.Project.Stills.Single();
+        Check(File.Exists(Reference.ImagePath) && Reference.Grade.Count == 1 && Editor.StillViews.Single().Picture is not null, "Grabbing a still should save the frame and its grade to the gallery");
+        Editor.Select([Dull], Dull);
+        Editor.ApplyStill(Reference);
+        Check(Dull.Effects.Single().Kind == "Color" && Dull.Effects[0].Id != Reference.Grade[0].Id && Math.Abs(Dull.Effects[0].Value("Exposure") - 0.5) < 1e-9, "Applying a still should copy its grade");
+        Editor.Undo();
+        Dull = Editor.Project.Tracks[0].Clips.Single(Clip => Clip.Start == 2);
+        Reference = Editor.Project.Stills.Single();
+        Check(Dull.Effects.Count == 0 && Editor.StillViews.Single().Still == Reference, "Applying a still's grade should undo in one step and keep the gallery");
+        Editor.Select([Dull], Dull);
+        Editor.PlayheadSeconds = 2.5;
+        await Editor.MatchStillAsync(Reference);
+        (int R, int G, int B) Matched = At(Render(Editor.Project, 2.5), 160, 90);
+        Check(Near(Matched, (181, 181, 181), 8), $"Matching to a still should bring the shot to the still's colours, got {Matched}");
+        Editor.CompareStill(Reference);
+        Check(Editor.IsComparing && Editor.ComparedPicture is not null, "Comparing should show the still in the viewer");
+        Editor.CompareStill(Reference);
+        Check(!Editor.IsComparing, "Comparing again should stop");
+    }
+
+    private sealed class TopHalf : Sequence.PluginSdk.IMaskModel
+    {
+        public string Id => "smoke.top";
+        public string DisplayName => "Top half";
+
+        public Task<byte[]> SegmentAsync(Sequence.PluginSdk.MaskRequest Request, CancellationToken CancellationToken) =>
+            Task.FromResult(Enumerable.Range(0, Request.Width * Request.Height).Select(Index => (byte)(Index / Request.Width < Request.Height / 2 ? 255 : 0)).ToArray());
     }
 
     private static async Task CheckRenderingAsync(string Ffmpeg, string Folder, string Bars)

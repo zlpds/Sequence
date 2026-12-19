@@ -343,6 +343,15 @@ internal sealed partial class Compositor
             return Color;
         }
 
+        float4 ModelMask(Vertex In) : SV_Target
+        {
+            float Cover = Plane1.Load(int3(In.Position.xy, 0)).r;
+            if (P(0) > 0.5) Cover = 1 - Cover;
+            Cover = lerp(1, Cover, P(1));
+            if (P(2) > 0.5) Cover = 1 - Cover;
+            return Here(In) * Cover;
+        }
+
         float4 Matte(Vertex In) : SV_Target
         {
             float4 Layer = Here(In);
@@ -408,7 +417,7 @@ internal sealed partial class Compositor
 
     private void CreateLooks(ID3D11Device Device)
     {
-        foreach (string Entry in new[] { "Display", "Plain", "Over", "Blur", "Bright", "AddMix", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Grade", "Lut", "Key", "Mask", "Shape", "Matte", "Blend" })
+        foreach (string Entry in new[] { "Display", "Plain", "Over", "Blur", "Bright", "AddMix", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Grade", "Lut", "Key", "Mask", "Shape", "Matte", "Blend", "ModelMask" })
         {
             LookShaders[Entry] = Device.CreatePixelShader(ShaderCache.Compile(LookSource, Entry, "Looks.hlsl", "ps_4_0"));
         }
@@ -486,6 +495,13 @@ internal sealed partial class Compositor
         }
 
         ReleasePool();
+        foreach ((ID3D11Texture2D Texture, ID3D11ShaderResourceView View) in MaskTextures.Values)
+        {
+            View.Dispose();
+            Texture.Dispose();
+        }
+
+        MaskTextures.Clear();
         Additive?.Dispose();
         EffectConstants?.Dispose();
         ShapeConstants?.Dispose();
@@ -683,6 +699,25 @@ internal sealed partial class Compositor
                 Work = Limited;
             }
 
+            if (Effect.Effect.LimitToMask && !Adjusting)
+            {
+                foreach (ModelMask Mask in Look.Models.Where(Mask => Mask.ForEffects))
+                {
+                    Surface Cover = Coverage(Layer, Mask, Area);
+                    Surface Inside = Rent();
+                    Pass("ModelMask", Inside.Target, [Mask.Invert ? 1 : 0, (float)Mask.Opacity, 0], Work.View, Cover.View);
+                    Surface Outside = Rent();
+                    Pass("ModelMask", Outside.Target, [Mask.Invert ? 1 : 0, (float)Mask.Opacity, 1], Before.View, Cover.View);
+                    Surface Joined = Rent();
+                    Pass("AddMix", Joined.Target, [0, 0, 1], Inside.View, Outside.View);
+                    Return(Cover);
+                    Return(Inside);
+                    Return(Outside);
+                    Return(Work);
+                    Work = Joined;
+                }
+            }
+
             if (Before != Work)
             {
                 Return(Before);
@@ -700,6 +735,16 @@ internal sealed partial class Compositor
         }
 
         Return(Untouched);
+        foreach (ModelMask Mask in Adjusting ? [] : Look.Models.Where(Mask => !Mask.ForEffects))
+        {
+            Surface Cover = Coverage(Layer, Mask, Area);
+            Surface Kept = Rent();
+            Pass("ModelMask", Kept.Target, [Mask.Invert ? 1 : 0, (float)Mask.Opacity, 0], Work.View, Cover.View);
+            Return(Cover);
+            Return(Work);
+            Work = Kept;
+        }
+
         if (Look.Matte != MatteMode.None)
         {
             Surface Cutout = Rent();
@@ -781,6 +826,51 @@ internal sealed partial class Compositor
                 return Output;
             }
         }
+    }
+
+    private readonly Dictionary<(string Key, int Index), (ID3D11Texture2D Texture, ID3D11ShaderResourceView View)> MaskTextures = [];
+    private readonly Queue<(string Key, int Index)> MaskOrder = new();
+
+    private unsafe ID3D11ShaderResourceView MaskTexture(ModelMask Mask)
+    {
+        if (MaskTextures.TryGetValue((Mask.Key, Mask.Index), out (ID3D11Texture2D Texture, ID3D11ShaderResourceView View) Known))
+        {
+            return Known.View;
+        }
+
+        ReadOnlySpan<byte> Frame = Mask.File.Frame(Mask.Index);
+        ID3D11Texture2D Texture;
+        fixed (byte* Data = Frame)
+        {
+            Texture = Gpu.Device.CreateTexture2D(new Texture2DDescription(Format.R8_UNorm, (uint)Mask.File.Width, (uint)Mask.File.Height, 1, 1, BindFlags.ShaderResource), [new SubresourceData(Data, (uint)Mask.File.Width)]);
+        }
+
+        ID3D11ShaderResourceView View = Gpu.Device.CreateShaderResourceView(Texture);
+        MaskTextures[(Mask.Key, Mask.Index)] = (Texture, View);
+        MaskOrder.Enqueue((Mask.Key, Mask.Index));
+        while (MaskOrder.Count > 8 && MaskOrder.Dequeue() is var Oldest && MaskTextures.Remove(Oldest, out (ID3D11Texture2D Texture, ID3D11ShaderResourceView View) Stale))
+        {
+            Stale.View.Dispose();
+            Stale.Texture.Dispose();
+        }
+
+        return View;
+    }
+
+    private Surface Coverage(Layer Layer, ModelMask Mask, Rect Area)
+    {
+        Surface Cover = Rent();
+        Gpu.Context.OMSetRenderTargets(Cover.Target);
+        System.Windows.Point? Pivot = Layer.Pivot is { } At ? new System.Windows.Point(At.X * Canvas.ScaleX, At.Y * Canvas.ScaleY) : null;
+        Draw(new Picture(MaskTexture(Mask), null, ColorMatrix.Identity, 1, 1, 0), Scale(Area, Canvas.ScaleX, Canvas.ScaleY), 1, 0, Canvas.Width, Canvas.Height, Opaque, Layer.Rotation, Pivot);
+        if (Mask.Feather <= 0)
+        {
+            return Cover;
+        }
+
+        Surface Soft = Blurred(Cover, Mask.Feather * Canvas.ScaleX);
+        Return(Cover);
+        return Soft;
     }
 
     private Surface Blurred(Surface Work, double Radius)

@@ -1167,6 +1167,8 @@ public partial class MainWindow : Window
             Make("render-in-place", "Render the selected clips in place", "Timeline", () => _ = ViewModel.RenderInPlaceAsync(RenderedFolder), []),
             Make("restore-original", "Restore clips rendered in place", "Timeline", ViewModel.RestoreOriginal, []),
             Make("cache-range", "Render the marked range into the cache", "Playback", () => _ = ViewModel.CacheRangeAsync(), []),
+            Make("grab-still", "Grab a still for the gallery", "Color", () => _ = ViewModel.GrabStillAsync(), ["Ctrl+Shift+G"]),
+            Make("mask-object", "Add an object mask", "Effects", () => ViewModel.AddModelMask(MaskStore.BuiltIn.Id), []),
             Make("smart-cache", "Smart render cache on or off", "Playback", () => ViewModel.SmartCache = !ViewModel.SmartCache, []),
             Make("clear-cache", "Clear the render cache", "Playback", ViewModel.ClearCache, []),
             Make("multicam-viewer", "Show the multicam angles in the viewer", "View", () => ShowMulticam(!ViewModel.MulticamView), ["Shift+4"]),
@@ -1577,6 +1579,14 @@ public partial class MainWindow : Window
 
     private void ViewerPreviewMouseDown(object Sender, MouseButtonEventArgs Event)
     {
+        if (ViewModel.PickingSubject is not null && !ViewModel.SourceMode)
+        {
+            Point Picked = Event.GetPosition(ViewerCanvas);
+            _ = ViewModel.PickSubjectAtAsync(Picked.X, Picked.Y);
+            Event.Handled = true;
+            return;
+        }
+
         if (ViewModel.MulticamView && !ViewModel.SourceMode)
         {
             Point At = Event.GetPosition(ViewerCanvas);
