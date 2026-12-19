@@ -130,3 +130,19 @@ Hardware encoders were already used: Auto picks NVENC, Quick Sync or AMF above 7
 - Hardware encoders now get NV12 straight from the engine instead of FFmpeg converting it to planar YUV first.
 
 With NVENC, the 1080p export lands at about the same time as x264 superfast on this laptop (RTX 3070 Ti, 16 threads). Decoding is the limit: FFmpeg alone takes 3.1 s to decode the 24 s of 1080p60 source on NVDEC, against 1.4 s on the CPU. Decoding on the CPU during hardware exports was tried, but it starved FFmpeg of CPU and came out slower or no better across runs. Encoding straight from GPU textures would skip a readback that isn't the bottleneck, and the bundled FFmpeg libraries don't include hardware encoders anyway.
+
+### Check for 0.11.0
+
+0.10.0 and 0.11.0 were published ReadyToRun and benchmarked back to back on the dev machine, each with its own data folder.
+
+| Measure | 0.10.0 | 0.11.0 |
+|---|---|---|
+| Longest freeze playing through transitions | 40.0 ms | 27.5 ms |
+| Longest freeze playing 4K | 33.0 ms | 31.8 ms |
+| Scroll and zoom step, 10,000 clips | 2.18 and 4.09 ms | 1.86 and 3.79 ms |
+| Edit and undo on 600 clips, 95th percentile (median of alternating runs) | 33.4 ms | 34.1 ms |
+| Idle CPU, six 10 s samples (`--only idle`) | 1.10% of a core | 0.78% |
+| Cuts-only, multi-track and smart export | 4.71, 4.71, 4.48 s | 4.77, 4.83, 4.55 s |
+| A 1080p frame with six effects, a mask and a blended layer | 9.8 ms | 10.3 ms |
+
+The first full run put idle CPU at 0% against 1.25% and undo about 7% slower. The idle figure was the 15.6 ms clock tick over a 5 s sample, so `--only idle` now takes three 10 s samples. The undo cost was real: after an undo the media pool refreshed its view three times instead of once, and every selection change redrew the selected clip's track twice for the timeline keyframe rows. Both were fixed before release.

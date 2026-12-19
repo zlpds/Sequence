@@ -66,7 +66,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
 
             AssetViewValue = CreateAssetView();
-            RefreshBins();
+            NotifyBins();
             OnPropertyChanged(nameof(Project));
             OnPropertyChanged(nameof(AssetView));
             OnPropertyChanged(nameof(Timelines));
@@ -1573,11 +1573,17 @@ public sealed partial class MainViewModel : ObservableObject
     private ICollectionView CreateAssetView()
     {
         ICollectionView View = CollectionViewSource.GetDefaultView(Project.Assets);
-        View.Filter = Item => Item is MediaAsset Asset && Shows(Asset);
-        View.SortDescriptions.Clear();
-        if (MediaSortValue.Length > 0)
+        using (View.DeferRefresh())
         {
-            View.SortDescriptions.Add(new SortDescription(MediaSortValue, MediaDescendingValue ? ListSortDirection.Descending : ListSortDirection.Ascending));
+            View.Filter = Item => Item is MediaAsset Asset && Shows(Asset);
+            if (View.SortDescriptions.Count > 0 || MediaSortValue.Length > 0)
+            {
+                View.SortDescriptions.Clear();
+                if (MediaSortValue.Length > 0)
+                {
+                    View.SortDescriptions.Add(new SortDescription(MediaSortValue, MediaDescendingValue ? ListSortDirection.Descending : ListSortDirection.Ascending));
+                }
+            }
         }
 
         return View;

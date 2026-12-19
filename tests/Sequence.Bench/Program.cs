@@ -58,6 +58,17 @@ public static class Program
                 (double Stall, double Freeze) = Transitions(Window, Engine, Value(Arguments, "--ffmpeg") ?? "ffmpeg", Assets[0]);
                 Console.WriteLine($"transitionsLongestStallMs {Stall:F2}\ntransitionsLongestFreezeMs {Freeze:F2}");
                 break;
+            case "idle":
+                Pump(3000);
+                for (int Sample = 0; Sample < 3; Sample++)
+                {
+                    TimeSpan Before = Process.GetCurrentProcess().TotalProcessorTime;
+                    Stopwatch Wall = Stopwatch.StartNew();
+                    Pump(10_000);
+                    Console.WriteLine($"idleCpuPercent {(Process.GetCurrentProcess().TotalProcessorTime - Before).TotalMilliseconds / Wall.Elapsed.TotalMilliseconds * 100:F2}");
+                }
+
+                break;
             case "edit":
                 ScrollStep(Window, Assets[0]);
                 Console.WriteLine($"editActionMs {EditAction(Window):F2}");

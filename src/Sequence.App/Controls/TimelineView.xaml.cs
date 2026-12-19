@@ -30,6 +30,7 @@ public partial class TimelineView : UserControl
     private (ClipLane Lane, TimelineClip Clip, PropertyKeyframe Grabbed, Dictionary<PropertyKeyframe, PropertyKeyframe> Moving)? KeyDrag;
     private (TimelineClip Clip, double Seconds)? Stretching;
     private bool KeysMoved;
+    private TimelineClip? KeyedClip;
 
     private (ClipLane Lane, TimelineClip Clip, PropertyKeyframe Key)? Shaping;
 
@@ -81,13 +82,19 @@ public partial class TimelineView : UserControl
                     {
                         Dispatcher.BeginInvoke(ShowOpenTimeline);
                     }
-                    else if (Change.PropertyName is nameof(MainViewModel.SelectedAnimation) && Model.SelectedClip is { } Clip)
+                    else if (Change.PropertyName is nameof(MainViewModel.SelectedAnimation) && Model.SelectedClip is { } Clip && (Clip.Animation.Count > 0 || KeyedClip == Clip))
                     {
+                        KeyedClip = Clip.Animation.Count > 0 ? Clip : null;
                         LaneFor(Model.TrackOf(Clip))?.InvalidateVisual();
                     }
                 };
                 Model.SelectedKeyframes.CollectionChanged += (_, _) =>
                 {
+                    if (ClipLane.Marked.Count == 0 && Model.SelectedKeyframes.Count == 0)
+                    {
+                        return;
+                    }
+
                     ClipLane.Marked.Clear();
                     ClipLane.Marked.UnionWith(Model.SelectedKeyframes);
                     if (Mode != DragMode.Keyframes && Model.SelectedClip is { } Clip)

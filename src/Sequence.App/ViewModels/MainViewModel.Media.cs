@@ -69,6 +69,11 @@ public sealed partial class MainViewModel
     private void RefreshBins()
     {
         AssetView.Refresh();
+        NotifyBins();
+    }
+
+    private void NotifyBins()
+    {
         OnPropertyChanged(nameof(InBin));
         OnPropertyChanged(nameof(BinTrail));
         OnPropertyChanged(nameof(ChildBins));
