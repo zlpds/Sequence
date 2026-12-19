@@ -1380,6 +1380,29 @@ public sealed class TimelineClip : ObservableObject
         OnPropertyChanged(nameof(Animation));
     }
 
+    public double ClampShift(IReadOnlyDictionary<PropertyKeyframe, PropertyKeyframe> Moving, double Seconds, double Gap, double Latest = double.PositiveInfinity)
+    {
+        double Earliest = double.NegativeInfinity;
+        double Highest = double.PositiveInfinity;
+        HashSet<PropertyKeyframe> Current = [.. Moving.Values];
+        foreach ((PropertyKeyframe Original, PropertyKeyframe Now) in Moving)
+        {
+            PropertyKeyframe[] Ordered = KeysFor(Original.Property);
+            int Index = Array.IndexOf(Ordered, Now);
+            if (Index < 0)
+            {
+                continue;
+            }
+
+            PropertyKeyframe? Before = Ordered.Take(Index).LastOrDefault(Key => !Current.Contains(Key));
+            PropertyKeyframe? After = Ordered.Skip(Index + 1).FirstOrDefault(Key => !Current.Contains(Key));
+            Earliest = Math.Max(Earliest, (Before is null ? 0 : Before.Time + Gap) - Original.Time);
+            Highest = Math.Min(Highest, (After is null ? Latest : After.Time - Gap) - Original.Time);
+        }
+
+        return Earliest > Highest ? 0 : Math.Clamp(Seconds, Earliest, Highest);
+    }
+
     public double ValueAt(string Property, double Local, double Fallback)
     {
         double Value = Fallback;

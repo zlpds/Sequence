@@ -721,24 +721,7 @@ public sealed class GraphView : FrameworkElement
 
     private void Apply(MainViewModel View, Dictionary<PropertyKeyframe, PropertyKeyframe> Moving, double Seconds, double Height)
     {
-        double Earliest = double.NegativeInfinity;
-        double Latest = double.PositiveInfinity;
-        foreach (PropertyKeyframe Original in Moving.Keys)
-        {
-            PropertyKeyframe[] Ordered = Keys(Original.Property);
-            int Index = Array.IndexOf(Ordered, Moving[Original]);
-            if (Index < 0)
-            {
-                continue;
-            }
-
-            PropertyKeyframe? Before = Ordered.Take(Math.Max(0, Index)).LastOrDefault(Key => !Moving.ContainsValue(Key));
-            PropertyKeyframe? After = Ordered.Skip(Index + 1).FirstOrDefault(Key => !Moving.ContainsValue(Key));
-            Earliest = Math.Max(Earliest, (Before is null ? 0 : Before.Time + Frame) - Original.Time);
-            Latest = Math.Min(Latest, (After is null ? double.PositiveInfinity : After.Time - Frame) - Original.Time);
-        }
-
-        Seconds = Earliest > Latest ? 0 : Math.Clamp(Seconds, Earliest, Latest);
+        Seconds = Subject?.ClampShift(Moving, Seconds, Frame) ?? 0;
         List<(PropertyKeyframe Old, PropertyKeyframe New)> Changes = [];
         foreach ((PropertyKeyframe Original, PropertyKeyframe Current) in Moving.Where(Pair => Keys(Pair.Key.Property).Contains(Pair.Value)).ToList())
         {

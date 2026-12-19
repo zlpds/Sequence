@@ -24,6 +24,7 @@
                 <MenuItem Header="Play backwards" InputGestureText="Ctrl+R" Click="ReverseClick" />
                 <MenuItem Header="Add a freeze frame at the playhead" InputGestureText="Shift+F" Click="FreezeClick" />
             </MenuItem>
+            <MenuItem Header="Transition in" Tag="Transitions" />
             <MenuItem Header="Nest into a compound clip" InputGestureText="Alt+G" Click="NestClick" />
             <MenuItem Header="Open compound clip" Click="OpenCompoundClick" />
             <MenuItem Header="Break compound clip apart" Click="BreakApartClick" />

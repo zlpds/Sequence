@@ -561,8 +561,16 @@ public sealed partial class MainViewModel : ObservableObject
         return true;
     }
 
+    public bool KeyframesFocused { get; set; }
+
     public void DeleteSelected(bool Ripple)
     {
+        if (KeyframesFocused && SelectedKeyframes.Count > 0)
+        {
+            DeleteKeyframes();
+            return;
+        }
+
         if (SelectionSet.Count == 0)
         {
             return;
@@ -642,7 +650,9 @@ public sealed partial class MainViewModel : ObservableObject
         });
     }
 
-    public void ApplyDefaultTransition()
+    public void ApplyDefaultTransition() => ApplyTransition(TransitionKind.Dissolve);
+
+    public void ApplyTransition(TransitionKind Kind)
     {
         List<TimelineClip> Visuals = SelectionSet.Where(Clip => Clip.IsVisual && CanEdit(Clip)).ToList();
         if (Visuals.Count == 0)
@@ -655,11 +665,16 @@ public sealed partial class MainViewModel : ObservableObject
         {
             foreach (TimelineClip Clip in Visuals)
             {
-                Clip.Transition = TransitionKind.Dissolve;
-                Clip.TransitionSeconds = Config.DissolveSeconds;
+                if (Clip.Transition == TransitionKind.None)
+                {
+                    Clip.TransitionSeconds = Config.DissolveSeconds;
+                }
+
+                Clip.Transition = Kind;
             }
         });
-        Status = Visuals.Count == 1 ? "Applied a dissolve" : $"Applied a dissolve to {Visuals.Count} clips";
+        string Name = Kind == TransitionKind.None ? "Removed the transition" : $"Applied {Controls.EnumLabelConverter.Words(Kind).ToLowerInvariant()}";
+        Status = Visuals.Count == 1 ? Name : $"{Name} on {Visuals.Count} clips";
     }
 
     public void ApplyDefaultAudioCrossfade()

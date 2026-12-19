@@ -22,8 +22,13 @@ public partial class TimelineView : UserControl
         RippleEnd,
         Slip,
         Slide,
-        Envelope
+        Envelope,
+        Keyframes,
+        TransitionLength
     }
+
+    private (ClipLane Lane, TimelineClip Clip, PropertyKeyframe Grabbed, Dictionary<PropertyKeyframe, PropertyKeyframe> Moving)? KeyDrag;
+    private (TimelineClip Clip, double Seconds)? Stretching;
 
     private (ClipLane Lane, TimelineClip Clip, PropertyKeyframe Key)? Shaping;
 
@@ -74,6 +79,19 @@ public partial class TimelineView : UserControl
                     if (Change.PropertyName is nameof(MainViewModel.Timelines) or nameof(MainViewModel.Project))
                     {
                         Dispatcher.BeginInvoke(ShowOpenTimeline);
+                    }
+                    else if (Change.PropertyName is nameof(MainViewModel.SelectedAnimation) && Model.SelectedClip is { } Clip)
+                    {
+                        LaneFor(Model.TrackOf(Clip))?.InvalidateVisual();
+                    }
+                };
+                Model.SelectedKeyframes.CollectionChanged += (_, _) =>
+                {
+                    ClipLane.Marked.Clear();
+                    ClipLane.Marked.UnionWith(Model.SelectedKeyframes);
+                    if (Mode != DragMode.Keyframes && Model.SelectedClip is { } Clip)
+                    {
+                        LaneFor(Model.TrackOf(Clip))?.InvalidateVisual();
                     }
                 };
                 Dispatcher.BeginInvoke(ShowOpenTimeline);
@@ -168,7 +186,13 @@ public partial class TimelineView : UserControl
         (TimelineClip? Clip, double LocalX, double Width) = Hit(Event);
         Surface.CaptureMouse();
         Event.Handled = true;
+        ViewModel.KeyframesFocused = false;
         if (Clip is { Kind: MediaKind.Audio } && ViewModel.CanEdit(Clip) && LaneOf(Event) is { } Lane && StartEnvelope(Lane, Clip, Event, Control))
+        {
+            return;
+        }
+
+        if (Clip is not null && ViewModel.CanEdit(Clip) && LaneOf(Event) is { } KeyLane && StartTimelineKeys(KeyLane, Clip, Event, Control))
         {
             return;
         }
@@ -302,6 +326,126 @@ public partial class TimelineView : UserControl
         return true;
     }
 
+    private static bool OnTransitionHandle(ClipLane Lane, TimelineClip Clip, Point At) =>
+        Lane.TransitionBand(Clip) is { } Band && At.Y <= Band.Bottom + 2 && Math.Abs(At.X - Band.Right) <= 5;
+
+    private bool StartTimelineKeys(ClipLane Lane, TimelineClip Clip, MouseButtonEventArgs Event, bool Control)
+    {
+        Point At = Event.GetPosition(Lane);
+        if (OnTransitionHandle(Lane, Clip, At))
+        {
+            ViewModel.Select([Clip], Clip);
+            Stretching = (Clip, Clip.TransitionSeconds);
+            Mode = DragMode.TransitionLength;
+            return true;
+        }
+
+        if (Lane.KeysAt(Clip, At) is not (var Row, { } Keys))
+        {
+            return false;
+        }
+
+        if (Keys.Count == 0)
+        {
+            if (Row is null || Event.ClickCount != 2)
+            {
+                return false;
+            }
+
+            double Local = Math.Clamp(Math.Round((At.X - Lane.Bounds(Clip).X) / ViewModel.PixelsPerSecond / ViewModel.FrameSeconds) * ViewModel.FrameSeconds, 0, Clip.Duration);
+            PropertyKeyframe Added = new(Row, Local, Clip.ValueAt(Row, Local, Clip.Get(Row)));
+            ViewModel.Checkpoint(() => Clip.Animation.Add(Added));
+            ViewModel.NotifyAnimation();
+            Mark([Added]);
+            Mode = DragMode.None;
+            ViewModel.Status = $"Added a {MainViewModel.Label(Row)} keyframe";
+            return true;
+        }
+
+        if (ViewModel.SelectedClip != Clip)
+        {
+            ViewModel.Select([Clip], Clip);
+        }
+
+        if (Event.ClickCount == 2)
+        {
+            ViewModel.PlayheadSeconds = Clip.Start + Keys[0].Time;
+            Mode = DragMode.None;
+            return true;
+        }
+
+        if (Control)
+        {
+            Mark(ClipLane.Marked.Except(Keys).Concat(Keys.Where(Key => !ClipLane.Marked.Contains(Key))).ToList());
+        }
+        else if (!Keys.All(ClipLane.Marked.Contains))
+        {
+            Mark(Keys);
+        }
+
+        ViewModel.KeyframesFocused = true;
+        KeyDrag = (Lane, Clip, Keys[0], ClipLane.Marked.Where(Clip.Animation.Contains).ToDictionary(Key => Key, Key => Key));
+        Mode = DragMode.Keyframes;
+        ViewModel.Status = "Drag to move the keyframes, Alt to skip snapping. Double-click jumps to them, right-click changes the easing.";
+        return true;
+    }
+
+    private void Mark(IReadOnlyCollection<PropertyKeyframe> Keys)
+    {
+        ViewModel.SelectedKeyframes.Clear();
+        foreach (PropertyKeyframe Key in Keys)
+        {
+            ViewModel.SelectedKeyframes.Add(Key);
+        }
+    }
+
+    private void MoveTimelineKeys(Point Position)
+    {
+        if (KeyDrag is not ({ } Lane, { } Clip, { } Grabbed, { } Moving))
+        {
+            return;
+        }
+
+        double Target = Grabbed.Time + (Position.X - Origin.X) / ViewModel.PixelsPerSecond;
+        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+        {
+            Target = Math.Round((ViewModel.Snap(Clip.Start + Target, []) - Clip.Start) / ViewModel.FrameSeconds) * ViewModel.FrameSeconds;
+        }
+
+        double Seconds = Clip.ClampShift(Moving, Target - Grabbed.Time, ViewModel.FrameSeconds, Clip.Duration);
+        List<(PropertyKeyframe Old, PropertyKeyframe New)> Changes = Moving.Select(Pair => (Pair.Value, Pair.Key with { Time = Pair.Key.Time + Seconds })).ToList();
+        ViewModel.SetKeyframes(Changes);
+        foreach (PropertyKeyframe Original in Moving.Keys.ToList())
+        {
+            Moving[Original] = Original with { Time = Original.Time + Seconds };
+        }
+
+        Mark(Moving.Values);
+        Lane.InvalidateVisual();
+        ViewModel.NotifyTimelineChanged();
+        ViewModel.Status = $"Keyframe at {Grabbed.Time + Seconds:0.00} s into the clip";
+    }
+
+    private ClipLane? LaneFor(Track Track) => Lanes.ItemContainerGenerator.ContainerFromItem(Track) is DependencyObject Box ? Descend(Box) : null;
+
+    private static ClipLane? Descend(DependencyObject Node)
+    {
+        if (Node is ClipLane Found)
+        {
+            return Found;
+        }
+
+        for (int Index = 0; Index < VisualTreeHelper.GetChildrenCount(Node); Index++)
+        {
+            if (Descend(VisualTreeHelper.GetChild(Node, Index)) is { } Inside)
+            {
+                return Inside;
+            }
+        }
+
+        return null;
+    }
+
     private void ShapeEnvelope(MouseEventArgs Event)
     {
         if (Shaping is not ({ } Lane, { } Clip, { } Key))
@@ -354,9 +498,39 @@ public partial class TimelineView : UserControl
             return;
         }
 
+        if (Mode == DragMode.Keyframes)
+        {
+            MoveTimelineKeys(Position);
+            return;
+        }
+
+        if (Mode == DragMode.TransitionLength && Stretching is ({ } Stretched, double Before))
+        {
+            Stretched.TransitionSeconds = Before + (Position.X - Origin.X) / ViewModel.PixelsPerSecond;
+            ViewModel.NotifyTimelineChanged();
+            ViewModel.Status = $"{EnumLabelConverter.Words(Stretched.Transition)}, {Stretched.TransitionSeconds:0.00} s";
+            return;
+        }
+
         if (Mode == DragMode.None)
         {
             (TimelineClip? Clip, double LocalX, double Width) = Hit(Event);
+            if (Clip is not null && LaneOf(Event) is { } Lane)
+            {
+                Point At = Event.GetPosition(Lane);
+                if (OnTransitionHandle(Lane, Clip, At))
+                {
+                    Surface.Cursor = Cursors.SizeWE;
+                    return;
+                }
+
+                if (Lane.KeysAt(Clip, At) is (_, { Count: > 0 }))
+                {
+                    Surface.Cursor = Cursors.Hand;
+                    return;
+                }
+            }
+
             Surface.Cursor = Clip is null ? null
                 : EdgeAt(LocalX, Width) == DragMode.Move ? Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? Cursors.ScrollWE : Cursors.Hand
                 : Cursors.SizeWE;
@@ -561,11 +735,14 @@ public partial class TimelineView : UserControl
     private void SurfaceMouseUp(object Sender, MouseButtonEventArgs Event)
     {
         Point Position = Event.GetPosition(Surface);
-        if (Mode == DragMode.Envelope)
+        if (Mode is DragMode.Envelope or DragMode.Keyframes)
         {
             Shaping = null;
+            KeyDrag = null;
             ViewModel.NotifyAnimation();
         }
+
+        Stretching = null;
 
         switch (Mode)
         {
@@ -713,10 +890,92 @@ public partial class TimelineView : UserControl
 
     private void LaneMenuOpening(object Sender, ContextMenuEventArgs Event)
     {
+        ClipLane Lane = (ClipLane)Sender;
+        Point At = Mouse.GetPosition(Lane);
+        if (Lane.ClipAt(At.X) is { } Clip && ViewModel.CanEdit(Clip))
+        {
+            if (Lane.KeysAt(Clip, At) is (_, { Count: > 0 } Keys))
+            {
+                Event.Handled = true;
+                if (!Keys.All(ClipLane.Marked.Contains))
+                {
+                    Mark(Keys);
+                }
+
+                Open(Lane, KeyMenu(Clip));
+                return;
+            }
+
+            if (Lane.TransitionBand(Clip) is { } Band && Band.Contains(At))
+            {
+                Event.Handled = true;
+                ContextMenu Menu = new();
+                FillTransitions(Menu.Items);
+                Open(Lane, Menu);
+                return;
+            }
+        }
+
         if (ViewModel.SelectedClip is null)
         {
             Event.Handled = true;
+            return;
         }
+
+        MenuItem Transitions = Lane.ContextMenu.Items.OfType<MenuItem>().First(Item => Item.Tag as string == "Transitions");
+        Transitions.IsEnabled = ViewModel.SelectedClip.IsVisual;
+        FillTransitions(Transitions.Items);
+    }
+
+    private static void Open(FrameworkElement Owner, ContextMenu Menu)
+    {
+        Menu.PlacementTarget = Owner;
+        Menu.IsOpen = true;
+    }
+
+    private void FillTransitions(ItemCollection Items)
+    {
+        Items.Clear();
+        foreach (TransitionKind Kind in Enum.GetValues<TransitionKind>())
+        {
+            MenuItem Item = new() { Header = Kind == TransitionKind.None ? "No transition" : EnumLabelConverter.Words(Kind), IsChecked = ViewModel.SelectedClip?.Transition == Kind };
+            Item.Click += (_, _) => ViewModel.ApplyTransition(Kind);
+            Items.Add(Item);
+            if (Kind is TransitionKind.None or TransitionKind.SlideRight or TransitionKind.ClockWipe or TransitionKind.PushDown or TransitionKind.WhipRight)
+            {
+                Items.Add(new Separator());
+            }
+        }
+    }
+
+    private ContextMenu KeyMenu(TimelineClip Clip)
+    {
+        ContextMenu Menu = new();
+        foreach ((KeyEasing Easing, string Name, string Hint) in GraphView.Easings)
+        {
+            MenuItem Item = new() { Header = Name, ToolTip = $"{Hint}. Applies from these keyframes to the next ones.", IsChecked = ClipLane.Marked.Count > 0 && ClipLane.Marked.All(Key => Key.Easing == Easing) };
+            Item.Click += (_, _) =>
+            {
+                List<(PropertyKeyframe Old, PropertyKeyframe New)> Changes = ClipLane.Marked.Where(Clip.Animation.Contains).Select(Key => (Key, Key with { Easing = Easing })).ToList();
+                ViewModel.Checkpoint(() => ViewModel.SetKeyframes(Changes));
+                ViewModel.NotifyAnimation();
+                Mark(Changes.Select(Pair => Pair.New).ToList());
+            };
+            Menu.Items.Add(Item);
+        }
+
+        Menu.Items.Add(new Separator());
+        double Time = ClipLane.Marked.Select(Key => Key.Time).DefaultIfEmpty().Min();
+        MenuItem Jump = new() { Header = "Move the playhead here" };
+        Jump.Click += (_, _) => ViewModel.PlayheadSeconds = Clip.Start + Time;
+        MenuItem Graph = new() { Header = "Open in the graph editor", InputGestureText = "Shift+F3" };
+        Graph.Click += (_, _) => ((MainWindow)Window.GetWindow(this)).ShowGraphEditor();
+        MenuItem Remove = new() { Header = "Delete keyframes", InputGestureText = "Del" };
+        Remove.Click += (_, _) => ViewModel.DeleteKeyframes();
+        Menu.Items.Add(Jump);
+        Menu.Items.Add(Graph);
+        Menu.Items.Add(Remove);
+        return Menu;
     }
 
     private Track? TrackAt(Point Position)

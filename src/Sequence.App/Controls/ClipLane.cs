@@ -10,6 +10,7 @@ namespace Sequence.App.Controls;
 public sealed class ClipLane : FrameworkElement
 {
     private const double Header = 17;
+    private const double KeyRow = 11;
 
     public static readonly DependencyProperty TrackProperty = DependencyProperty.Register(nameof(Track), typeof(Track), typeof(ClipLane),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (Owner, Change) => ((ClipLane)Owner).Attach((Track?)Change.OldValue, (Track?)Change.NewValue)));
@@ -29,12 +30,15 @@ public sealed class ClipLane : FrameworkElement
     private Brush? LabelInk;
     private readonly Dictionary<string, Brush> Palette = [];
     private static readonly Pen Edge = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)), 1.5));
+    private static readonly Brush RowShade = Frozen(new SolidColorBrush(Color.FromArgb(0x70, 0, 0, 0)));
     private static readonly Pen Outline = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)), 1));
     private Pen? Chosen;
     private Pen? Envelope;
     private bool Pending;
 
     public static double RenderMilliseconds { get; private set; }
+
+    internal static HashSet<PropertyKeyframe> Marked { get; } = [];
 
     public Track? Track { get => (Track?)GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
     public double PixelsPerSecond { get => (double)GetValue(PixelsPerSecondProperty); set => SetValue(PixelsPerSecondProperty, value); }
@@ -51,6 +55,73 @@ public sealed class ClipLane : FrameworkElement
     {
         Rect Area = Bounds(Clip);
         return new Rect(Area.X, Area.Y + Header, Area.Width, Math.Max(0, Area.Height - Header));
+    }
+
+    public Rect? TransitionBand(TimelineClip Clip)
+    {
+        if (Clip.Transition == TransitionKind.None || Clip.Kind == MediaKind.Audio || Track is null)
+        {
+            return null;
+        }
+
+        double Length = Clip.TransitionSeconds;
+        if (Clip.Transition != TransitionKind.Fade)
+        {
+            TimelineClip[] Ordered = Track.Order().Clips;
+            int Index = Array.IndexOf(Ordered, Clip);
+            if (Index < 1 || Math.Abs(Ordered[Index - 1].End - Clip.Start) > 0.001)
+            {
+                return null;
+            }
+
+            Length = Math.Min(Clip.TransitionSeconds, Math.Min(Ordered[Index - 1].Duration, Clip.Duration) / 2);
+        }
+
+        return new Rect(Clip.Start * PixelsPerSecond, 3, Math.Max(4, Length * PixelsPerSecond), Header - 4);
+    }
+
+    private static bool Shown(TimelineClip Clip, PropertyKeyframe Key) => !(Clip.Kind == MediaKind.Audio && Key.Property == "Volume");
+
+    public List<(string? Property, double Y)> KeyRows(TimelineClip Clip)
+    {
+        Rect Body = this.Body(Clip);
+        if (Clip.IsSelected)
+        {
+            List<string> Animated = [.. Clip.Animation.Where(Key => Shown(Clip, Key)).Select(Key => Key.Property).Distinct().Order()];
+            if (Animated.Count > 1 && Animated.Count * KeyRow <= Body.Height - 2)
+            {
+                return [.. Animated.Select((Property, Index) => ((string?)Property, Body.Bottom - 6 - (Animated.Count - 1 - Index) * KeyRow))];
+            }
+        }
+
+        return [(null, Body.Bottom - 6)];
+    }
+
+    public (string? Property, List<PropertyKeyframe> Keys)? KeysAt(TimelineClip Clip, Point At)
+    {
+        if (Clip.Animation.Count == 0)
+        {
+            return null;
+        }
+
+        double Left = Bounds(Clip).X;
+        foreach ((string? Property, double Y) in KeyRows(Clip))
+        {
+            if (Math.Abs(At.Y - Y) > KeyRow / 2)
+            {
+                continue;
+            }
+
+            PropertyKeyframe? Nearest = Clip.Animation.Where(Key => Property is null ? Shown(Clip, Key) : Key.Property == Property).MinBy(Key => Math.Abs(Left + Key.Time * PixelsPerSecond - At.X));
+            if (Nearest is null || Math.Abs(Left + Nearest.Time * PixelsPerSecond - At.X) > 5)
+            {
+                return (Property, []);
+            }
+
+            return (Property, Property is null ? [.. Clip.Animation.Where(Key => Shown(Clip, Key) && Math.Abs(Key.Time - Nearest.Time) < 1e-4)] : [Nearest]);
+        }
+
+        return null;
     }
 
     public static double EnvelopeY(Rect Body, double Gain) => Body.Y + 2 + (Body.Height - 4) * (1 - Math.Clamp(Gain, 0, 2) / 2);
@@ -137,6 +208,14 @@ public sealed class ClipLane : FrameworkElement
         }
 
         Rect Body = new(Area.X, Area.Y + Header, Area.Width, Math.Max(0, Area.Height - Header));
+        if (TransitionBand(Clip) is { } Band)
+        {
+            Brush Tint = Find("AccentBrush").Clone();
+            Tint.Opacity = 0.35;
+            Context.DrawRoundedRectangle(Tint, null, Band, 2, 2);
+            Context.DrawRectangle(Find("AccentBrush"), null, new Rect(Band.Right - 2, Band.Y, 2, Band.Height));
+        }
+
         if (Clip.Kind is MediaKind.Video or MediaKind.Image && Area.Width >= 24 && Clip.Asset is { Thumbnail: { } Picture } Asset)
         {
             if (!Filmstrips.TryGetValue(Asset, out ImageBrush? Strip) || Strip.ImageSource != Picture)
@@ -213,9 +292,25 @@ public sealed class ClipLane : FrameworkElement
             Diamond(Context, Area.X + (Key.Time - Clip.InPoint) * PixelsPerSecond, Area.Bottom - 6, Find("AccentBrush"));
         }
 
-        foreach (PropertyKeyframe Key in Clip.Animation)
+        if (Clip.Animation.Count > 0)
         {
-            Diamond(Context, Area.X + Key.Time * PixelsPerSecond, Area.Bottom - 6, Ink);
+            foreach ((string? Property, double Y) in KeyRows(Clip))
+            {
+                if (Property is not null)
+                {
+                    Context.DrawRectangle(RowShade, null, new Rect(Area.X + 1, Y - KeyRow / 2 + 0.5, Math.Max(0, Area.Width - 2), KeyRow - 1));
+                    Put(Context, Label(PropertyLabelConverter.Describe(Clip, Property), Ink, 8.5, Scale, false).Picture, Area.X + 4, Y - 6);
+                }
+
+                foreach (PropertyKeyframe Key in Clip.Animation)
+                {
+                    if (Property is null ? Shown(Clip, Key) : Key.Property == Property)
+                    {
+                        bool Picked = Marked.Contains(Key);
+                        Diamond(Context, Area.X + Key.Time * PixelsPerSecond, Y, Picked ? Find("AccentBrush") : Ink, Picked ? 5 : 4);
+                    }
+                }
+            }
         }
 
         if (Narrow)
@@ -226,15 +321,15 @@ public sealed class ClipLane : FrameworkElement
         Context.DrawRoundedRectangle(null, Border, Area, 3, 3);
     }
 
-    private static void Diamond(DrawingContext Context, double X, double Y, Brush Fill)
+    private static void Diamond(DrawingContext Context, double X, double Y, Brush Fill, double Size = 4)
     {
         StreamGeometry Shape = new();
         using (StreamGeometryContext Path = Shape.Open())
         {
-            Path.BeginFigure(new Point(X, Y - 4), true, true);
-            Path.LineTo(new Point(X + 4, Y), true, false);
-            Path.LineTo(new Point(X, Y + 4), true, false);
-            Path.LineTo(new Point(X - 4, Y), true, false);
+            Path.BeginFigure(new Point(X, Y - Size), true, true);
+            Path.LineTo(new Point(X + Size, Y), true, false);
+            Path.LineTo(new Point(X, Y + Size), true, false);
+            Path.LineTo(new Point(X - Size, Y), true, false);
         }
 
         Shape.Freeze();
@@ -321,7 +416,7 @@ public sealed class ClipLane : FrameworkElement
         return Found;
     }
 
-    private static Pen Frozen(Pen Value)
+    private static T Frozen<T>(T Value) where T : Freezable
     {
         Value.Freeze();
         return Value;
