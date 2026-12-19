@@ -147,7 +147,16 @@ public Task<float[]> ProcessAsync(float[] Samples, int SampleRate, int Channels,
 
 ## Connecting an AI app (MCP)
 
-`plugins/McpServer` is a small plugin that ships with Sequence and does nothing until you run **Start the MCP server for AI apps** from the command palette. Then it listens on `127.0.0.1` only, makes a new token, and opens a note with the address and a ready-made `claude mcp add` line. It speaks the Model Context Protocol's streamable HTTP transport, refuses requests without the token and requests from web pages, and offers eleven tools built on the API above: `read_project`, `add_marker`, `add_clip`, `add_text`, `move_clip`, `trim_clip`, `remove_clip`, `set_clip_property`, `add_keyframe`, `set_playhead` and `set_range`. Every edit is an ordinary undo step. It's deliberately small; copy it as a starting point if you want more tools.
+`plugins/McpServer`, the AI app connector, ships with Sequence and is ticked in the installer. It starts with Sequence, listens on `127.0.0.1` only, and keeps one key in `%LOCALAPPDATA%\Sequence\Plugins\McpServer.json` so apps you've connected stay connected. **Connect an AI app** in Plugins > Manage plugins (or the Plugins menu) opens a note with ready-made settings for each app:
+
+| App | How it connects |
+|---|---|
+| Claude Desktop | Runs `Sequence.exe --mcp`, a stdio bridge that opens Sequence if it isn't running. Goes in `claude_desktop_config.json` |
+| Claude Code | `claude mcp add --transport http` with the address and key, or the same stdio command |
+| ChatGPT desktop and Codex | The stdio command, added as an MCP server in the app or in `~/.codex/config.toml` |
+| ChatGPT on the web | Developer mode only reaches public HTTPS servers, so it needs a tunnel such as `cloudflared tunnel --url http://127.0.0.1:47420`. The key goes in the address, `https://<tunnel>/mcp/<key>`, because those connectors can't send headers |
+
+It speaks the streamable HTTP transport, refuses requests without the key and requests from web pages, and offers eleven tools built on the API above: `read_project`, `add_marker`, `add_clip`, `add_text`, `move_clip`, `trim_clip`, `remove_clip`, `set_clip_property`, `add_keyframe`, `set_playhead` and `set_range`. Every edit is an ordinary undo step. Turn it off, or make a new key that disconnects every app, from the Plugins menu. It's deliberately small; copy it as a starting point if you want more tools.
 
 ## Reading and editing the project (API 1.3)
 

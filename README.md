@@ -86,7 +86,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 ### Open to extend
 
 - A C# plugin SDK for commands, exporters, importers, HLSL shader effects, audio effects, and your own models for object masks and voice isolation. See [Plugins](docs/PLUGINS.md)
-- A bare-bones MCP server plugin, off until you start it, if you want to connect an AI app yourself. Nothing AI is built in
+- An AI app connector (MCP) so ChatGPT, Claude, Codex and other AI apps can work in the open project when you ask them, on this computer only. Nothing AI is built in, and like voice isolation and speech to text it can be left out at install or removed later
 - Batch export from the command line and C# scripts against the same project and export code. See [Command line](docs/PLUGIN_API.md#batch-export)
 - A documented project format. See [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)
 
@@ -97,7 +97,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 
 ## Getting started
 
-1. Download [SequenceSetup.exe](https://github.com/zlpds/Sequence/releases/latest/download/SequenceSetup.exe) and run it. It installs for your user only and doesn't need admin rights.
+1. Download [SequenceSetup.exe](https://github.com/zlpds/Sequence/releases/latest/download/SequenceSetup.exe) and run it. It installs for your user only and doesn't need admin rights, and lets you untick any extras you don't want.
 2. Open Sequence and click **New project**.
 3. Drag some footage into the media panel, then onto the timeline.
 4. Press **Ctrl+M** to export.

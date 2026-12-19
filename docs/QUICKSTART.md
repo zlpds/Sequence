@@ -4,7 +4,7 @@ This takes you from a fresh install to an exported video in about ten minutes.
 
 ## Install
 
-Download [SequenceSetup.exe](https://github.com/zlpds/Sequence/releases/latest/download/SequenceSetup.exe) from the latest release and run it. It installs to `%LOCALAPPDATA%\Programs\Sequence` for your user only, so it doesn't ask for admin rights. It adds a Start menu entry and offers a desktop shortcut.
+Download [SequenceSetup.exe](https://github.com/zlpds/Sequence/releases/latest/download/SequenceSetup.exe) from the latest release and run it. It installs to `%LOCALAPPDATA%\Programs\Sequence` for your user only, so it doesn't ask for admin rights. It adds a Start menu entry and asks what else to install: the AI app connector, voice isolation, speech to text (a 69 MB download) and a desktop shortcut. Everything starts ticked. Plugins > Manage plugins adds or removes any of them later. Updates keep whatever you chose and show the same small progress window as the rest of the app.
 
 The installer isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**.
 
