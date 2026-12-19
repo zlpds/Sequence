@@ -159,7 +159,8 @@ internal static class RenderPlan
                     continue;
                 }
 
-                Layer Layer = Adopt(Project, Clip, Time, Blend(Visual(Clip, Local, SourceTime, Tail, FadeIn, Length, Width, Height)));
+                TransitionKind Leaving = Tail > 0 && Local >= Clip.Duration ? Clips[Index + 1].Transition : TransitionKind.None;
+                Layer Layer = Adopt(Project, Clip, Time, Blend(Visual(Clip, Local, SourceTime, Tail, FadeIn, Length, Width, Height, Leaving)));
                 List<Layer> Smear = [];
                 if (Clip.MotionBlur)
                 {
@@ -167,7 +168,7 @@ internal static class RenderPlan
                     for (int Sample = 0; Sample < Config.MotionBlurSamples; Sample++)
                     {
                         double Shift = ((Sample + 0.5) / Config.MotionBlurSamples - 0.5) * Shutter;
-                        Smear.Add(Adopt(Project, Clip, Time + Shift, Visual(Clip, Math.Clamp(Local + Shift, 0, Length), Layer.SourceTime, Tail, FadeIn, Length, Width, Height) with { SourceTime = Layer.SourceTime }));
+                        Smear.Add(Adopt(Project, Clip, Time + Shift, Visual(Clip, Math.Clamp(Local + Shift, 0, Length), Layer.SourceTime, Tail, FadeIn, Length, Width, Height, Leaving) with { SourceTime = Layer.SourceTime }));
                     }
 
                     if (Smear.All(Item => Item.Destination == Layer.Destination && Item.Rotation == Layer.Rotation))
@@ -176,7 +177,7 @@ internal static class RenderPlan
                     }
                 }
 
-                Layers.Add(Dress(Layer, Smear));
+                Layers.Add(Dress(Layer, Smear, Passing(Clip, Local, Tail, FadeIn, Leaving, Width)));
                 WantsMatte |= Clip.Matte != MatteMode.None;
             }
 
@@ -186,13 +187,34 @@ internal static class RenderPlan
         return Spans.Any(Span => Span.WantsMatte) ? ApplyMattes(Layers, Spans) : Layers;
     }
 
-    private static Layer Visual(TimelineClip Clip, double Local, double SourceTime, double Tail, double FadeIn, double Length, double Width, double Height)
+    private static List<EffectPass>? Passing(TimelineClip Clip, double Local, double Tail, double FadeIn, TransitionKind Leaving, double Width)
     {
-        double AlphaFadeIn = Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight ? Clip.FadeInSeconds : FadeIn;
+        if (Leaving != TransitionKind.None)
+        {
+            return [.. Transitions.Passes(Leaving, (Local - Clip.Duration) / Tail, false, Width)];
+        }
+
+        return Transitions.Overlaps(Clip.Transition) && FadeIn > 0 && Local < FadeIn ? [.. Transitions.Passes(Clip.Transition, Local / FadeIn, true, Width)] : null;
+    }
+
+    private static Layer Visual(TimelineClip Clip, double Local, double SourceTime, double Tail, double FadeIn, double Length, double Width, double Height, TransitionKind Leaving = TransitionKind.None)
+    {
+        double AlphaFadeIn = Transitions.FadesAlpha(Clip.Transition) ? FadeIn : Clip.FadeInSeconds;
         double FadeOut = Tail > 0 ? 0 : Clip.FadeOutSeconds;
         double Fade = Math.Min(AlphaFadeIn > 0 ? Local / AlphaFadeIn : 1, FadeOut > 0 ? (Length - Local) / FadeOut : 1);
         double Opacity = Clip.ValueAt("Opacity", Local, Clip.Opacity);
         (Rect Destination, Point? Pivot) = Placement(Clip, Local, SourceTime, Width, Height);
+        TransitionKind Moving = Leaving != TransitionKind.None ? Leaving : FadeIn > 0 && Local < FadeIn && Transitions.Overlaps(Clip.Transition) ? Clip.Transition : TransitionKind.None;
+        if (Moving is not (TransitionKind.None or TransitionKind.Dissolve or TransitionKind.SlideLeft or TransitionKind.SlideRight))
+        {
+            bool Incoming = Leaving == TransitionKind.None;
+            double Progress = Incoming ? Local / FadeIn : (Local - Clip.Duration) / Tail;
+            Rect Before = Destination;
+            Destination = Transitions.Move(Moving, Progress, Incoming, Destination, Width, Height);
+            Opacity *= Incoming ? Transitions.Alpha(Moving, Progress) : 1;
+            Pivot = Pivot is { } Point ? new Point(Destination.X + (Point.X - Before.X) * Destination.Width / Math.Max(1e-9, Before.Width), Destination.Y + (Point.Y - Before.Y) * Destination.Height / Math.Max(1e-9, Before.Height)) : null;
+        }
+
         if (FadeIn > 0 && Clip.Transition is TransitionKind.SlideLeft or TransitionKind.SlideRight)
         {
             double Progress = Math.Clamp(Local / FadeIn, 0, 1);
@@ -271,10 +293,10 @@ internal static class RenderPlan
         return new Transform(Pivot, Parent.ValueAt("Zoom", Local, Parent.Zoom), Parent.ValueAt("Rotation", Local, Parent.Rotation), OffsetX * Width, OffsetY * Height);
     }
 
-    private static Layer Dress(Layer Layer, List<Layer>? Smear = null)
+    private static Layer Dress(Layer Layer, List<Layer>? Smear = null, List<EffectPass>? Passes = null)
     {
         TimelineClip Clip = Layer.Clip;
-        if (!Clip.HasLook && Clip.Kind != MediaKind.Shape && Smear is not { Count: > 0 })
+        if (!Clip.HasLook && Clip.Kind != MediaKind.Shape && Smear is not { Count: > 0 } && Passes is not { Count: > 0 })
         {
             return Layer;
         }
@@ -292,6 +314,7 @@ internal static class RenderPlan
             Effects.Add(new EffectPass(Effect, Values));
         }
 
+        Effects.AddRange(Passes ?? []);
         List<MaskShape> Masks = Clip.Masks
             .Where(Mask => Mask.Points.Count > 2 || Mask.Keys.Count > 0)
             .Select(Mask => new MaskShape(
@@ -374,13 +397,13 @@ internal static class RenderPlan
         TimelineClip Clip = Clips[Index];
         TimelineClip? Previous = Index > 0 ? Clips[Index - 1] : null;
         TimelineClip? Following = Index + 1 < Clips.Count ? Clips[Index + 1] : null;
-        double Tail = Following is not null && IsOverlapTransition(Following.Transition) && Math.Abs(Following.Start - Clip.End) < 0.001
+        double Tail = Following is not null && Transitions.Overlaps(Following.Transition) && Math.Abs(Following.Start - Clip.End) < 0.001
             ? TransitionLength(Clip, Following)
             : 0;
         double FadeIn = Clip.Transition switch
         {
             TransitionKind.Fade => Clip.TransitionSeconds,
-            TransitionKind.Dissolve or TransitionKind.SlideLeft or TransitionKind.SlideRight when Previous is not null && Math.Abs(Clip.Start - Previous.End) < 0.001 => TransitionLength(Previous, Clip),
+            _ when Transitions.Overlaps(Clip.Transition) && Previous is not null && Math.Abs(Clip.Start - Previous.End) < 0.001 => TransitionLength(Previous, Clip),
             _ => 0
         };
         return (Tail, Math.Max(FadeIn, Clip.FadeInSeconds));
@@ -462,8 +485,6 @@ internal static class RenderPlan
     }
 
     private static double TransitionFade(TimelineClip Clip) => Clip.Transition is TransitionKind.Fade or TransitionKind.Dissolve ? Clip.TransitionSeconds : 0;
-
-    private static bool IsOverlapTransition(TransitionKind Transition) => Transition is TransitionKind.Dissolve or TransitionKind.SlideLeft or TransitionKind.SlideRight;
 
     private static double TransitionLength(TimelineClip Outgoing, TimelineClip Incoming) => Math.Min(Incoming.TransitionSeconds, Math.Min(Outgoing.Duration, Incoming.Duration) / 2);
 }

@@ -2191,7 +2191,24 @@ public enum TransitionKind
     Fade,
     Dissolve,
     SlideLeft,
-    SlideRight
+    SlideRight,
+    WipeLeft,
+    WipeRight,
+    WipeUp,
+    WipeDown,
+    Iris,
+    ClockWipe,
+    PushLeft,
+    PushRight,
+    PushUp,
+    PushDown,
+    ZoomIn,
+    WhipLeft,
+    WhipRight,
+    BlurDissolve,
+    Glitch,
+    DipToBlack,
+    DipToWhite
 }
 
 public enum CrossfadeCurve

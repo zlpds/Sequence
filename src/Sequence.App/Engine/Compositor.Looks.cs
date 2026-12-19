@@ -429,7 +429,7 @@ internal sealed partial class Compositor
             Draw(Shader);
         }
 
-        foreach (EffectDefinition Definition in EffectCatalog.BuiltIn.Where(Definition => Definition.Shader is not null))
+        foreach (EffectDefinition Definition in EffectCatalog.BuiltIn.Concat(Transitions.Definitions).Where(Definition => Definition.Shader is not null))
         {
             lock (Gpu.Gate)
             {

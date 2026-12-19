@@ -56,7 +56,9 @@ public sealed class EqualsConverter : IValueConverter
 
 public sealed class EnumLabelConverter : IValueConverter
 {
-    public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture)
+    public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Words(Value);
+
+    public static string Words(object Value)
     {
         string Name = Value.ToString() ?? "";
         StringBuilder Label = new(Name.Length + 4);
@@ -64,7 +66,8 @@ public sealed class EnumLabelConverter : IValueConverter
         {
             if (Index > 0 && char.IsUpper(Name[Index]) && char.IsLower(Name[Index - 1]))
             {
-                Label.Append(' ');
+                Label.Append(' ').Append(char.ToLowerInvariant(Name[Index]));
+                continue;
             }
 
             Label.Append(Name[Index]);

@@ -419,7 +419,7 @@ public static class EffectCatalog
 
     public static IEnumerable<EffectDefinition> All => BuiltIn.Concat(Registered);
 
-    public static EffectDefinition? Find(string Kind) => All.FirstOrDefault(Definition => Definition.Kind == Kind);
+    public static EffectDefinition? Find(string Kind) => All.FirstOrDefault(Definition => Definition.Kind == Kind) ?? Engine.Transitions.Definitions.FirstOrDefault(Definition => Definition.Kind == Kind);
 
     public static void Register(EffectDefinition Definition)
     {
