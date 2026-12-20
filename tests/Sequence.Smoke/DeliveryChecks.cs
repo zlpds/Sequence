@@ -61,6 +61,12 @@ internal static class DeliveryChecks
         await new FfmpegExportService().ExportAsync(Deep, Av1, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None);
         Check((await Output(Probe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", Av1)).Contains("av1"), "AV1 should export");
 
+        Deep.VideoCodec = "DNxHR";
+        string Dnx = Path.Combine(Folder, "finish.mov");
+        await new FfmpegExportService().ExportAsync(Deep, Dnx, FfmpegExportService.Presets[4], new Progress<double>(), CancellationToken.None);
+        string DnxStream = await Output(Probe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,profile", "-of", "csv=p=0", Dnx);
+        Check(DnxStream.Contains("dnxhd") && DnxStream.Contains("yuv422p") && DnxStream.Contains("HQ"), $"A DNxHR export should be DNxHR HQ in 4:2:2, got {DnxStream.Trim()}");
+
         ProjectState Choices = new() { CanvasWidth = 320, CanvasHeight = 180, EncoderPreference = "CPU (libx264)", RateControl = "Constant quality", Quality = 23, CodecProfile = "Baseline" };
         Choices.Tracks[0].Clips.Add(new TimelineClip { Kind = MediaKind.Shape, OutPoint = 1, Shape = new ShapeStyle() });
         IReadOnlyList<string> Crf = FfmpegExportService.BuildArguments(Choices, @"C:\Out\a.mp4", FfmpegExportService.Presets[1]);

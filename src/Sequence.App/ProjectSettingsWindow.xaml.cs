@@ -64,7 +64,7 @@ public partial class ProjectSettingsWindow : Window
             Project.ExportFrameRate > 0 ? Project.FormatLabel.Replace($"{Project.FramesPerSecond:0.###} fps", $"{Project.ExportFrameRate:0.###} fps") : Project.FormatLabel,
             $"{Codec}{(Project.CodecProfile != "Auto" && Codec == "H.264" ? $" {Project.CodecProfile}" : "")} ({Project.EncoderPreference}), VP9 for WebM",
             Project.IsHdr || Project.BitDepth == 10 || Codec.StartsWith("ProRes", StringComparison.Ordinal) ? "10-bit" : "8-bit",
-            Codec.StartsWith("ProRes", StringComparison.Ordinal) ? "" : Project.RateControl == "Constant quality" ? $"constant quality {Project.Quality}" : $"{VideoKbps:N0} kb/s {Project.RateControl.ToLowerInvariant()}",
+            Codec.StartsWith("ProRes", StringComparison.Ordinal) || Codec == "DNxHR" ? "" : Project.RateControl == "Constant quality" ? $"constant quality {Project.Quality}" : $"{VideoKbps:N0} kb/s {Project.RateControl.ToLowerInvariant()}",
             $"{(Project.AudioCodec == "Auto" ? "AAC" : Project.AudioCodec)} {Project.AudioBitrateKbps} kb/s, {Project.AudioSampleRate / 1000.0:0.#} kHz {Project.ChannelLayout}",
             Project.ColorSpace,
             Project.ExportAlpha ? "with transparency" : "",

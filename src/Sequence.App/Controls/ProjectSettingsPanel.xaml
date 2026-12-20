@@ -34,6 +34,7 @@
             <sys:String>AV1</sys:String>
             <sys:String>ProRes 422</sys:String>
             <sys:String>ProRes 4444</sys:String>
+            <sys:String>DNxHR</sys:String>
             <sys:String>VP9</sys:String>
         </x:Array>
         <x:Array x:Key="Profiles" Type="sys:String">

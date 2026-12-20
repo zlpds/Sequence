@@ -369,9 +369,9 @@ public sealed partial class FfmpegExportService
             Family = "HEVC";
         }
 
-        if (Family.StartsWith("ProRes", StringComparison.Ordinal) && Extension is not ".mov" and not ".mkv")
+        if ((Family.StartsWith("ProRes", StringComparison.Ordinal) || Family == "DNxHR") && Extension is not ".mov" and not ".mkv")
         {
-            throw new InvalidOperationException("ProRes goes in a MOV file. Pick MOV when choosing where to save.");
+            throw new InvalidOperationException($"{Family} goes in a MOV file. Pick MOV when choosing where to save.");
         }
 
         if (Family == "VP9" && Extension is ".mp4" or ".mov")
@@ -540,6 +540,7 @@ public sealed partial class FfmpegExportService
     private static string OutputFormat(VideoEncoder Encoder, DeliveryPlan Plan) => Encoder.Codec switch
     {
         "prores_ks" => Plan.Alpha ? "yuva444p10le" : Plan.Family == "ProRes 4444" ? "yuv444p10le" : "yuv422p10le",
+        "dnxhd" => Plan.Deep ? "yuv422p10le" : "yuv422p",
         "png" or "tiff" => Plan.Alpha ? "rgba" : "rgb24",
         "mjpeg" => "yuvj420p",
         "libvpx-vp9" => Plan.Alpha ? "yuva420p" : "yuv420p",
@@ -553,6 +554,12 @@ public sealed partial class FfmpegExportService
         if (Codec == "prores_ks")
         {
             Arguments.AddRange(["-profile:v", Plan.Family == "ProRes 4444" ? "4" : "2", "-vendor", "apl0"]);
+            return;
+        }
+
+        if (Codec == "dnxhd")
+        {
+            Arguments.AddRange(["-profile:v", Plan.Deep ? "dnxhr_hqx" : "dnxhr_hq"]);
             return;
         }
 
@@ -632,6 +639,7 @@ public sealed partial class FfmpegExportService
         "AV1" => ["libaom-av1", "av1_nvenc", "av1_qsv", "av1_amf"],
         "VP9" => ["libvpx-vp9"],
         "ProRes 422" or "ProRes 4444" => ["prores_ks"],
+        "DNxHR" => ["dnxhd"],
         "Image" => ["png"],
         _ => ["libx264", "h264_nvenc", "h264_qsv", "h264_amf"]
     };
@@ -641,7 +649,7 @@ public sealed partial class FfmpegExportService
         VideoEncoder.Cpu, VideoEncoder.Nvidia, VideoEncoder.Intel, VideoEncoder.Amd, VideoEncoder.Vp9,
         new VideoEncoder("libx265", "CPU · x265"), new VideoEncoder("hevc_nvenc", "GPU · NVIDIA NVENC HEVC"), new VideoEncoder("hevc_qsv", "GPU · Intel Quick Sync HEVC"), new VideoEncoder("hevc_amf", "GPU · AMD AMF HEVC"),
         new VideoEncoder("libaom-av1", "CPU · AV1"), new VideoEncoder("av1_nvenc", "GPU · NVIDIA NVENC AV1"), new VideoEncoder("av1_qsv", "GPU · Intel Quick Sync AV1"), new VideoEncoder("av1_amf", "GPU · AMD AMF AV1"),
-        new VideoEncoder("prores_ks", "CPU · ProRes"), new VideoEncoder("png", "PNG images"), new VideoEncoder("tiff", "TIFF images"), new VideoEncoder("mjpeg", "JPEG images")
+        new VideoEncoder("prores_ks", "CPU · ProRes"), new VideoEncoder("dnxhd", "CPU · DNxHR"), new VideoEncoder("png", "PNG images"), new VideoEncoder("tiff", "TIFF images"), new VideoEncoder("mjpeg", "JPEG images")
     }.ToDictionary(Encoder => Encoder.Codec);
 
     public static IReadOnlyList<double> FrameTimes(ProjectState Project)
