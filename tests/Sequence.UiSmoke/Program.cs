@@ -1134,6 +1134,22 @@ public static class Program
         Check(Host.IsEditing && Placed.InPoint == 1 && Math.Abs(Placed.Duration - 2.5) < 1e-6 && Host.Editor.Project.CanvasWidth == Quick.Asset.Width
             && Host.Editor.Project.AllClips.Count(Clip => Clip.Kind == MediaKind.Audio) == 1,
             "A quick-opened clip should land on a new project's timeline with its marks and sound");
+        DispatcherTimer Dismiss = new() { Interval = TimeSpan.FromMilliseconds(200) };
+        Dismiss.Tick += (_, _) =>
+        {
+            foreach (PromptWindow Prompt in Application.Current.Windows.OfType<PromptWindow>().ToList())
+            {
+                Prompt.Close();
+            }
+        };
+        Dismiss.Start();
+        Call(Host, "CloseButtonClick", Host, new RoutedEventArgs());
+        Pump(400);
+        Check(Host.IsVisible && !Host.IsEditing, "The close button in the editor should go back to the projects screen, not quit");
+        Call(Host, "CloseButtonClick", Host, new RoutedEventArgs());
+        Pump(400);
+        Dismiss.Stop();
+        Check(!Host.IsVisible, "The close button on the projects screen should quit");
         Host.Close();
         foreach (QuickOpenWindow Left in Application.Current.Windows.OfType<QuickOpenWindow>().ToList())
         {

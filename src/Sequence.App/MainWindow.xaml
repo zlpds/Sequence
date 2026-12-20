@@ -242,7 +242,7 @@
                 <StackPanel Grid.Column="3" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button Content="&#xE921;" Style="{StaticResource ChromeButton}" Click="MinimizeClick" AutomationProperties.Name="Minimize" />
                     <Button x:Name="MaximizeButton" Content="&#xE922;" Style="{StaticResource ChromeButton}" Click="MaximizeClick" AutomationProperties.Name="Maximize" />
-                    <Button Content="&#xE8BB;" Style="{StaticResource CloseButton}" Click="CloseWindowClick" />
+                    <Button Content="&#xE8BB;" Style="{StaticResource CloseButton}" Click="CloseButtonClick" AutomationProperties.Name="Close" />
                 </StackPanel>
             </Grid>
 

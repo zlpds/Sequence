@@ -53,6 +53,8 @@ Press **Ctrl+Shift+P** to find any command by name, and **Ctrl+Alt+K** to change
 
 Press **Ctrl+S**. Sequence also autosaves every 30 seconds to a separate copy, so if it ever closes before you save, the project's card says "Unsaved changes" and you can restore it. **Ctrl+Alt+S** saves a numbered version alongside the original.
 
+The **X** in the corner takes you from the editor back to your projects, asking about unsaved changes first. Click it again there, or use **File > Exit**, to quit.
+
 ## Export
 
 Press **Ctrl+M** or click **Export** at the top right.

@@ -1706,6 +1706,18 @@ public partial class MainWindow : Window
 
     private void CloseWindowClick(object Sender, RoutedEventArgs Event) => Close();
 
+    private void CloseButtonClick(object Sender, RoutedEventArgs Event)
+    {
+        if (IsEditing)
+        {
+            HomeClick(Sender, Event);
+        }
+        else
+        {
+            Close();
+        }
+    }
+
     private void TitleBarMouseDown(object Sender, MouseButtonEventArgs Event)
     {
         if (Event.ClickCount == 2)
