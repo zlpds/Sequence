@@ -40,8 +40,9 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 - Several timelines per project, compound clips, adjustment layers and track groups
 - Bins in the media pool, colour labels, favourites, searchable notes, subclips and a list view with sortable columns
 - Bring timelines over from Premiere Pro, DaVinci Resolve and Final Cut (FCP7 XML, FCPXML, EDL and OpenTimelineIO), and send them back as XML, EDL or OTIO
-- Transcribe speech on your own computer, cut by deleting words, remove pauses and turn the transcript into captions
-- Sync clips by their sound, search the timeline with Ctrl+F, and rebind every shortcut (Premiere Pro and DaVinci Resolve layouts included)
+- Transcribe speech on your own computer (or translate it into English), cut by deleting words, remove pauses and turn the transcript into captions that light up each word as it's said
+- Remove the silences from a clip in one click, and find the beats in a song so clips and the playhead snap to them
+- Sync clips by their sound, search the timeline with Ctrl+F, find footage by what's said in it, and rebind every shortcut (Premiere Pro and DaVinci Resolve layouts included)
 
 ### Picture
 
@@ -49,7 +50,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 - Stylized looks: directional and zoom blur, twirl, mirror, kaleidoscope, tiles, pixelate, camera shake, glitch, VHS, halftone, edges, light leak, letterbox, posterize and invert
 - Masks drawn in the viewer that can follow a tracked point, object masks you make by clicking the subject, blend modes, and alpha or luma mattes from the track above
 - A gallery of stills to compare against with a wipe, copy grades from or match other shots to
-- Stabilize, plus scopes (waveform, RGB parade, vectorscope, histogram, spectrum)
+- Stabilize, deflicker and denoise, plus scopes (waveform, RGB parade, vectorscope, histogram, spectrum)
 - Rec. 2020 PQ and HLG grading and export at 10 bits
 
 ### Motion and titles
@@ -71,11 +72,13 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 - Bounce a track to a new file, and record ADR takes over a marked line
 - VST3 effects, hosted in a separate process so a crashing plugin can't take Sequence down
 - Volume envelopes on the clip, pitch-preserving speed changes, loudness normalization (e.g. -14 LUFS) and voiceover recording
+- Text to speech with the voices built into Windows, offline: type a line or have your titles and captions read aloud
 
 ### Export
 
 - The Fastest preset copies untouched H.264 and HEVC instead of re-encoding it, and on cuts-only edits it only re-encodes the frames around each cut
 - Hardware encoding with NVIDIA NVENC, Intel Quick Sync and AMD AMF, with a CPU fallback
+- H.264, HEVC, AV1, VP9, ProRes, DNxHR and PNG or TIFF sequences, with transparency where the format can carry it
 - A render queue that keeps going while you edit, survives closing the project and picks up after a restart
 - One-step vertical shorts: pick the format, drag to reframe, keyframe pans, with a safe-zone overlay
 

@@ -120,6 +120,19 @@ public static partial class Program
         Render(Words, Path.Combine(Folder, "transcript.png"));
         Words.Close();
 
+        List<TimelineClip> Lines = [.. Editor.Project.Tracks.Where(Track => Track.IsCaptions).SelectMany(Track => Track.Clips).OrderBy(Clip => Clip.Start)];
+        Editor.Select(Lines, Lines[0]);
+        TextToSpeechWindow Speaker = new(Editor, Folder) { Owner = Window };
+        Render(Speaker, Path.Combine(Folder, "text-to-speech.png"));
+        Speaker.Close();
+        Lines.ForEach(Line => Line.TextKaraoke = true);
+        Editor.Select([], null);
+        Editor.PlayheadSeconds = Lines[0].Start + Lines[0].WordTimes[2] + 0.05;
+        Pump(1500);
+        Rect Picture = Area(Window, Viewer);
+        Save(Crop(Snap(Window), new Rect(Picture.X, Picture.Y + Picture.Height * 0.62, Picture.Width, Picture.Height * 0.38)), Path.Combine(Folder, "karaoke.png"));
+        Lines.ForEach(Line => Line.TextKaraoke = false);
+
         ProjectSettingsWindow Settings = new(Editor, true) { Owner = Window };
         Render(Settings, Path.Combine(Folder, "export-settings.png"));
         Settings.Close();

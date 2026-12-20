@@ -33,7 +33,7 @@ Unknown properties are ignored when reading, so a project saved by a newer build
 | `defaultFit` | `Fit`, `Fill` or `Blur` | `Fit` | Framing for new clips |
 | `showSafeAreas` | bool | false | |
 | `masterVolumeDb` | number | 0 | |
-| `videoCodec` | string | `"H.264"` | `H.264`, `HEVC`, `AV1`, `VP9`, `ProRes 422`, `ProRes 4444`, or an image format for sequences |
+| `videoCodec` | string | `"H.264"` | `H.264`, `HEVC`, `AV1`, `VP9`, `ProRes 422`, `ProRes 4444`, `DNxHR` (HQ, or HQX at 10 bits), or an image format for sequences |
 | `codecProfile` | string | `"Auto"` | |
 | `rateControl`, `quality` | string, int | `"Variable bitrate"`, 20 | `Constant quality` uses `quality` instead of the bitrate |
 | `bitDepth` | int | 8 | 8 or 10 |
@@ -69,6 +69,7 @@ Unknown properties are ignored when reading, so a project saved by a newer build
 | `kind` | `Video`, `Audio` or `Image` | |
 | `duration` | number | Seconds |
 | `width`, `height`, `framesPerSecond`, `videoCodec`, `hasAudio` | | Filled in by probing; re-probed if missing |
+| `beats` | array of numbers | Beat times in source seconds, from Find the beats. Clips and the playhead snap to them wherever the media is on the timeline |
 
 Thumbnails, waveforms, decoded sound, cleaned-up voices, proxies, speech transcripts, object mask frames, gallery stills and the render cache live in `%LOCALAPPDATA%\Sequence`, not in the project.
 
@@ -105,7 +106,7 @@ Every clip has `id`, `kind` (`Video`, `Audio`, `Image`, `Text`, `Sequence`, `Adj
 | Nesting | `sequenceId` on clips of kind `Sequence` (a compound clip); `inPoint` and `outPoint` are times inside that timeline. On a multicam clip `angle` picks the video track that shows and `audioAngle` the audio track that plays, -1 to follow the picture. Clips of kind `Adjustment` apply their transform and opacity to everything below them |
 | Rendered in place | `original`: the clip as it was before Render in place, as clip JSON, so it can be restored |
 | Expressions | `expressions`: property name to expression text, evaluated every frame on top of the keyframed value |
-| Text | `text`, `fontFamily`, `fontSize`, `textColor`, `textBold`, `textItalic`, `textAlignment` (`Left`, `Center`, `Right`), `textOpacity`, `outline`, `textOutline`, `textBackground`, `textBackgroundColor`, `textBackgroundOpacity`, `textPadding`, `positionX`, `positionY` (0 to 1 across the frame), `textTracking`, `textLineSpacing`, `textKerning`, `textGradient`, `textColor2`, `textGradientAngle`, `textOutlineColor`, `textStroke2`, `textStroke2Color`, `textShadow`, `textShadowColor`, `textShadowOpacity`, `textShadowBlur`, `textShadowDistance`, `textShadowAngle`, `textReveal` (`None`, `Typewriter`, `Pop`, `Rise`, `Fade`), `textRevealUnit` (`Character`, `Word`, `Line`), `textRevealSeconds` |
+| Text | `text`, `fontFamily`, `fontSize`, `textColor`, `textBold`, `textItalic`, `textAlignment` (`Left`, `Center`, `Right`), `textOpacity`, `outline`, `textOutline`, `textBackground`, `textBackgroundColor`, `textBackgroundOpacity`, `textPadding`, `positionX`, `positionY` (0 to 1 across the frame), `textTracking`, `textLineSpacing`, `textKerning`, `textGradient`, `textColor2`, `textGradientAngle`, `textOutlineColor`, `textStroke2`, `textStroke2Color`, `textShadow`, `textShadowColor`, `textShadowOpacity`, `textShadowBlur`, `textShadowDistance`, `textShadowAngle`, `textReveal` and `textExit` (`None`, `Typewriter`, `Pop`, `Rise`, `Fade`, `Drop`, `Slide`, `Bounce`, `Stamp`, `Flicker`, `Wave`), `textRevealUnit` (`Character`, `Word`, `Line`), `textRevealSeconds`, `textKaraoke` (light up the word being said), `textHighlightColor`, `wordTimes` (when each word starts, in seconds from the clip's start; captions made from speech fill it, and without it the words step through evenly) |
 
 ### Effects
 
