@@ -893,6 +893,20 @@ public sealed partial class MainViewModel : ObservableObject
         return Best;
     }
 
+    internal double Stop(TimelineClip Clip, double Edge, bool Head)
+    {
+        if (!SnapEnabled)
+        {
+            return Edge;
+        }
+
+        double Reach = Config.NeighbourSnapPixels / PixelsPerSecond;
+        List<TimelineClip> Others = TrackOf(Clip).Clips.Where(Other => Other != Clip).ToList();
+        return Head
+            ? Others.Where(Other => Other.End <= Clip.End - Config.EditPointTolerance && Other.End > Edge && Other.End - Edge <= Reach).Select(Other => (double?)Other.End).Max() ?? Edge
+            : Others.Where(Other => Other.Start >= Clip.Start + Config.EditPointTolerance && Other.Start < Edge && Edge - Other.Start <= Reach).Select(Other => (double?)Other.Start).Min() ?? Edge;
+    }
+
     internal double Abut(IReadOnlyCollection<TimelineClip> Moving)
     {
         double Reach = Config.NeighbourSnapPixels / PixelsPerSecond;

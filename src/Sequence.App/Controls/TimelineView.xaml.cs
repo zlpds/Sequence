@@ -149,7 +149,7 @@ public partial class TimelineView : UserControl
         {
             ZoomAround(Event.Delta > 0 ? 1.2 : 1 / 1.2, Event.GetPosition(TrackScroll).X);
         }
-        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) || Sender == HeaderScroll)
         {
             TrackScroll.ScrollToVerticalOffset(TrackScroll.VerticalOffset - Event.Delta / 2.0);
         }
@@ -187,7 +187,7 @@ public partial class TimelineView : UserControl
 
     private void SurfaceMouseDown(object Sender, MouseButtonEventArgs Event)
     {
-        Origin = Event.GetPosition(Surface);
+        Origin = PointerIn(Event, Surface);
         PressedModifiers = Keyboard.Modifiers;
         bool Control = PressedModifiers.HasFlag(ModifierKeys.Control);
         bool Shift = PressedModifiers.HasFlag(ModifierKeys.Shift);
@@ -201,7 +201,7 @@ public partial class TimelineView : UserControl
             return;
         }
 
-        if (Clip is not null && ViewModel.CanEdit(Clip) && LaneOf(Event) is { } KeyLane && StartTimelineKeys(KeyLane, Clip, Event.GetPosition(KeyLane), Event.ClickCount, Control))
+        if (Clip is not null && ViewModel.CanEdit(Clip) && LaneOf(Event) is { } KeyLane && StartTimelineKeys(KeyLane, Clip, PointerIn(Event, KeyLane), Event.ClickCount, Control))
         {
             return;
         }
@@ -308,7 +308,7 @@ public partial class TimelineView : UserControl
     private bool StartEnvelope(ClipLane Lane, TimelineClip Clip, MouseButtonEventArgs Event, bool Control)
     {
         Rect Body = Lane.Body(Clip);
-        Point At = Event.GetPosition(Lane);
+        Point At = PointerIn(Event, Lane);
         double Local = Math.Clamp((At.X - Body.X) / ViewModel.PixelsPerSecond, 0, Clip.Duration);
         PropertyKeyframe? Key = Clip.Animation.Where(Key => Key.Property == "Volume")
             .FirstOrDefault(Key => Math.Abs(Body.X + Key.Time * ViewModel.PixelsPerSecond - At.X) < 6 && Math.Abs(ClipLane.EnvelopeY(Body, Key.Value) - At.Y) < 6);
@@ -501,7 +501,7 @@ public partial class TimelineView : UserControl
         }
 
         Rect Body = Lane.Body(Clip);
-        Point At = Event.GetPosition(Lane);
+        Point At = PointerIn(Event, Lane);
         List<PropertyKeyframe> Keys = Clip.Animation.Where(Other => Other.Property == "Volume").OrderBy(Other => Other.Time).ToList();
         int Index = Keys.IndexOf(Key);
         double Low = Index > 0 ? Keys[Index - 1].Time + 0.01 : 0;
@@ -516,6 +516,11 @@ public partial class TimelineView : UserControl
         Lane.InvalidateVisual();
         ViewModel.Status = $"Volume {Track.FormatDecibels(20 * Math.Log10(Math.Max(1e-6, Moved.Value)))} dB at {Moved.Time:0.00} s";
     }
+
+    internal Point? Probe { get; set; }
+
+    private Point PointerIn(MouseEventArgs Event, IInputElement Relative) =>
+        Probe is { } At && Relative is UIElement Element ? Surface.TranslatePoint(At, Element) : Event.GetPosition(Relative);
 
     private static ClipLane? LaneOf(MouseEventArgs Event)
     {
@@ -538,7 +543,7 @@ public partial class TimelineView : UserControl
 
     private void SurfaceMouseMove(object Sender, MouseEventArgs Event)
     {
-        Point Position = Event.GetPosition(Surface);
+        Point Position = PointerIn(Event, Surface);
         if (Mode == DragMode.Envelope)
         {
             ShapeEnvelope(Event);
@@ -562,7 +567,7 @@ public partial class TimelineView : UserControl
             (TimelineClip? Clip, double LocalX, double Width) = Hit(Event);
             if (Clip is not null && LaneOf(Event) is { } Lane)
             {
-                Point At = Event.GetPosition(Lane);
+                Point At = PointerIn(Event, Lane);
                 if (OnTransitionHandle(Lane, Clip, At))
                 {
                     Surface.Cursor = Cursors.SizeWE;
@@ -635,7 +640,9 @@ public partial class TimelineView : UserControl
                 Track Lane = ViewModel.TrackOf(Anchor.Clip);
                 double ByStart = ViewModel.Snap(Start, Moving, Lane);
                 double ByEnd = ViewModel.Snap(Start + Length, Moving, Lane) - Length;
-                double Snapped = Math.Abs(ByStart - Start) <= Math.Abs(ByEnd - Start) ? ByStart : ByEnd;
+                bool StartSnaps = ByStart != Start;
+                bool EndSnaps = ByEnd != Start;
+                double Snapped = StartSnaps && (!EndSnaps || Math.Abs(ByStart - Start) <= Math.Abs(ByEnd - Start)) ? ByStart : ByEnd;
                 SnapAt = Snapped != Start ? (Snapped == ByStart ? Snapped : Snapped + Length) : null;
                 Delta = Math.Max(Snapped - Anchor.Start, -Items.Min(Item => Item.Start));
                 foreach (DragItem Item in Items)
@@ -648,7 +655,7 @@ public partial class TimelineView : UserControl
                     ViewModel.MoveToTrack(Anchor.Clip, Target);
                 }
 
-                if (Mode == DragMode.Move && ViewModel.SnapEnabled && !ViewModel.Magnetic && ViewModel.Abut(Items.Select(Item => Item.Clip).ToList()) is var Nudge && Nudge != 0
+                if (Mode == DragMode.Move && ViewModel.SnapEnabled && ViewModel.Abut(Items.Select(Item => Item.Clip).ToList()) is var Nudge && Nudge != 0
                     && Items.Min(Item => Item.Clip.Start) + Nudge >= 0)
                 {
                     foreach (DragItem Item in Items)
@@ -666,7 +673,7 @@ public partial class TimelineView : UserControl
             {
                 DragItem Anchor = Items.FirstOrDefault(Item => Item.Clip == Pressed) ?? Items[0];
                 bool Ripple = Mode == DragMode.RippleStart;
-                double Target = Ripple ? Anchor.Start + Delta : ViewModel.Snap(Anchor.Start + Delta, Moving);
+                double Target = Ripple ? Anchor.Start + Delta : ViewModel.Stop(Anchor.Clip, ViewModel.Snap(Anchor.Start + Delta, Moving, ViewModel.TrackOf(Anchor.Clip)), true);
                 SnapAt = Target != Anchor.Start + Delta ? Target : null;
                 Delta = Target - Anchor.Start;
                 foreach (DragItem Item in Items)
@@ -699,7 +706,8 @@ public partial class TimelineView : UserControl
                 DragItem Anchor = Items.FirstOrDefault(Item => Item.Clip == Pressed) ?? Items[0];
                 Anchor.Reset();
                 double End = Anchor.Clip.End;
-                double Target = ViewModel.Snap(End + Delta, Moving);
+                double Target = ViewModel.Snap(End + Delta, Moving, ViewModel.TrackOf(Anchor.Clip));
+                Target = Mode == DragMode.TrimEnd ? ViewModel.Stop(Anchor.Clip, Target, false) : Target;
                 SnapAt = Target != End + Delta ? Target : null;
                 Delta = Target - End;
                 foreach (DragItem Item in Items)
@@ -791,7 +799,7 @@ public partial class TimelineView : UserControl
 
     private void SurfaceMouseUp(object Sender, MouseButtonEventArgs Event)
     {
-        Point Position = Event.GetPosition(Surface);
+        Point Position = PointerIn(Event, Surface);
         FinishKeys();
         switch (Mode)
         {
@@ -929,7 +937,7 @@ public partial class TimelineView : UserControl
         return X <= Handle ? DragMode.TrimStart : X >= Width - Handle ? DragMode.TrimEnd : DragMode.Move;
     }
 
-    private static (TimelineClip? Clip, double LocalX, double Width) Hit(MouseEventArgs Event)
+    private (TimelineClip? Clip, double LocalX, double Width) Hit(MouseEventArgs Event)
     {
         DependencyObject? Node = Event.OriginalSource as DependencyObject;
         while (Node is not null and not ClipLane)
@@ -942,7 +950,7 @@ public partial class TimelineView : UserControl
             return (null, 0, 0);
         }
 
-        double X = Event.GetPosition(Lane).X;
+        double X = PointerIn(Event, Lane).X;
         if (Lane.ClipAt(X) is not { } Clip)
         {
             return (null, 0, 0);

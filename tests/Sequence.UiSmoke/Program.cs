@@ -99,6 +99,7 @@ public static class Program
         Render(Window, Arguments[0]);
         if (Arguments.Length > 3)
         {
+            CheckTitlesMeet(Window, Editor);
             CheckResize(Window, Editor);
             CheckRotate(Window, Editor);
             CheckEffectsLibrary(Window, Editor, Path.ChangeExtension(Arguments[0], ".effects-library.png"));
@@ -249,6 +250,94 @@ public static class Program
         Call(Timeline, "FinishKeys");
         Rest(Timeline);
         Editor.EndGesture();
+    }
+
+    private static void CheckTitlesMeet(MainWindow Window, MainViewModel Editor)
+    {
+        Sequence.App.Controls.TimelineView Timeline = Visuals(Window).OfType<Sequence.App.Controls.TimelineView>().First();
+        string Saved = ProjectService.Serialize(Editor.Project);
+        double Zoom = Editor.PixelsPerSecond;
+        foreach ((double Pixels, double Into, bool Magnetic) in new[] { (Zoom, 3.0, false), (Zoom, -4.0, false), (200.0, 14.0, false), (Zoom, 3.0, true), (200.0, 14.0, true) })
+        {
+            (TimelineClip First, TimelineClip Second, Track Lane) = TwoTitles(Editor, Pixels, Magnetic);
+            double Gap = (Second.Start - First.End) * Pixels + Into;
+            Point Grab = Spot(Timeline, Window, Lane, Second.Start + Second.Duration / 2);
+            Pointer(Timeline, "SurfaceMouseDown", Grab);
+            Pointer(Timeline, "SurfaceMouseMove", Grab - new Vector(Gap / 2, 0));
+            Pointer(Timeline, "SurfaceMouseMove", Grab - new Vector(Gap, 0));
+            Pointer(Timeline, "SurfaceMouseUp", Grab - new Vector(Gap, 0));
+            List<TimelineClip> Now = [.. Lane.Clips.OrderBy(Clip => Clip.Start)];
+            Check(Now.Count == 2 && Math.Abs(Now[0].Duration - 3) < 1e-6 && Math.Abs(Now[1].Duration - 3) < 1e-6 && Math.Abs(Now[1].Start - Now[0].End) < 1e-6,
+                $"Dragging a title {Into} px {(Into > 0 ? "into" : "short of")} another at {Pixels} px/s{(Magnetic ? " on the magnetic timeline" : "")} should butt them together, got {string.Join(", ", Now.Select(Clip => $"{Clip.Start:0.###}-{Clip.End:0.###}"))}");
+        }
+
+        foreach (double Pixels in new[] { Zoom, 200.0 })
+        {
+            (TimelineClip First, TimelineClip Second, Track Lane) = TwoTitles(Editor, Pixels, false);
+            Point Edge = Spot(Timeline, Window, Lane, First.End) - new Vector(2, 0);
+            double Reach = (Second.Start - First.End) * Pixels + 15;
+            Pointer(Timeline, "SurfaceMouseDown", Edge);
+            Pointer(Timeline, "SurfaceMouseMove", Edge + new Vector(Reach, 0));
+            Pointer(Timeline, "SurfaceMouseUp", Edge + new Vector(Reach, 0));
+            Check(Math.Abs(First.End - Second.Start) < 1e-6 && Math.Abs(Second.Duration - 3) < 1e-6 && Second.Start == 36,
+                $"Stretching a title's end 15 px into the next at {Pixels} px/s should stop at it, got {First.Start}-{First.End} and {Second.Start}-{Second.End}");
+        }
+
+        ScrollViewer Tracks = (ScrollViewer)Timeline.FindName("TrackScroll");
+        ScrollViewer Headers = (ScrollViewer)Timeline.FindName("HeaderScroll");
+        for (int Extra = 0; Extra < 8; Extra++)
+        {
+            Editor.AddTrack(TrackKind.Video);
+        }
+
+        Pump(300);
+        (double Across, double Down) = (Tracks.HorizontalOffset, Tracks.VerticalOffset);
+        Call(Timeline, "TrackScrollWheel", Headers, new MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
+        Pump(100);
+        Check(Tracks.VerticalOffset > Down && Tracks.HorizontalOffset == Across, $"Scrolling over the track names should scroll the tracks up and down, it went from {Down} to {Tracks.VerticalOffset} down and {Across} to {Tracks.HorizontalOffset} across");
+
+        Timeline.Probe = null;
+        Editor.Magnetic = false;
+        Editor.PixelsPerSecond = Zoom;
+        Editor.LoadProject(ProjectService.Relink(ProjectService.Deserialize(Saved)));
+        Pump(300);
+    }
+
+    private static (TimelineClip First, TimelineClip Second, Track Lane) TwoTitles(MainViewModel Editor, double Pixels, bool Magnetic)
+    {
+        Editor.Magnetic = Magnetic;
+        Editor.PixelsPerSecond = Pixels;
+        Track Lane = Editor.Project.Tracks.FirstOrDefault(Track => Track.Name == "Titles") ?? Editor.AddTrack(TrackKind.Video);
+        Lane.Name = "Titles";
+        Lane.Clips.Clear();
+        TimelineClip First = new() { Kind = MediaKind.Text, Name = "One", Text = "One", Start = 30, OutPoint = 3 };
+        TimelineClip Second = new() { Kind = MediaKind.Text, Name = "Two", Text = "Two", Start = 36, OutPoint = 3 };
+        Lane.Clips.Add(First);
+        Lane.Clips.Add(Second);
+        Editor.PlayheadSeconds = 0;
+        Editor.Select([], null);
+        Editor.NotifyTimelineChanged();
+        Pump(250);
+        return (First, Second, Lane);
+    }
+
+    private static Point Spot(Sequence.App.Controls.TimelineView Timeline, MainWindow Window, Track Lane, double Time)
+    {
+        UIElement Surface = (UIElement)Timeline.FindName("Surface");
+        Sequence.App.Controls.ClipLane Row = Visuals(Window).OfType<Sequence.App.Controls.ClipLane>().First(Item => Item.Track == Lane);
+        return Row.TranslatePoint(new Point(Time * ((MainViewModel)Timeline.DataContext).PixelsPerSecond, Row.ActualHeight / 2), Surface);
+    }
+
+    private static void Pointer(Sequence.App.Controls.TimelineView Timeline, string Handler, Point At)
+    {
+        Timeline.Probe = At;
+        UIElement Surface = (UIElement)Timeline.FindName("Surface");
+        IInputElement Target = Surface.InputHitTest(At) ?? Surface;
+        MouseEventArgs Args = Handler == "SurfaceMouseMove"
+            ? new MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseMoveEvent, Source = Target }
+            : new MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Handler == "SurfaceMouseDown" ? UIElement.MouseLeftButtonDownEvent : UIElement.MouseLeftButtonUpEvent, Source = Target };
+        Call(Timeline, Handler, Surface, Args);
+        Pump(30);
     }
 
     private static void CheckResize(MainWindow Window, MainViewModel Editor)
