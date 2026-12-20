@@ -31,6 +31,7 @@ if (Environment.GetEnvironmentVariable("SEQUENCE_SMOKE_ONLY") is { Length: > 0 }
                 await McpChecks.CheckBuiltInsAsync();
             }),
             "interchange" => Task.Run(InterchangeChecks.Run),
+            "crash" => Task.Run(CrashChecks.Run),
             "speech" => SpeechChecks.RunAsync(FfmpegPath, Scratch),
             "text" => TextChecks.RunAsync(Scratch),
             "delivery" => DeliveryChecks.RunAsync(FfmpegPath, Scratch),
@@ -53,6 +54,7 @@ WorkflowChecks.Run();
 await McpChecks.RunAsync();
 await McpChecks.CheckBuiltInsAsync();
 InterchangeChecks.Run();
+CrashChecks.Run();
 MotionChecks.Run();
 ProjectState Defaults = new();
 Check(Defaults.Tracks.Count == 2 && Defaults.Tracks[0].Name == "V1" && Defaults.Tracks[1].Name == "A1", "New projects should start with one video track and one audio track");

@@ -207,6 +207,8 @@
                             <MenuItem x:Name="AutomaticUpdatesMenu" Header="Check automatically" IsCheckable="True" Click="AutomaticUpdatesClick" />
                             <Separator />
                             <MenuItem Tag="releases" Header="View releases on GitHub" Click="ViewReleasesClick" />
+                            <MenuItem Tag="report" Header="Report a crash or problem…" Click="ReportClick" />
+                            <MenuItem Tag="setup" Header="Set up playback and shortcuts…" Click="SetupClick" />
                             <MenuItem x:Name="VersionMenu" IsEnabled="False" />
                         </MenuItem>
                     </Menu>

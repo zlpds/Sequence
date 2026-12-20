@@ -241,6 +241,16 @@ public sealed class ProjectService
         return true;
     }
 
+    public void SaveRecoveryNow(ProjectState Project)
+    {
+        string State = Snapshot(Project);
+        if (State != LastSavedState)
+        {
+            Directory.CreateDirectory(RecoveryFolder);
+            File.WriteAllText(RecoveryPath, State);
+        }
+    }
+
     public void DiscardRecovery(string? ProjectPath)
     {
         string Recovery = RecoveryFor(ProjectPath);

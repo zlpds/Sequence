@@ -1,0 +1,17 @@
+name: Crash report
+description: Sequence closed or showed an error. The app fills this in for you from Help > Report a crash or problem.
+title: "Crash: "
+labels: ["crash", "bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What were you doing?
+      description: The last few things you did before it happened, if you remember.
+  - type: textarea
+    id: details
+    attributes:
+      label: Report from Sequence
+      description: Sequence puts the error, recent actions and your computer's hardware here.
+    validations:
+      required: true

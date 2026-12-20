@@ -272,7 +272,13 @@ public sealed partial class MainViewModel : ObservableObject
     public string Status
     {
         get => StatusValue;
-        set => SetField(ref StatusValue, value);
+        set
+        {
+            if (SetField(ref StatusValue, value))
+            {
+                CrashReporter.Note(value);
+            }
+        }
     }
 
     public double ExportProgress

@@ -16,6 +16,7 @@ internal sealed unsafe class AudioPlayer : IDisposable
     private readonly IXAudio2SourceVoice Voice;
     private readonly nint[] Buffers = new nint[Ring];
     private readonly float[] Block = new float[BlockFrames * AudioMixer.Channels];
+    private bool Reported;
     private readonly AutoResetEvent Wake = new(false);
     private readonly object Gate = new();
     private readonly Thread Feeder;
@@ -103,45 +104,76 @@ internal sealed unsafe class AudioPlayer : IDisposable
     {
         while (!Closed)
         {
-            while (Running && Voice.State.BuffersQueued < Queued)
+            try
             {
-                lock (Gate)
-                {
-                    if (!Running)
-                    {
-                        break;
-                    }
-
-                    Mixer.Render(Position, Block, BlockFrames, Step);
-                    Position += BlockFrames * Step / AudioMixer.Rate;
-                    Marshal.Copy(Block, 0, Buffers[Slot], Block.Length);
-                    Voice.SubmitSourceBuffer(new AudioBuffer(Buffers[Slot], (uint)(Block.Length * sizeof(float)), BufferFlags.None));
-                    Slot = (Slot + 1) % Ring;
-                    if (++Fed % 2 == 0)
-                    {
-                        Peaks = new Dictionary<Track, double>(Mixer.Peaks);
-                        BusPeaks = new Dictionary<Guid, double>(Mixer.BusPeaks);
-                        MasterPeak = Mixer.MasterPeak;
-                    }
-
-                    if (Fed % 10 == 0 && Mixer.Loudness != 0)
-                    {
-                        Momentary = MediaCore.LoudnessRead(Mixer.Loudness, 1);
-                        ShortTerm = MediaCore.LoudnessRead(Mixer.Loudness, 2);
-                    }
-                }
-
-                lock (Tap)
-                {
-                    for (int Frame = 0; Frame < BlockFrames; Frame++)
-                    {
-                        Tap[TapCursor] = (Block[Frame * 2] + Block[Frame * 2 + 1]) / 2;
-                        TapCursor = (TapCursor + 1) % Tap.Length;
-                    }
-                }
+                Fill();
+            }
+            catch (Exception Error) when (Error is not OutOfMemoryException)
+            {
+                Failed(Error);
+                Thread.Sleep(100);
             }
 
             Wake.WaitOne(Running ? 3 : Timeout.Infinite);
+        }
+    }
+
+    private void Failed(Exception Error)
+    {
+        if (!Reported)
+        {
+            Reported = true;
+            Services.CrashReporter.Write(Error, "error", "Sound playback hit an error and Sequence kept going.");
+        }
+    }
+
+    private void Fill()
+    {
+        while (Running && Voice.State.BuffersQueued < Queued)
+        {
+            lock (Gate)
+            {
+                if (!Running)
+                {
+                    break;
+                }
+
+                try
+                {
+                    Mixer.Render(Position, Block, BlockFrames, Step);
+                }
+                catch (Exception Error) when (Error is not OutOfMemoryException)
+                {
+                    Array.Clear(Block);
+                    Failed(Error);
+                }
+
+                Position += BlockFrames * Step / AudioMixer.Rate;
+                Marshal.Copy(Block, 0, Buffers[Slot], Block.Length);
+                Voice.SubmitSourceBuffer(new AudioBuffer(Buffers[Slot], (uint)(Block.Length * sizeof(float)), BufferFlags.None));
+                Slot = (Slot + 1) % Ring;
+                if (++Fed % 2 == 0)
+                {
+                    Peaks = new Dictionary<Track, double>(Mixer.Peaks);
+                    BusPeaks = new Dictionary<Guid, double>(Mixer.BusPeaks);
+                    MasterPeak = Mixer.MasterPeak;
+                }
+
+                if (Fed % 10 == 0 && Mixer.Loudness != 0)
+                {
+                    Momentary = MediaCore.LoudnessRead(Mixer.Loudness, 1);
+                    ShortTerm = MediaCore.LoudnessRead(Mixer.Loudness, 2);
+                }
+            }
+
+            lock (Tap)
+            {
+                for (int Frame = 0; Frame < BlockFrames; Frame++)
+                {
+                    Tap[TapCursor] = (Block[Frame * 2] + Block[Frame * 2 + 1]) / 2;
+                    TapCursor = (TapCursor + 1) % Tap.Length;
+                }
+            }
         }
     }
 

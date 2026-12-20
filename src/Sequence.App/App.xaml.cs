@@ -63,11 +63,31 @@ public partial class App : Application
             return;
         }
 
+        CrashReporter.Install(this);
         _ = Task.Run(Engine.Gpu.Start);
         ThemeService.LoadSaved();
         _ = Task.Run(() => Engine.ProxyService.Trim(Engine.EngineSettings.Current.CacheDiskBytes));
         MainWindow = new MainWindow();
         MainWindow.Show();
+        _ = WelcomeAsync();
+    }
+
+    private async Task WelcomeAsync()
+    {
+        if (await CrashReporter.Pending is { } Log)
+        {
+            CrashWindow.Open(MainWindow, Log, "Sequence closed unexpectedly last time", CrashWindow.ClosedLastTime);
+        }
+
+        string Fresh = Path.Combine(Config.DataFolder, "welcome");
+        if (File.Exists(Fresh) && MainWindow is MainWindow { IsVisible: true } Main)
+        {
+            File.Delete(Fresh);
+            if (!Engine.EngineSettings.Current.Welcomed)
+            {
+                new WelcomeWindow(Main.Commands) { Owner = Main }.ShowDialog();
+            }
+        }
     }
 
     private async Task RunBatchAsync(string[] Arguments)

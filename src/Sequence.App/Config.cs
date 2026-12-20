@@ -16,6 +16,7 @@ public static class Config
     public const string DefaultTheme = "Dark";
     public const string RepositoryUrl = "https://github.com/zlpds/Sequence";
     public const string ReleasesUrl = "https://github.com/zlpds/Sequence/releases";
+    public const string CrashReportUrl = "";
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/zlpds/Sequence/releases/latest";
     public const string UpdateInstallerName = "SequenceSetup.exe";
     public const string UpdateFolderPrefix = "SequenceUpdate-";

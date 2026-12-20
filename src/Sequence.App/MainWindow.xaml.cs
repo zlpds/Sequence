@@ -63,6 +63,14 @@ public partial class MainWindow : Window
         AutosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Config.AutosaveSeconds) };
         PresenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, _) => UpdatePresence(), Dispatcher);
         AutosaveTimer.Tick += AutosaveTick;
+        CrashReporter.Rescue = () =>
+        {
+            if (IsEditing)
+            {
+                ProjectService.SaveRecoveryNow(ViewModel.Project);
+            }
+        };
+        CrashReporter.Plugins = () => string.Join(", ", PluginService.Records.Where(Record => Record.Enabled).Select(Record => $"{Record.Name} {Record.Version}"));
         Loaded += WindowLoaded;
         Closing += WindowClosing;
         Library.OpenRequested += Entry => _ = OpenProjectAsync(Entry.FilePath);
@@ -650,6 +658,11 @@ public partial class MainWindow : Window
 
     private void ViewReleasesClick(object Sender, RoutedEventArgs Event) => OpenUrl(Config.ReleasesUrl);
 
+    private void SetupClick(object Sender, RoutedEventArgs Event) => new WelcomeWindow(Commands) { Owner = this }.ShowDialog();
+
+    private void ReportClick(object Sender, RoutedEventArgs Event) =>
+        CrashWindow.Open(this, CrashReporter.Latest(), "Report a crash or problem", "This sends the most recent error Sequence logged. Describe what went wrong below.");
+
     private async Task CheckForUpdatesAsync(bool Manual)
     {
         if (CheckingForUpdates)
@@ -1135,6 +1148,8 @@ public partial class MainWindow : Window
             Make("mixer", "Show or hide the mixer", "View", () => ViewModel.ShowMixer = !ViewModel.ShowMixer, []),
             Make("safe-zones", "Show or hide safe zones", "View", () => ViewModel.Project.ShowSafeAreas = !ViewModel.Project.ShowSafeAreas, []),
             Make("releases", "View releases on GitHub", "Help", () => ViewReleasesClick(this, None), [], Anywhere: true),
+            Make("report", "Report a crash or problem", "Help", () => ReportClick(this, None), [], Anywhere: true),
+            Make("setup", "Test playback and choose a shortcut layout", "Help", () => SetupClick(this, None), [], Anywhere: true),
             Make("end", "Go to end", "Playback", () => SeekTo(ViewModel.ViewerDuration), ["End"]),
             Make("select-all", "Select all clips", "Edit", ViewModel.SelectAll, ["Ctrl+A"]),
             Make("save-version", "Save a numbered version", "File", () => _ = SaveVersionAsync(), ["Ctrl+Alt+S"]),
