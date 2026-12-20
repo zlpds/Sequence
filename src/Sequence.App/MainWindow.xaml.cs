@@ -1152,6 +1152,7 @@ public partial class MainWindow : Window
             Make("setup", "Test playback and choose a shortcut layout", "Help", () => SetupClick(this, None), [], Anywhere: true),
             Make("end", "Go to end", "Playback", () => SeekTo(ViewModel.ViewerDuration), ["End"]),
             Make("select-all", "Select all clips", "Edit", ViewModel.SelectAll, ["Ctrl+A"]),
+            Make("select-track", "Select every clip on the selected clip's track", "Edit", ViewModel.SelectSelectedTrack, ["Ctrl+Shift+A"]),
             Make("save-version", "Save a numbered version", "File", () => _ = SaveVersionAsync(), ["Ctrl+Alt+S"]),
             Make("collect", "Collect project and media", "File", () => _ = CollectAsync(), []),
             Make("relink-folder", "Relink missing media from a folder", "File", () => _ = RelinkFolderAsync(), []),

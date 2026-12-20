@@ -21,7 +21,9 @@ public sealed partial class MainViewModel
         "NoiseGate", "NoiseGateThresholdDb", "Compressor", "CompressorThresholdDb", "CompressorRatio", "CompressorAttackMs", "CompressorReleaseMs",
         "CompressorMakeupDb", "Limiter", "LimiterCeilingDb", "FontFamily", "TextColor", "TextBold", "TextItalic", "TextAlignment", "TextBackground",
         "TextBackgroundColor", "TextBackgroundOpacity", "TextPadding", "TextOutline", "Outline", "Reverse", "FrameBlend", "PreservePitch", "OpticalFlow",
-        "VoiceIsolation", "VoiceModel", "DialogueLeveler"
+        "VoiceIsolation", "VoiceModel", "DialogueLeveler", "TextColor2", "TextGradient", "TextGradientAngle", "TextKerning", "TextLineSpacing", "TextTracking",
+        "TextOutlineColor", "TextStroke2", "TextStroke2Color", "TextShadow", "TextShadowAngle", "TextShadowBlur", "TextShadowColor", "TextShadowDistance",
+        "TextShadowOpacity", "TextReveal", "TextExit", "TextRevealUnit", "TextRevealSeconds"
     ];
 
     private readonly HashSet<TimelineClip> SelectionSet = [];
@@ -181,6 +183,21 @@ public sealed partial class MainViewModel
     public void AddToSelection(IEnumerable<TimelineClip> Clips) => Select([.. SelectionSet, .. Clips], SelectedClip ?? Clips.FirstOrDefault());
 
     public void SelectAll() => Select(Project.AllClips.Where(CanEdit), null);
+
+    public void SelectTrack(Track Lane)
+    {
+        List<TimelineClip> Clips = [.. Lane.Clips.OrderBy(Clip => Clip.Start)];
+        Select(Clips, Clips.FirstOrDefault(), false);
+        Status = Clips.Count == 0 ? $"{Lane.Name} is empty" : $"Selected all {Clips.Count} clips on {Lane.Name}. Changes in the inspector or from the effects library apply to all of them.";
+    }
+
+    public void SelectSelectedTrack()
+    {
+        if (SelectedClip is { } Clip)
+        {
+            SelectTrack(TrackOf(Clip));
+        }
+    }
 
     internal static TimelineClip SplitClip(TimelineClip Clip, double Time)
     {
@@ -1728,6 +1745,7 @@ public sealed partial class MainViewModel
         "Speed" or "Reverse" => Clip.Kind is MediaKind.Video or MediaKind.Audio,
         "PositionX" or "PositionY" or "TextOpacity" or "FontSize" or "FontFamily" or "TextColor" or "TextBold" or "TextItalic" or "TextAlignment" or "TextBackground"
             or "TextBackgroundColor" or "TextBackgroundOpacity" or "TextPadding" or "TextOutline" or "Outline" => Clip.Kind == MediaKind.Text,
+        _ when Property.StartsWith("Text", StringComparison.Ordinal) && Property != "Text" => Clip.Kind == MediaKind.Text,
         _ => true
     };
 

@@ -288,6 +288,22 @@ internal static class EditChecks
         Check(Clips.Select(Clip => Clip.InPoint).SequenceEqual([20, 0, 10]) && Near(Clips[1].Start, 1) && Near(Clips[2].Start, 3),
             $"Two clips dragged past a third should land after it in their own order, got {string.Join(", ", Clips.Select(Clip => $"{Clip.InPoint}@{Clip.Start}"))}");
 
+        Editor = new MainViewModel();
+        Track Subtitles = Editor.Project.Tracks[0];
+        Editor.Project.Tracks[1].Clips.Add(new TimelineClip { Kind = MediaKind.Audio, FilePath = Environment.ProcessPath!, OutPoint = 3 });
+        foreach (int Index in Enumerable.Range(0, 4))
+        {
+            Subtitles.Clips.Add(new TimelineClip { Kind = MediaKind.Text, Text = $"Line {Index}", Start = Index * 2, OutPoint = 2 });
+        }
+
+        Editor.SelectTrack(Subtitles);
+        Check(Editor.Selection.Count == 4 && Editor.Selection.All(Clip => Clip.Kind == MediaKind.Text), "Selecting a track should select every clip on it and nothing else");
+        Editor.SelectedClip!.TextShadow = true;
+        Editor.SelectedClip.TextReveal = TextReveal.Typewriter;
+        Editor.SelectedClip.TextTracking = 8;
+        Check(Subtitles.Clips.All(Clip => Clip.TextShadow && Clip.TextReveal == TextReveal.Typewriter && Clip.TextTracking == 8),
+            "Changing a title's shadow, tracking and animation should change every selected title");
+
         Editor = Timeline((0, 0, 2), (2, 10, 13));
         Editor.PixelsPerSecond = 100;
         Editor.PlayheadSeconds = 50;

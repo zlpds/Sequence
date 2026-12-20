@@ -11,6 +11,7 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Shift+V | Copy, cut, paste, paste and push the rest along |
 | Ctrl+D | Duplicate the selection |
 | Ctrl+A, click, Ctrl+click, Shift+click, drag on empty space | Select clips |
+| Ctrl+Shift+A | Select every clip on the selected clip's track |
 | Del, Shift+Del | Delete, ripple delete |
 | Q, W, E | Trim the start or end to the playhead and close the gap, roll the nearest cut to the playhead |
 | Alt+Left / Right | Move the selection a frame |

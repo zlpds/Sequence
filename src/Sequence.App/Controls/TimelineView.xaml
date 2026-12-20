@@ -158,6 +158,8 @@
                         <Border Height="{Binding Height}" Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,1">
                             <Border.ContextMenu>
                                 <ContextMenu>
+                                    <MenuItem Header="Select every clip on this track" Click="SelectTrackClick" />
+                                    <Separator />
                                     <MenuItem Header="Add video track" Click="AddVideoTrackClick" />
                                     <MenuItem Header="Add audio track" Click="AddAudioTrackClick" />
                                     <Separator />
