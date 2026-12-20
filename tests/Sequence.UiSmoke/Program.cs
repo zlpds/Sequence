@@ -648,6 +648,7 @@ public static class Program
         {
             Check(Opcodes.SequenceEqual([0, 1, 1]), $"Discord should get a handshake, the activity and a clear, got {string.Join(",", Opcodes)}");
             Check(Bodies[1].Contains("\"large_image\":\"sequence\"") && Bodies[1].Contains("\"small_image\":\"editing\""), $"The activity should name its art, got {Bodies[1]}");
+            Check(Bodies[1].Contains($"\"url\":\"{Config.ReleasesUrl}/latest\""), $"The activity should link to the download, got {Bodies[1]}");
         }
     }
 

@@ -67,7 +67,8 @@ public sealed class DiscordPresence : IDisposable
                         details = Activity.Details,
                         state = Activity.State,
                         timestamps = new { start = Started },
-                        assets = new { large_image = "sequence", large_text = $"Sequence {UpdateService.CurrentVersionText}", small_image = Activity.Image, small_text = Activity.State }
+                        assets = new { large_image = "sequence", large_text = $"Sequence {UpdateService.CurrentVersionText}", small_image = Activity.Image, small_text = Activity.State },
+                        buttons = new[] { new { label = "Get Sequence", url = $"{Config.ReleasesUrl}/latest" } }
                     }
                 }
             };
