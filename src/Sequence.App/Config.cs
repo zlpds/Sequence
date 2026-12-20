@@ -117,6 +117,8 @@ public static class Config
     public const double ScrubPreviewSeconds = 10;
     public const int ScrubSoundMilliseconds = 90;
     public const int AutoCpuMaxPixels = 1280 * 720;
+    public const int AutoCpuMinimumCores = 8;
+    public const int EncoderProbeSeconds = 15;
     public static readonly int ImportWorkers = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
     public static readonly IReadOnlyList<string> Themes = ["Dark", "Midnight", "Light"];

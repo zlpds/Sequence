@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Sequence.App.Models;
@@ -236,10 +237,12 @@ public sealed class RenderQueue
         {
             ProjectState Project = ProjectService.Relink(ProjectService.Deserialize(Job.ProjectJson));
             ExportPreset Preset = FfmpegExportService.Presets.FirstOrDefault(Preset => Preset.Name == Job.PresetName) ?? FfmpegExportService.Presets[1];
+            Stopwatch Clock = Stopwatch.StartNew();
             Progress<double> Progress = new(Value =>
             {
                 Job.Progress = Value;
-                Job.Message = Exporter.ActiveEncoderName;
+                double Speed = Value * Project.Duration / Math.Max(0.001, Clock.Elapsed.TotalSeconds);
+                Job.Message = Value > 0.02 && Clock.Elapsed.TotalSeconds > 1 ? $"{Exporter.ActiveEncoderName} · {Speed:0.0}× real time" : Exporter.ActiveEncoderName;
                 Changed?.Invoke();
             });
             await Exporter.ExportAsync(Project, Job.OutputPath, Preset, Progress, Job.Cancellation.Token, Job.AudioCopyPath, Job.Control);

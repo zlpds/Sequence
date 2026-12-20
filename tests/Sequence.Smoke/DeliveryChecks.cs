@@ -10,6 +10,11 @@ internal static class DeliveryChecks
     public static async Task RunAsync(string Ffmpeg, string Folder)
     {
         string Probe = Path.Combine(Path.GetDirectoryName(Ffmpeg)!, "ffprobe.exe");
+        IReadOnlyList<VideoEncoder> Found = [VideoEncoder.Nvidia, VideoEncoder.Intel, VideoEncoder.Amd];
+        Check(FfmpegExportService.Ranked(Found, 0x1002)[0] == VideoEncoder.Amd && FfmpegExportService.Ranked(Found, 0x8086)[0] == VideoEncoder.Intel
+            && FfmpegExportService.Ranked(Found, 0x10DE)[0] == VideoEncoder.Nvidia && FfmpegExportService.Ranked(Found, 0)[0] == VideoEncoder.Nvidia,
+            "Exports should use the encoder on the strongest graphics card first");
+        Check(FfmpegExportService.CpuEncoderThreads(16) == 14 && FfmpegExportService.CpuEncoderThreads(2) == 2, "Encoding on the processor should leave two cores for the rest of the computer");
         CheckScopes(Ffmpeg, Folder);
 
         string Ramp = Path.Combine(Folder, "pq-ramp.mp4");

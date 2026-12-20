@@ -171,7 +171,7 @@ internal sealed class OffscreenRenderer : IDisposable
         foreach (ID3D11Texture2D Plane in Planes)
         {
             MappedSubresource Mapped;
-            while (true)
+            for (int Tries = 0; ; Tries++)
             {
                 lock (Gpu.Gate)
                 {
@@ -181,7 +181,14 @@ internal sealed class OffscreenRenderer : IDisposable
                     }
                 }
 
-                Thread.Yield();
+                if (Tries < 32)
+                {
+                    Thread.Yield();
+                }
+                else
+                {
+                    Thread.Sleep(1);
+                }
             }
 
             try

@@ -26,6 +26,8 @@ public sealed partial class FfmpegExportService
     public static readonly IReadOnlySet<string> AudioExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".mp3", ".wav", ".flac", ".ogg" };
     public string ActiveEncoderName { get; private set; } = "CPU";
 
+    private static readonly ConcurrentDictionary<string, string> ProbeFailures = new(StringComparer.OrdinalIgnoreCase);
+
     public static string? FindFfmpeg()
     {
         string LocalPath = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg.exe");
@@ -114,7 +116,10 @@ public sealed partial class FfmpegExportService
             VideoEncoder Encoder = AudioExtensions.Contains(Extension)
                 ? VideoEncoder.Cpu
                 : await ResolveVideoEncoderAsync(Project, Plan, FfmpegPath, CancellationToken);
-            ActiveEncoderName = Encoder.DisplayName;
+            ActiveEncoderName = Encoder.Codec.StartsWith("lib", StringComparison.Ordinal) && !Project.EncoderPreference.StartsWith("CPU", StringComparison.Ordinal)
+                && FfmpegExportService.Candidates(Plan).Skip(1).Select(Codec => ProbeFailures.GetValueOrDefault(Codec)).OfType<string>().FirstOrDefault() is { } Why
+                ? $"{Encoder.DisplayName} (no graphics card encoder worked: {Why})"
+                : Encoder.DisplayName;
             MixPath = Path.Combine(Path.GetTempPath(), $"SequenceMix-{Guid.NewGuid():N}.wav");
             if (!AudioExtensions.Contains(Extension) && !Plan.Sequence && AudioCopyPath is null && Project.LoudnessTarget >= 0)
             {
@@ -482,6 +487,11 @@ public sealed partial class FfmpegExportService
         {
             Arguments.AddRange(["-c:v", Encoder.Codec]);
             AddEncoderArguments(Arguments, Encoder.Codec, Preset);
+            if (Encoder.Codec.StartsWith("lib", StringComparison.Ordinal))
+            {
+                Arguments.AddRange(["-threads", Number(Project.RenderThreads > 0 ? Project.RenderThreads : CpuEncoderThreads(Environment.ProcessorCount))]);
+            }
+
             AddQuality(Arguments, Project, Preset, Encoder, Plan);
             Arguments.AddRange(["-pix_fmt", OutputFormat(Encoder, Plan)]);
             if (Encoder.Codec.StartsWith("hevc", StringComparison.Ordinal) || Encoder.Codec == "libx265")
@@ -787,14 +797,14 @@ public sealed partial class FfmpegExportService
             return Cpu;
         }
 
-        if (Project.EncoderPreference == "Auto" && Plan.Family != "AV1" && Project.CanvasWidth * Project.CanvasHeight <= Config.AutoCpuMaxPixels)
+        if (Project.EncoderPreference == "Auto" && Plan.Family != "AV1" && Project.CanvasWidth * Project.CanvasHeight <= Config.AutoCpuMaxPixels && Environment.ProcessorCount >= Config.AutoCpuMinimumCores)
         {
             return Cpu;
         }
 
-        IReadOnlyList<VideoEncoder> Available = await EncoderCache
+        IReadOnlyList<VideoEncoder> Available = Ranked(await EncoderCache
             .GetOrAdd($"{FfmpegPath}|{Plan.Family}", _ => DetectHardwareEncodersAsync(FfmpegPath, Family[1..]))
-            .WaitAsync(CancellationToken);
+            .WaitAsync(CancellationToken), StrongestVendor());
         if (Project.EncoderPreference == "Auto")
         {
             return Available.FirstOrDefault() ?? Cpu;
@@ -805,10 +815,58 @@ public sealed partial class FfmpegExportService
             ?? throw new InvalidOperationException($"{Requested.DisplayName} is not available on this computer. Choose Auto or CPU in Project Settings.");
     }
 
+    internal static int CpuEncoderThreads(int Cores) => Math.Max(2, Cores - 2);
+
+    internal static IReadOnlyList<VideoEncoder> Ranked(IReadOnlyList<VideoEncoder> Available, uint Vendor)
+    {
+        string Suffix = Vendor switch
+        {
+            0x10DE => "_nvenc",
+            0x1002 or 0x1022 => "_amf",
+            0x8086 => "_qsv",
+            _ => ""
+        };
+        return [.. Available.OrderBy(Encoder => Suffix.Length > 0 && Encoder.Codec.EndsWith(Suffix, StringComparison.Ordinal) ? 0 : 1)];
+    }
+
+    private static uint StrongestVendor()
+    {
+        try
+        {
+            using Vortice.DXGI.IDXGIFactory1 Factory = Vortice.DXGI.DXGI.CreateDXGIFactory1<Vortice.DXGI.IDXGIFactory1>();
+            (uint Vendor, ulong Memory) Best = (0, 0);
+            for (uint Index = 0; Factory.EnumAdapters1(Index, out Vortice.DXGI.IDXGIAdapter1? Adapter).Success; Index++)
+            {
+                using (Adapter)
+                {
+                    Vortice.DXGI.AdapterDescription1 Info = Adapter.Description1;
+                    if (!Info.Flags.HasFlag(Vortice.DXGI.AdapterFlags.Software) && (ulong)Info.DedicatedVideoMemory > Best.Memory)
+                    {
+                        Best = (Info.VendorId, (ulong)Info.DedicatedVideoMemory);
+                    }
+                }
+            }
+
+            return Best.Vendor;
+        }
+        catch (SharpGen.Runtime.SharpGenException)
+        {
+            return 0;
+        }
+    }
+
     private static async Task<IReadOnlyList<VideoEncoder>> DetectHardwareEncodersAsync(string FfmpegPath, string[] Codecs)
     {
-        bool[] Results = await Task.WhenAll(Codecs.Select(Codec => ProbeEncoderAsync(FfmpegPath, Codec)));
-        return Codecs.Where((_, Index) => Results[Index]).Select(Codec => Encoders[Codec]).ToList();
+        List<VideoEncoder> Found = [];
+        foreach (string Codec in Codecs)
+        {
+            if (await ProbeEncoderAsync(FfmpegPath, Codec))
+            {
+                Found.Add(Encoders[Codec]);
+            }
+        }
+
+        return Found;
     }
 
     private static async Task<bool> ProbeEncoderAsync(string FfmpegPath, string Encoder)
@@ -820,7 +878,7 @@ public sealed partial class FfmpegExportService
             RedirectStandardOutput = true,
             CreateNoWindow = true
         };
-        string[] Arguments = ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=256x144:r=30:d=0.05", "-frames:v", "1", "-c:v", Encoder, "-f", "null", "-"];
+        string[] Arguments = ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=1280x720:r=30:d=0.2", "-frames:v", "3", "-pix_fmt", "yuv420p", "-c:v", Encoder, "-f", "null", "-"];
         foreach (string Argument in Arguments)
         {
             StartInfo.ArgumentList.Add(Argument);
@@ -830,8 +888,8 @@ public sealed partial class FfmpegExportService
         {
             using Process Process = Process.Start(StartInfo)!;
             Task Output = Process.StandardOutput.ReadToEndAsync();
-            Task Error = Process.StandardError.ReadToEndAsync();
-            using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(5));
+            Task<string> Error = Process.StandardError.ReadToEndAsync();
+            using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(Config.EncoderProbeSeconds));
             try
             {
                 await Process.WaitForExitAsync(Timeout.Token);
@@ -839,10 +897,16 @@ public sealed partial class FfmpegExportService
             catch (OperationCanceledException)
             {
                 Process.Kill(true);
+                ProbeFailures[Encoder] = $"{Encoder} didn't answer within {Config.EncoderProbeSeconds} seconds";
                 return false;
             }
 
             await Task.WhenAll(Output, Error);
+            if (Process.ExitCode != 0)
+            {
+                ProbeFailures[Encoder] = $"{Encoder}: {Error.Result.Trim().Split('\n').LastOrDefault()?.Trim()}";
+            }
+
             return Process.ExitCode == 0;
         }
         catch (Exception Exception) when (Exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
