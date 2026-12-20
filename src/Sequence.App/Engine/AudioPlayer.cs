@@ -18,7 +18,7 @@ internal sealed unsafe class AudioPlayer : IDisposable
     private readonly float[] Block = new float[BlockFrames * AudioMixer.Channels];
     private bool Reported;
     private readonly AutoResetEvent Wake = new(false);
-    private readonly object Gate = new();
+    private readonly Lock Gate = new();
     private readonly Thread Feeder;
     private volatile bool Running;
     private volatile bool Closed;

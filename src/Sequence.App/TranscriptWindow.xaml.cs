@@ -19,13 +19,11 @@ public sealed class TranscriptLine(Cue Heard, string Text) : ObservableObject
 
     public string Time => $"{Clock(Heard.Start)} – {Clock(Heard.End)}";
 
-    private string TextValue = Text;
-
     public string Text
     {
-        get => TextValue;
-        set => SetField(ref TextValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = Text;
 
     public bool Edited => Text != Heard.Text;
 
