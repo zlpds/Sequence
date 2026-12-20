@@ -17,10 +17,6 @@ public enum RenderState
 
 public sealed class RenderJob : ObservableObject
 {
-    private RenderState StateValue;
-    private double ProgressValue;
-    private string MessageValue = "";
-
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public string OutputPath { get; set; } = "";
@@ -30,10 +26,10 @@ public sealed class RenderJob : ObservableObject
 
     public RenderState State
     {
-        get => StateValue;
+        get;
         set
         {
-            if (SetField(ref StateValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(IsActive));
                 OnPropertyChanged(nameof(IsFinished));
@@ -44,10 +40,10 @@ public sealed class RenderJob : ObservableObject
 
     public double Progress
     {
-        get => ProgressValue;
+        get;
         set
         {
-            if (SetField(ref ProgressValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(Summary));
             }
@@ -56,15 +52,15 @@ public sealed class RenderJob : ObservableObject
 
     public string Message
     {
-        get => MessageValue;
+        get;
         set
         {
-            if (SetField(ref MessageValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(Summary));
             }
         }
-    }
+    } = "";
 
     [JsonIgnore]
     public bool IsActive => State is RenderState.Queued or RenderState.Rendering or RenderState.Paused;

@@ -17,21 +17,17 @@ public sealed partial class MainViewModel
 
     public ObservableCollection<ExpressionView> ExpressionViews { get; } = [];
 
-    private string LoudnessValue = "";
-
     public string Loudness
     {
-        get => LoudnessValue;
-        set => SetField(ref LoudnessValue, value);
-    }
-
-    private string LoudnessDetailValue = "Loudness of what's playing, in LUFS";
+        get;
+        set => SetField(ref field, value);
+    } = "";
 
     public string LoudnessDetail
     {
-        get => LoudnessDetailValue;
-        set => SetField(ref LoudnessDetailValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Loudness of what's playing, in LUFS";
 
     public IReadOnlyList<ParentChoice> ParentChoices
     {
@@ -333,35 +329,32 @@ public sealed partial class MainViewModel
 
 public sealed class ExpressionView(MainViewModel Owner, string Property, string Code) : ObservableObject
 {
-    private string CodeValue = Code;
-    private string ProblemValue = Formula.Problem(Code) ?? "";
-
     public string Property { get; } = Property;
     public string Label => MainViewModel.Label(Property);
 
     public string Code
     {
-        get => CodeValue;
+        get;
         set
         {
-            if (SetField(ref CodeValue, value))
+            if (SetField(ref field, value))
             {
                 Problem = Owner.SetExpression(Property, value) ?? "";
             }
         }
-    }
+    } = Code;
 
     public string Problem
     {
-        get => ProblemValue;
+        get;
         private set
         {
-            if (SetField(ref ProblemValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(HasProblem));
             }
         }
-    }
+    } = Formula.Problem(Code) ?? "";
 
     public bool HasProblem => Problem.Length > 0;
 }

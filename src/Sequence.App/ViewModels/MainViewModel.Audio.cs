@@ -20,12 +20,10 @@ public sealed partial class MainViewModel
 
     public IReadOnlyList<double> LoudnessTargets { get; } = [0, -14, -16, -23];
 
-    private bool IsRecordingValue;
-
     public bool IsRecording
     {
-        get => IsRecordingValue;
-        set => SetField(ref IsRecordingValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public async Task PlaceRecordingAsync(string FilePath, double Start)

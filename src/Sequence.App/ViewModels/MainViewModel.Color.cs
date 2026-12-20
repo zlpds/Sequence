@@ -15,19 +15,16 @@ public sealed record StillView(GradeStill Still, ImageSource? Picture)
 
 public sealed partial class MainViewModel
 {
-    private GradeStill? ComparedValue;
-    private double WipeValue = 0.5;
-
     public ObservableCollection<StillView> StillViews { get; } = [];
 
     public bool HasStills => StillViews.Count > 0;
 
     public GradeStill? Compared
     {
-        get => ComparedValue;
+        get;
         private set
         {
-            if (SetField(ref ComparedValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(ComparedPicture));
                 OnPropertyChanged(nameof(IsComparing));
@@ -41,15 +38,15 @@ public sealed partial class MainViewModel
 
     public double Wipe
     {
-        get => WipeValue;
+        get;
         set
         {
-            if (SetField(ref WipeValue, Math.Clamp(value, 0, 1)))
+            if (SetField(ref field, Math.Clamp(value, 0, 1)))
             {
                 OnPropertyChanged(nameof(WipeX));
             }
         }
-    }
+    } = 0.5;
 
     public double WipeX => Wipe * Project.CanvasWidth;
 

@@ -12,32 +12,6 @@ public sealed class ProjectState : ObservableObject
     private string Name = "Untitled";
     private int Width = 1920;
     private int Height = 1080;
-    private double FrameRate = 60;
-    private int VideoBitrate = 12_000;
-    private int AudioBitrate = 384;
-    private int SampleRate = 48_000;
-    private string ChannelLayoutValue = "Stereo";
-    private string ColorSpaceValue = "Rec. 709";
-    private string EncoderPreferenceValue = "Auto";
-    private string PreviewQualityValue = Engine.EngineSettings.Current.PreviewQuality;
-    private bool UseProxiesValue = Engine.EngineSettings.Current.UseProxies;
-    private int RenderThreadsValue;
-    private bool ShowSafeAreasValue;
-    private double MasterVolumeDbValue;
-    private double MasterMeterValue;
-    private double? RangeInValue;
-    private double? RangeOutValue;
-    private string? CoverImageValue;
-    private string CaptionExportValue = "Burn in";
-    private double LoudnessTargetValue;
-    private string VideoCodecValue = "H.264";
-    private string CodecProfileValue = "Auto";
-    private string RateControlValue = "Variable bitrate";
-    private int QualityValue = 20;
-    private int BitDepthValue = 8;
-    private double ExportFrameRateValue;
-    private string AudioCodecValue = "Auto";
-    private bool ExportAlphaValue;
 
     [JsonPropertyOrder(-1)]
     public int FormatVersion
@@ -55,8 +29,6 @@ public sealed class ProjectState : ObservableObject
         new() { Name = "A1", Kind = TrackKind.Audio }
     ];
 
-    private string OpenSequenceNameValue = "Main timeline";
-
     public string ProjectName
     {
         get => Name;
@@ -65,50 +37,50 @@ public sealed class ProjectState : ObservableObject
 
     public string VideoCodec
     {
-        get => VideoCodecValue;
-        set => SetField(ref VideoCodecValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "H.264";
 
     public string CodecProfile
     {
-        get => CodecProfileValue;
-        set => SetField(ref CodecProfileValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Auto";
 
     public string RateControl
     {
-        get => RateControlValue;
-        set => SetField(ref RateControlValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Variable bitrate";
 
     public int Quality
     {
-        get => QualityValue;
-        set => SetField(ref QualityValue, Math.Clamp(value, 0, 51));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 51));
+    } = 20;
 
     public int BitDepth
     {
-        get => BitDepthValue;
-        set => SetField(ref BitDepthValue, value >= 10 ? 10 : 8);
-    }
+        get;
+        set => SetField(ref field, value >= 10 ? 10 : 8);
+    } = 8;
 
     public double ExportFrameRate
     {
-        get => ExportFrameRateValue;
-        set => SetField(ref ExportFrameRateValue, Math.Max(0, value));
+        get;
+        set => SetField(ref field, Math.Max(0, value));
     }
 
     public string AudioCodec
     {
-        get => AudioCodecValue;
-        set => SetField(ref AudioCodecValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Auto";
 
     public bool ExportAlpha
     {
-        get => ExportAlphaValue;
-        set => SetField(ref ExportAlphaValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore]
@@ -116,14 +88,14 @@ public sealed class ProjectState : ObservableObject
 
     public string CaptionExport
     {
-        get => CaptionExportValue;
-        set => SetField(ref CaptionExportValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Burn in";
 
     public string? CoverImagePath
     {
-        get => CoverImageValue;
-        set => SetField(ref CoverImageValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public void CopySettingsTo(ProjectState Target)
@@ -181,84 +153,84 @@ public sealed class ProjectState : ObservableObject
 
     public double FramesPerSecond
     {
-        get => FrameRate;
+        get;
         set
         {
-            if (SetField(ref FrameRate, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(FormatLabel));
             }
         }
-    }
+    } = 60;
 
     public int VideoBitrateKbps
     {
-        get => VideoBitrate;
-        set => SetField(ref VideoBitrate, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = 12_000;
 
     public int AudioBitrateKbps
     {
-        get => AudioBitrate;
-        set => SetField(ref AudioBitrate, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = 384;
 
     public int AudioSampleRate
     {
-        get => SampleRate;
-        set => SetField(ref SampleRate, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = 48_000;
 
     public string ChannelLayout
     {
-        get => ChannelLayoutValue;
-        set => SetField(ref ChannelLayoutValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Stereo";
 
     public string ColorSpace
     {
-        get => ColorSpaceValue;
-        set => SetField(ref ColorSpaceValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Rec. 709";
 
     public string EncoderPreference
     {
-        get => EncoderPreferenceValue;
-        set => SetField(ref EncoderPreferenceValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Auto";
 
     public int RenderThreads
     {
-        get => RenderThreadsValue;
-        set => SetField(ref RenderThreadsValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public string PreviewQuality
     {
-        get => PreviewQualityValue;
-        set => SetField(ref PreviewQualityValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = Engine.EngineSettings.Current.PreviewQuality;
 
     public bool UseProxies
     {
-        get => UseProxiesValue;
-        set => SetField(ref UseProxiesValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = Engine.EngineSettings.Current.UseProxies;
 
     public FitMode DefaultFit { get; set; }
 
     public bool ShowSafeAreas
     {
-        get => ShowSafeAreasValue;
-        set => SetField(ref ShowSafeAreasValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double MasterVolumeDb
     {
-        get => MasterVolumeDbValue;
+        get;
         set
         {
-            if (SetField(ref MasterVolumeDbValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(MasterVolumeLabel));
             }
@@ -268,8 +240,8 @@ public sealed class ProjectState : ObservableObject
     [JsonIgnore]
     public double MasterMeter
     {
-        get => MasterMeterValue;
-        set => SetField(ref MasterMeterValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore]
@@ -323,17 +295,17 @@ public sealed class ProjectState : ObservableObject
 
     public double LoudnessTarget
     {
-        get => LoudnessTargetValue;
-        set => SetField(ref LoudnessTargetValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public Guid OpenSequenceId { get; set; }
 
     public string OpenSequenceName
     {
-        get => OpenSequenceNameValue;
-        set => SetField(ref OpenSequenceNameValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Main timeline";
 
     [JsonIgnore]
     public IEnumerable<TimelineClip> EveryClip => AllClips.Concat(Sequences.SelectMany(Sequence => Sequence.Tracks).SelectMany(Track => Track.Clips));
@@ -346,14 +318,14 @@ public sealed class ProjectState : ObservableObject
 
     public double? RangeIn
     {
-        get => RangeInValue;
-        set => SetField(ref RangeInValue, value is null ? null : Math.Max(0, value.Value));
+        get;
+        set => SetField(ref field, value is null ? null : Math.Max(0, value.Value));
     }
 
     public double? RangeOut
     {
-        get => RangeOutValue;
-        set => SetField(ref RangeOutValue, value is null ? null : Math.Max(0, value.Value));
+        get;
+        set => SetField(ref field, value is null ? null : Math.Max(0, value.Value));
     }
 
     [JsonIgnore]
@@ -383,30 +355,22 @@ public sealed class ProjectState : ObservableObject
 
 public sealed class MediaAsset : ObservableObject
 {
-    private string FilePathValue = "";
     private string NameValue = "";
-    private double DurationValue = Config.DefaultClipSeconds;
-    private float[]? PeaksValue;
-    private string? ThumbnailPathValue;
-    private string BinValue = "";
-    private string LabelValue = "";
-    private bool FavoriteValue;
-    private string NotesValue = "";
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public string FilePath
     {
-        get => FilePathValue;
+        get;
         set
         {
-            if (SetField(ref FilePathValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(IsMissing));
                 OnPropertyChanged(nameof(Hint));
                 PcmPath = null;
             }
         }
-    }
+    } = "";
     public MediaKind Kind { get; set; }
     public double? MarkIn { get; set; }
     public double? MarkOut { get; set; }
@@ -424,33 +388,33 @@ public sealed class MediaAsset : ObservableObject
 
     public string Bin
     {
-        get => BinValue;
-        set => SetField(ref BinValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "";
 
     public string Label
     {
-        get => LabelValue;
-        set => SetField(ref LabelValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "";
 
     public bool Favorite
     {
-        get => FavoriteValue;
-        set => SetField(ref FavoriteValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public string Notes
     {
-        get => NotesValue;
+        get;
         set
         {
-            if (SetField(ref NotesValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(Hint));
             }
         }
-    }
+    } = "";
 
     [JsonIgnore]
     public string Hint => Notes.Length > 0 ? $"{Notes}\n\n{FilePath}" : FilePath;
@@ -460,21 +424,21 @@ public sealed class MediaAsset : ObservableObject
 
     public double Duration
     {
-        get => DurationValue;
+        get;
         set
         {
-            if (SetField(ref DurationValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(DurationLabel));
             }
         }
-    }
+    } = Config.DefaultClipSeconds;
 
     [JsonIgnore]
     public float[]? Peaks
     {
-        get => PeaksValue;
-        set => SetField(ref PeaksValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore]
@@ -483,10 +447,10 @@ public sealed class MediaAsset : ObservableObject
     [JsonIgnore]
     public string? ThumbnailPath
     {
-        get => ThumbnailPathValue;
+        get;
         set
         {
-            if (SetField(ref ThumbnailPathValue, value))
+            if (SetField(ref field, value))
             {
                 ThumbnailImage = null;
                 OnPropertyChanged(nameof(Thumbnail));
@@ -545,25 +509,16 @@ public sealed class SequenceState
 
 public sealed class Track : ObservableObject
 {
-    private string GroupValue = "";
-
     public string Group
     {
-        get => GroupValue;
-        set => SetField(ref GroupValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "";
 
     private string NameValue = "";
-    private bool IsCaptionsValue;
-    private Guid OutputBusValue;
     private double VolumeDbValue;
     private double PanValue;
     private bool MuteValue;
-    private bool SoloValue;
-    private bool LockedValue;
-    private bool TargetValue;
-    private bool DuckValue;
-    private double DuckDbValue = Config.DuckDb;
     private double MeterValue;
 
     public TrackKind Kind { get; set; }
@@ -651,22 +606,21 @@ public sealed class Track : ObservableObject
 
     public Guid OutputBus
     {
-        get => OutputBusValue;
-        set => SetField(ref OutputBusValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public bool IsCaptions
     {
-        get => IsCaptionsValue;
+        get;
         set
         {
-            if (SetField(ref IsCaptionsValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(LongName));
             }
         }
     }
-
 
     public string Name
     {
@@ -706,33 +660,33 @@ public sealed class Track : ObservableObject
 
     public bool Solo
     {
-        get => SoloValue;
-        set => SetField(ref SoloValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public bool Locked
     {
-        get => LockedValue;
-        set => SetField(ref LockedValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public bool Target
     {
-        get => TargetValue;
-        set => SetField(ref TargetValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public bool Duck
     {
-        get => DuckValue;
-        set => SetField(ref DuckValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double DuckDb
     {
-        get => DuckDbValue;
-        set => SetField(ref DuckDbValue, Math.Clamp(value, Config.DuckDeepestDb, 0));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, Config.DuckDeepestDb, 0));
+    } = Config.DuckDb;
 
     [JsonIgnore]
     public double Meter
@@ -761,16 +715,14 @@ public sealed class Track : ObservableObject
 
 public sealed class TimelineMarker : ObservableObject
 {
-    private double TimeValue;
     private string NameValue = "Marker";
-    private string ColorValue = Config.MarkerColors[0];
 
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public double Time
     {
-        get => TimeValue;
-        set => SetField(ref TimeValue, Math.Max(0, value));
+        get;
+        set => SetField(ref field, Math.Max(0, value));
     }
 
     public string Name
@@ -781,9 +733,9 @@ public sealed class TimelineMarker : ObservableObject
 
     public string Color
     {
-        get => ColorValue;
-        set => SetField(ref ColorValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = Config.MarkerColors[0];
 }
 
 public sealed class TimelineClip : ObservableObject
@@ -803,100 +755,8 @@ public sealed class TimelineClip : ObservableObject
     }
 
     private string NameValue = "Clip";
-    private double StartValue;
-    private double InPointValue;
-    private double OutPointValue = Config.DefaultClipSeconds;
-    private Guid LinkIdValue;
-    private TransitionKind TransitionValue;
-    private double TransitionSecondsValue = Config.DissolveSeconds;
-    private double VolumeValue = 1;
-    private double FadeInValue;
-    private double FadeOutValue;
-    private double CrossfadeValue;
-    private double LowEqValue;
-    private double MidEqValue;
-    private double HighEqValue;
-    private CrossfadeCurve CrossfadeCurveValue = CrossfadeCurve.EqualPower;
-    private double HighPassHzValue;
-    private double LowPassHzValue;
-    private bool NoiseGateValue;
-    private double NoiseGateThresholdDbValue = -45;
-    private bool CompressorValue;
-    private double CompressorThresholdDbValue = -18;
-    private double CompressorRatioValue = 4;
-    private double CompressorAttackMsValue = 20;
-    private double CompressorReleaseMsValue = 250;
-    private double CompressorMakeupDbValue;
-    private bool LimiterValue;
-    private double LimiterCeilingDbValue = -1;
-    private double RoomValue;
-    private double SpeedValue = 1;
-    private bool ReverseValue;
-    private double HoldSecondsValue;
-    private bool FrameBlendValue;
-    private bool OpticalFlowValue;
-    private int AngleValue;
-    private int AudioAngleValue = -1;
-    private double VoiceIsolationValue;
-    private string VoiceModelValue = "";
-    private bool DialogueLevelerValue;
-    private bool PreservePitchValue = true;
-    private double OpacityValue = 1;
-    private double RotationValue;
-    private double OffsetXValue;
-    private double OffsetYValue;
-    private FitMode FitValue;
-    private double ZoomValue = 1;
-    private double FocalXValue = 0.5;
-    private double FocalYValue = 0.5;
-    private string TextValue = "Your text";
-    private string FontFamilyValue = "Segoe UI";
-    private double FontSizeValue = Config.DefaultTextSize;
-    private string TextColorValue = "#FFFFFF";
-    private bool TextBoldValue = true;
-    private bool TextItalicValue;
-    private TextAlignmentMode TextAlignmentValue = TextAlignmentMode.Center;
-    private double TextOpacityValue = 1;
-    private bool TextBackgroundValue;
-    private string TextBackgroundColorValue = "#111111";
-    private double TextBackgroundOpacityValue = 0.75;
-    private double TextPaddingValue = 16;
-    private double TextOutlineValue = 6;
-    private double PositionXValue = 0.5;
-    private double PositionYValue = 0.5;
-    private bool OutlineValue = true;
-    private bool IsSelectedValue;
-    private BlendMode BlendValue;
-    private MatteMode MatteValue;
-    private double TextTrackingValue;
-    private double TextLineSpacingValue = 1;
-    private bool TextKerningValue = true;
-    private bool TextGradientValue;
-    private string TextColor2Value = "#FFE14D";
-    private double TextGradientAngleValue = 90;
-    private string TextOutlineColorValue = "#000000";
-    private double TextStroke2Value;
-    private string TextStroke2ColorValue = "#FFFFFF";
-    private bool TextShadowValue;
-    private string TextShadowColorValue = "#000000";
-    private double TextShadowOpacityValue = 0.6;
-    private double TextShadowBlurValue = 10;
-    private double TextShadowDistanceValue = 6;
-    private double TextShadowAngleValue = 315;
-    private TextReveal TextRevealValue;
-    private TextReveal TextExitValue;
-    private TextUnit TextRevealUnitValue = TextUnit.Word;
-    private double TextRevealSecondsValue = 1;
 
     private double PanValue;
-    private FadeCurve FadeInCurveValue;
-    private FadeCurve FadeOutCurveValue;
-    private double AnchorXValue = 0.5;
-    private double AnchorYValue = 0.5;
-    private Guid ParentIdValue;
-    private bool CurvedPathValue;
-    private bool MotionBlurValue;
-    private double ShutterValue = 180;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AssetId { get; set; }
@@ -912,10 +772,10 @@ public sealed class TimelineClip : ObservableObject
 
     public double Start
     {
-        get => StartValue;
+        get;
         set
         {
-            if (SetField(ref StartValue, Math.Max(0, value)))
+            if (SetField(ref field, Math.Max(0, value)))
             {
                 OnPropertyChanged(nameof(End));
             }
@@ -924,10 +784,10 @@ public sealed class TimelineClip : ObservableObject
 
     public double InPoint
     {
-        get => InPointValue;
+        get;
         set
         {
-            if (SetField(ref InPointValue, Math.Max(0, value)))
+            if (SetField(ref field, Math.Max(0, value)))
             {
                 OnTimingChanged();
             }
@@ -936,22 +796,22 @@ public sealed class TimelineClip : ObservableObject
 
     public double OutPoint
     {
-        get => OutPointValue;
+        get;
         set
         {
-            if (SetField(ref OutPointValue, value))
+            if (SetField(ref field, value))
             {
                 OnTimingChanged();
             }
         }
-    }
+    } = Config.DefaultClipSeconds;
 
     public Guid LinkId
     {
-        get => LinkIdValue;
+        get;
         set
         {
-            if (SetField(ref LinkIdValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(IsLinked));
             }
@@ -960,153 +820,153 @@ public sealed class TimelineClip : ObservableObject
 
     public TransitionKind Transition
     {
-        get => TransitionValue;
-        set => SetField(ref TransitionValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double TransitionSeconds
     {
-        get => TransitionSecondsValue;
-        set => SetField(ref TransitionSecondsValue, Math.Clamp(value, Config.MinimumTransitionSeconds, Math.Min(Config.MaximumTransitionSeconds, Math.Max(Config.MinimumTransitionSeconds, Duration))));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, Config.MinimumTransitionSeconds, Math.Min(Config.MaximumTransitionSeconds, Math.Max(Config.MinimumTransitionSeconds, Duration))));
+    } = Config.DissolveSeconds;
 
     public double Volume
     {
-        get => VolumeValue;
-        set => SetField(ref VolumeValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = 1;
 
     public double FadeInSeconds
     {
-        get => FadeInValue;
-        set => SetField(ref FadeInValue, Math.Clamp(value, 0, Math.Max(0, Duration)));
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, Math.Max(0, Duration)));
     }
 
     public double FadeOutSeconds
     {
-        get => FadeOutValue;
-        set => SetField(ref FadeOutValue, Math.Clamp(value, 0, Math.Max(0, Duration)));
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, Math.Max(0, Duration)));
     }
 
     public double CrossfadeSeconds
     {
-        get => CrossfadeValue;
-        set => SetField(ref CrossfadeValue, Math.Clamp(value, 0, Math.Min(Config.MaximumCrossfadeSeconds, Math.Max(0, Duration))));
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, Math.Min(Config.MaximumCrossfadeSeconds, Math.Max(0, Duration))));
     }
 
     public double LowEq
     {
-        get => LowEqValue;
-        set => SetField(ref LowEqValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double MidEq
     {
-        get => MidEqValue;
-        set => SetField(ref MidEqValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double HighEq
     {
-        get => HighEqValue;
-        set => SetField(ref HighEqValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public CrossfadeCurve CrossfadeCurve
     {
-        get => CrossfadeCurveValue;
-        set => SetField(ref CrossfadeCurveValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = CrossfadeCurve.EqualPower;
 
     public double HighPassHz
     {
-        get => HighPassHzValue;
-        set => SetField(ref HighPassHzValue, value <= 0 ? 0 : Math.Clamp(value, Config.MinimumFilterHz, Config.MaximumFilterHz));
+        get;
+        set => SetField(ref field, value <= 0 ? 0 : Math.Clamp(value, Config.MinimumFilterHz, Config.MaximumFilterHz));
     }
 
     public double LowPassHz
     {
-        get => LowPassHzValue;
-        set => SetField(ref LowPassHzValue, value <= 0 ? 0 : Math.Clamp(value, Config.MinimumFilterHz, Config.MaximumFilterHz));
+        get;
+        set => SetField(ref field, value <= 0 ? 0 : Math.Clamp(value, Config.MinimumFilterHz, Config.MaximumFilterHz));
     }
 
     public bool NoiseGate
     {
-        get => NoiseGateValue;
-        set => SetField(ref NoiseGateValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double NoiseGateThresholdDb
     {
-        get => NoiseGateThresholdDbValue;
-        set => SetField(ref NoiseGateThresholdDbValue, Math.Clamp(value, -80, -1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, -80, -1));
+    } = -45;
 
     public bool Compressor
     {
-        get => CompressorValue;
-        set => SetField(ref CompressorValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double CompressorThresholdDb
     {
-        get => CompressorThresholdDbValue;
-        set => SetField(ref CompressorThresholdDbValue, Math.Clamp(value, -60, 0));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, -60, 0));
+    } = -18;
 
     public double CompressorRatio
     {
-        get => CompressorRatioValue;
-        set => SetField(ref CompressorRatioValue, Math.Clamp(value, 1, 20));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 1, 20));
+    } = 4;
 
     public double CompressorAttackMs
     {
-        get => CompressorAttackMsValue;
-        set => SetField(ref CompressorAttackMsValue, Math.Clamp(value, 0.01, 2_000));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0.01, 2_000));
+    } = 20;
 
     public double CompressorReleaseMs
     {
-        get => CompressorReleaseMsValue;
-        set => SetField(ref CompressorReleaseMsValue, Math.Clamp(value, 1, 9_000));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 1, 9_000));
+    } = 250;
 
     public double CompressorMakeupDb
     {
-        get => CompressorMakeupDbValue;
-        set => SetField(ref CompressorMakeupDbValue, Math.Clamp(value, 0, 24));
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 24));
     }
 
     public bool Limiter
     {
-        get => LimiterValue;
-        set => SetField(ref LimiterValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double LimiterCeilingDb
     {
-        get => LimiterCeilingDbValue;
-        set => SetField(ref LimiterCeilingDbValue, Math.Clamp(value, -20, 0));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, -20, 0));
+    } = -1;
 
     public double Room
     {
-        get => RoomValue;
-        set => SetField(ref RoomValue, Math.Clamp(value, 0, 1));
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
     }
 
     public FitMode Fit
     {
-        get => FitValue;
-        set => SetField(ref FitValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double Zoom
     {
-        get => ZoomValue;
-        set => SetField(ref ZoomValue, Math.Clamp(value, Config.MinimumZoom, Config.MaximumZoom));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, Config.MinimumZoom, Config.MaximumZoom));
+    } = 1;
 
     public ObservableCollection<PropertyKeyframe> Animation
     {
@@ -1152,14 +1012,14 @@ public sealed class TimelineClip : ObservableObject
 
     public BlendMode Blend
     {
-        get => BlendValue;
-        set => SetField(ref BlendValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public MatteMode Matte
     {
-        get => MatteValue;
-        set => SetField(ref MatteValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double Pan
@@ -1170,51 +1030,51 @@ public sealed class TimelineClip : ObservableObject
 
     public FadeCurve FadeInCurve
     {
-        get => FadeInCurveValue;
-        set => SetField(ref FadeInCurveValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public FadeCurve FadeOutCurve
     {
-        get => FadeOutCurveValue;
-        set => SetField(ref FadeOutCurveValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double AnchorX
     {
-        get => AnchorXValue;
-        set => SetField(ref AnchorXValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = 0.5;
 
     public double AnchorY
     {
-        get => AnchorYValue;
-        set => SetField(ref AnchorYValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = 0.5;
 
     public Guid ParentId
     {
-        get => ParentIdValue;
-        set => SetField(ref ParentIdValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public bool CurvedPath
     {
-        get => CurvedPathValue;
-        set => SetField(ref CurvedPathValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public bool MotionBlur
     {
-        get => MotionBlurValue;
-        set => SetField(ref MotionBlurValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double Shutter
     {
-        get => ShutterValue;
-        set => SetField(ref ShutterValue, Math.Clamp(value, 1, 720));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 1, 720));
+    } = 180;
 
     public Dictionary<string, string> Expressions { get; set; } = [];
 
@@ -1291,23 +1151,23 @@ public sealed class TimelineClip : ObservableObject
 
     public double Speed
     {
-        get => SpeedValue;
+        get;
         set
         {
-            if (SetField(ref SpeedValue, Math.Clamp(value, Config.MinimumSpeed, Config.MaximumSpeed)))
+            if (SetField(ref field, Math.Clamp(value, Config.MinimumSpeed, Config.MaximumSpeed)))
             {
                 OnTimingChanged();
                 OnPropertyChanged(nameof(Badge));
             }
         }
-    }
+    } = 1;
 
     public bool Reverse
     {
-        get => ReverseValue;
+        get;
         set
         {
-            if (SetField(ref ReverseValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(Badge));
             }
@@ -1316,10 +1176,10 @@ public sealed class TimelineClip : ObservableObject
 
     public double HoldSeconds
     {
-        get => HoldSecondsValue;
+        get;
         set
         {
-            if (SetField(ref HoldSecondsValue, Math.Max(0, value)))
+            if (SetField(ref field, Math.Max(0, value)))
             {
                 OnTimingChanged();
                 OnPropertyChanged(nameof(Badge));
@@ -1329,48 +1189,48 @@ public sealed class TimelineClip : ObservableObject
 
     public bool FrameBlend
     {
-        get => FrameBlendValue;
-        set => SetField(ref FrameBlendValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool OpticalFlow
     {
-        get => OpticalFlowValue;
-        set => SetField(ref OpticalFlowValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Angle
     {
-        get => AngleValue;
-        set => SetField(ref AngleValue, Math.Max(0, value));
+        get;
+        set => SetField(ref field, Math.Max(0, value));
     }
 
     public int AudioAngle
     {
-        get => AudioAngleValue;
-        set => SetField(ref AudioAngleValue, Math.Max(-1, value));
-    }
+        get;
+        set => SetField(ref field, Math.Max(-1, value));
+    } = -1;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double VoiceIsolation
     {
-        get => VoiceIsolationValue;
-        set => SetField(ref VoiceIsolationValue, Math.Clamp(value, 0, 1));
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
     }
 
     public string VoiceModel
     {
-        get => VoiceModelValue;
-        set => SetField(ref VoiceModelValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "";
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DialogueLeveler
     {
-        get => DialogueLevelerValue;
-        set => SetField(ref DialogueLevelerValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1378,32 +1238,32 @@ public sealed class TimelineClip : ObservableObject
 
     public bool PreservePitch
     {
-        get => PreservePitchValue;
-        set => SetField(ref PreservePitchValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = true;
 
     public double Opacity
     {
-        get => OpacityValue;
-        set => SetField(ref OpacityValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 1;
 
     public double Rotation
     {
-        get => RotationValue;
-        set => SetField(ref RotationValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double OffsetX
     {
-        get => OffsetXValue;
-        set => SetField(ref OffsetXValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double OffsetY
     {
-        get => OffsetYValue;
-        set => SetField(ref OffsetYValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore]
@@ -1589,31 +1449,31 @@ public sealed class TimelineClip : ObservableObject
 
     public double FocalX
     {
-        get => FocalXValue;
-        set => SetField(ref FocalXValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 0.5;
 
     public double FocalY
     {
-        get => FocalYValue;
-        set => SetField(ref FocalYValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 0.5;
 
     public string Text
     {
-        get => TextValue;
+        get;
         set
         {
-            if (SetField(ref TextValue, value) && Kind == MediaKind.Text)
+            if (SetField(ref field, value) && Kind == MediaKind.Text)
             {
                 Name = value.ReplaceLineEndings(" ");
             }
         }
-    }
+    } = "Your text";
 
     public string FontFamily
     {
-        get => FontFamilyValue;
+        get;
         set
         {
             if (value == "Segoe UI Bold")
@@ -1622,194 +1482,194 @@ public sealed class TimelineClip : ObservableObject
                 TextBold = true;
             }
 
-            SetField(ref FontFamilyValue, value);
+            SetField(ref field, value);
         }
-    }
+    } = "Segoe UI";
 
     public double FontSize
     {
-        get => FontSizeValue;
-        set => SetField(ref FontSizeValue, Math.Clamp(value, Config.MinimumTextSize, Config.MaximumTextSize));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, Config.MinimumTextSize, Config.MaximumTextSize));
+    } = Config.DefaultTextSize;
 
     public string TextColor
     {
-        get => TextColorValue;
-        set => SetField(ref TextColorValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "#FFFFFF";
 
     public bool TextBold
     {
-        get => TextBoldValue;
-        set => SetField(ref TextBoldValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = true;
 
     public bool TextItalic
     {
-        get => TextItalicValue;
-        set => SetField(ref TextItalicValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public TextAlignmentMode TextAlignment
     {
-        get => TextAlignmentValue;
-        set => SetField(ref TextAlignmentValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = TextAlignmentMode.Center;
 
     public double TextOpacity
     {
-        get => TextOpacityValue;
-        set => SetField(ref TextOpacityValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 1;
 
     public bool TextBackground
     {
-        get => TextBackgroundValue;
-        set => SetField(ref TextBackgroundValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public string TextBackgroundColor
     {
-        get => TextBackgroundColorValue;
-        set => SetField(ref TextBackgroundColorValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "#111111";
 
     public double TextBackgroundOpacity
     {
-        get => TextBackgroundOpacityValue;
-        set => SetField(ref TextBackgroundOpacityValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 0.75;
 
     public double TextPadding
     {
-        get => TextPaddingValue;
-        set => SetField(ref TextPaddingValue, Math.Clamp(value, 0, Config.MaximumTextPadding));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, Config.MaximumTextPadding));
+    } = 16;
 
     public double TextOutline
     {
-        get => TextOutlineValue;
-        set => SetField(ref TextOutlineValue, Math.Clamp(value, 0, Config.MaximumTextOutline));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, Config.MaximumTextOutline));
+    } = 6;
 
     public double PositionX
     {
-        get => PositionXValue;
-        set => SetField(ref PositionXValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 0.5;
 
     public double PositionY
     {
-        get => PositionYValue;
-        set => SetField(ref PositionYValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 0.5;
 
     public bool Outline
     {
-        get => OutlineValue;
-        set => SetField(ref OutlineValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = true;
 
     public double TextTracking
     {
-        get => TextTrackingValue;
-        set => SetField(ref TextTrackingValue, Math.Clamp(value, -40, 200));
+        get;
+        set => SetField(ref field, Math.Clamp(value, -40, 200));
     }
 
     public double TextLineSpacing
     {
-        get => TextLineSpacingValue;
-        set => SetField(ref TextLineSpacingValue, Math.Clamp(value, 0.5, 3));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0.5, 3));
+    } = 1;
 
     public bool TextKerning
     {
-        get => TextKerningValue;
-        set => SetField(ref TextKerningValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = true;
 
     public bool TextGradient
     {
-        get => TextGradientValue;
-        set => SetField(ref TextGradientValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public string TextColor2
     {
-        get => TextColor2Value;
-        set => SetField(ref TextColor2Value, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "#FFE14D";
 
     public double TextGradientAngle
     {
-        get => TextGradientAngleValue;
-        set => SetField(ref TextGradientAngleValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = 90;
 
     public string TextOutlineColor
     {
-        get => TextOutlineColorValue;
-        set => SetField(ref TextOutlineColorValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "#000000";
 
     public double TextStroke2
     {
-        get => TextStroke2Value;
-        set => SetField(ref TextStroke2Value, Math.Clamp(value, 0, Config.MaximumTextOutline));
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, Config.MaximumTextOutline));
     }
 
     public string TextStroke2Color
     {
-        get => TextStroke2ColorValue;
-        set => SetField(ref TextStroke2ColorValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "#FFFFFF";
 
     public bool TextShadow
     {
-        get => TextShadowValue;
-        set => SetField(ref TextShadowValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public string TextShadowColor
     {
-        get => TextShadowColorValue;
-        set => SetField(ref TextShadowColorValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "#000000";
 
     public double TextShadowOpacity
     {
-        get => TextShadowOpacityValue;
-        set => SetField(ref TextShadowOpacityValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 0.6;
 
     public double TextShadowBlur
     {
-        get => TextShadowBlurValue;
-        set => SetField(ref TextShadowBlurValue, Math.Clamp(value, 0, 60));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 60));
+    } = 10;
 
     public double TextShadowDistance
     {
-        get => TextShadowDistanceValue;
-        set => SetField(ref TextShadowDistanceValue, Math.Clamp(value, 0, 60));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 60));
+    } = 6;
 
     public double TextShadowAngle
     {
-        get => TextShadowAngleValue;
-        set => SetField(ref TextShadowAngleValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = 315;
 
     public TextReveal TextReveal
     {
-        get => TextRevealValue;
-        set => SetField(ref TextRevealValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public TextReveal TextExit
     {
-        get => TextExitValue;
-        set => SetField(ref TextExitValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore]
@@ -1817,15 +1677,15 @@ public sealed class TimelineClip : ObservableObject
 
     public TextUnit TextRevealUnit
     {
-        get => TextRevealUnitValue;
-        set => SetField(ref TextRevealUnitValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = TextUnit.Word;
 
     public double TextRevealSeconds
     {
-        get => TextRevealSecondsValue;
-        set => SetField(ref TextRevealSecondsValue, Math.Clamp(value, 0.05, 30));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0.05, 30));
+    } = 1;
 
     [JsonIgnore]
     public MediaAsset? Asset { get; set; }
@@ -1833,8 +1693,8 @@ public sealed class TimelineClip : ObservableObject
     [JsonIgnore]
     public bool IsSelected
     {
-        get => IsSelectedValue;
-        set => SetField(ref IsSelectedValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     [JsonIgnore]
@@ -2457,21 +2317,18 @@ public sealed class AudioBus : ObservableObject
 
 public sealed class TrackSend : ObservableObject
 {
-    private double LevelDbValue = -6;
-    private bool PreFaderValue;
-
     public Guid BusId { get; set; }
 
     public double LevelDb
     {
-        get => LevelDbValue;
-        set => SetField(ref LevelDbValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = -6;
 
     public bool PreFader
     {
-        get => PreFaderValue;
-        set => SetField(ref PreFaderValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 }
 

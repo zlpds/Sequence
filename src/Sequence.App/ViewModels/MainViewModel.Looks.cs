@@ -649,13 +649,12 @@ public sealed class EffectView : ObservableObject
     public IReadOnlyList<ParameterView> Basic { get; }
     public IReadOnlyList<ParameterView> Balance { get; }
     public IReadOnlyList<ParameterView> Qualifier { get; }
-    private string CurveChannelValue = "Master";
 
     public string CurveChannel
     {
-        get => CurveChannelValue;
-        set => SetField(ref CurveChannelValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "Master";
 
     public bool IsColor => Effect.Kind == "Color";
     public bool IsLut => Effect.Kind == "Lut";

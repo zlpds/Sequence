@@ -7,14 +7,12 @@ public sealed record AngleCell(int Number, string Name, double X, double Y, doub
 
 public sealed partial class MainViewModel
 {
-    private bool MulticamViewValue;
-
     public bool MulticamView
     {
-        get => MulticamViewValue;
+        get;
         set
         {
-            if (SetField(ref MulticamViewValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(AngleCells));
             }

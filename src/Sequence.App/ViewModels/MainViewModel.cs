@@ -20,23 +20,7 @@ public sealed partial class MainViewModel : ObservableObject
     private string? GestureState;
     private ProjectState ProjectValue = new();
     private ICollectionView AssetViewValue;
-    private string AssetFilterValue = "All";
-    private string SearchTextValue = "";
-    private MediaAsset? SelectedAssetValue;
     private TimelineClip? SelectedClipValue;
-    private double PlayheadValue;
-    private bool IsPlayingValue;
-    private double PixelsPerSecondValue = Config.DefaultPixelsPerSecond;
-    private double ViewportWidthValue = 800;
-    private bool SnapEnabledValue = true;
-    private bool ShowMixerValue = true;
-    private string StatusValue = "Ready";
-    private double ExportProgressValue = -1;
-    private ExportPreset SelectedPresetValue = FfmpegExportService.Presets[1];
-    private bool ExportAudioCopyValue;
-    private TimelineClip? ViewerClipValue;
-    private Rect ViewerRectValue;
-    private bool IsReframingValue;
 
     public MainViewModel()
     {
@@ -102,34 +86,34 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string AssetFilter
     {
-        get => AssetFilterValue;
+        get;
         set
         {
-            if (SetField(ref AssetFilterValue, value))
+            if (SetField(ref field, value))
             {
                 AssetView.Refresh();
             }
         }
-    }
+    } = "All";
 
     public string SearchText
     {
-        get => SearchTextValue;
+        get;
         set
         {
-            if (SetField(ref SearchTextValue, value))
+            if (SetField(ref field, value))
             {
                 RefreshBins();
             }
         }
-    }
+    } = "";
 
     public MediaAsset? SelectedAsset
     {
-        get => SelectedAssetValue;
+        get;
         set
         {
-            if (SetField(ref SelectedAssetValue, value))
+            if (SetField(ref field, value))
             {
                 SourcePlayheadValue = value?.MarkIn ?? 0;
                 OnPropertyChanged(nameof(SourceAsset));
@@ -188,20 +172,18 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private bool ScrubbingValue;
-
     public bool Scrubbing
     {
-        get => ScrubbingValue;
-        set => SetField(ref ScrubbingValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double PlayheadSeconds
     {
-        get => PlayheadValue;
+        get;
         set
         {
-            if (SetField(ref PlayheadValue, Math.Max(0, value)))
+            if (SetField(ref field, Math.Max(0, value)))
             {
                 OnPropertyChanged(nameof(PlayheadLabel));
                 OnPropertyChanged(nameof(PlayheadX));
@@ -235,16 +217,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsPlaying
     {
-        get => IsPlayingValue;
-        set => SetField(ref IsPlayingValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public double PixelsPerSecond
     {
-        get => PixelsPerSecondValue;
+        get;
         set
         {
-            if (SetField(ref PixelsPerSecondValue, Math.Clamp(value, Config.MinimumPixelsPerSecond, Config.MaximumPixelsPerSecond)))
+            if (SetField(ref field, Math.Clamp(value, Config.MinimumPixelsPerSecond, Config.MaximumPixelsPerSecond)))
             {
                 OnPropertyChanged(nameof(PlayheadX));
                 OnPropertyChanged(nameof(TimelineWidth));
@@ -254,7 +236,7 @@ public sealed partial class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(RangeWidth));
             }
         }
-    }
+    } = Config.DefaultPixelsPerSecond;
 
     public double ZoomLevel
     {
@@ -267,72 +249,72 @@ public sealed partial class MainViewModel : ObservableObject
 
     public double ViewportWidth
     {
-        get => ViewportWidthValue;
+        get;
         set
         {
-            if (SetField(ref ViewportWidthValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(TimelineWidth));
             }
         }
-    }
+    } = 800;
 
     public bool SnapEnabled
     {
-        get => SnapEnabledValue;
-        set => SetField(ref SnapEnabledValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = true;
 
     public bool ShowMixer
     {
-        get => ShowMixerValue;
-        set => SetField(ref ShowMixerValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = true;
 
     public string Status
     {
-        get => StatusValue;
+        get;
         set
         {
-            if (SetField(ref StatusValue, value))
+            if (SetField(ref field, value))
             {
                 CrashReporter.Note(value);
             }
         }
-    }
+    } = "Ready";
 
     public double ExportProgress
     {
-        get => ExportProgressValue;
+        get;
         set
         {
-            if (SetField(ref ExportProgressValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(IsExporting));
             }
         }
-    }
+    } = -1;
 
     public bool IsExporting => ExportProgress >= 0;
 
     public bool ExportAudioCopy
     {
-        get => ExportAudioCopyValue;
-        set => SetField(ref ExportAudioCopyValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public ExportPreset SelectedPreset
     {
-        get => SelectedPresetValue;
-        set => SetField(ref SelectedPresetValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = FfmpegExportService.Presets[1];
 
     public TimelineClip? ViewerClip
     {
-        get => ViewerClipValue;
+        get;
         private set
         {
-            if (SetField(ref ViewerClipValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(IsViewerEmpty));
             }
@@ -343,15 +325,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     public Rect ViewerRect
     {
-        get => ViewerRectValue;
-        private set => SetField(ref ViewerRectValue, value);
+        get;
+        private set => SetField(ref field, value);
     }
-
 
     public bool IsReframing
     {
-        get => IsReframingValue;
-        set => SetField(ref IsReframingValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public void LoadProject(ProjectState Loaded)

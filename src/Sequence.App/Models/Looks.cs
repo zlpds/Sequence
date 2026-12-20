@@ -6,8 +6,6 @@ namespace Sequence.App.Models;
 
 public sealed class ClipEffect : ObservableObject
 {
-    private bool EnabledValue = true;
-
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid LinkId { get; set; }
     public string Kind { get; set; } = "";
@@ -18,9 +16,9 @@ public sealed class ClipEffect : ObservableObject
 
     public bool Enabled
     {
-        get => EnabledValue;
-        set => SetField(ref EnabledValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = true;
 
     [JsonIgnore]
     public EffectDefinition? Definition => EffectCatalog.Find(Kind);
@@ -174,49 +172,42 @@ public sealed class ShapePath
 
 public sealed class ShapeStyle : ObservableObject
 {
-    private double WidthValue = 480;
-    private double HeightValue = 270;
-    private string FillValue = "#FFFFFF";
-    private double FillOpacityValue = 1;
-    private string StrokeValue = "#111111";
-    private double StrokeWidthValue;
-
     public List<ShapePath> Paths { get; set; } = [new() { Kind = ShapeKind.Rectangle, Points = ClipMask.Rectangle(0, 0, 1, 1) }];
 
     public double Width
     {
-        get => WidthValue;
-        set => SetField(ref WidthValue, Math.Max(1, value));
-    }
+        get;
+        set => SetField(ref field, Math.Max(1, value));
+    } = 480;
 
     public double Height
     {
-        get => HeightValue;
-        set => SetField(ref HeightValue, Math.Max(1, value));
-    }
+        get;
+        set => SetField(ref field, Math.Max(1, value));
+    } = 270;
 
     public string Fill
     {
-        get => FillValue;
-        set => SetField(ref FillValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "#FFFFFF";
 
     public double FillOpacity
     {
-        get => FillOpacityValue;
-        set => SetField(ref FillOpacityValue, Math.Clamp(value, 0, 1));
-    }
+        get;
+        set => SetField(ref field, Math.Clamp(value, 0, 1));
+    } = 1;
 
     public string Stroke
     {
-        get => StrokeValue;
-        set => SetField(ref StrokeValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "#111111";
 
     public double StrokeWidth
     {
-        get => StrokeWidthValue;
-        set => SetField(ref StrokeWidthValue, Math.Max(0, value));
+        get;
+        set => SetField(ref field, Math.Max(0, value));
     }
 
     public ShapeStyle Copy() => new()
