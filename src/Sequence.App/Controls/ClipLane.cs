@@ -180,6 +180,7 @@ public sealed class ClipLane : FrameworkElement
         BandTint = null;
         Chosen = null;
         Envelope = null;
+        BeatTick = null;
 
         double Scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         foreach (TimelineClip Clip in Track.Clips)
@@ -259,7 +260,12 @@ public sealed class ClipLane : FrameworkElement
             foreach (double Beat in Song.Beats.Where(Beat => Beat >= Clip.InPoint && Beat <= Clip.OutPoint))
             {
                 double Across = Area.X + (Beat - Clip.InPoint) / Clip.Speed * PixelsPerSecond;
-                if (Across - Last >= 4)
+                if (Across > VisibleTo * PixelsPerSecond)
+                {
+                    break;
+                }
+
+                if (Across - Last >= 4 && Across >= VisibleFrom * PixelsPerSecond)
                 {
                     Last = Across;
                     Context.DrawLine(Tick, new Point(Across, Body.Bottom - 6), new Point(Across, Body.Bottom - 1));
@@ -311,10 +317,7 @@ public sealed class ClipLane : FrameworkElement
             Put(Context, Label(Badge, Ink, 10, Scale, false).Picture, X + NameWidth + 6, Area.Y + 2);
         }
 
-        foreach (FocalKeyframe Key in Clip.Keyframes)
-        {
-            Diamond(Context, Area.X + (Key.Time - Clip.InPoint) * PixelsPerSecond, Area.Bottom - 6, Find("AccentBrush"));
-        }
+        Diamonds(Context, Clip.Keyframes.Select(Key => Area.X + (Key.Time - Clip.InPoint) * PixelsPerSecond), Area.Bottom - 6, Find("AccentBrush"));
 
         if (Clip.Animation.Count > 0)
         {
@@ -326,14 +329,9 @@ public sealed class ClipLane : FrameworkElement
                     Put(Context, Label(PropertyLabelConverter.Describe(Clip, Property), Ink, 8.5, Scale, false).Picture, Area.X + 4, Y - 6);
                 }
 
-                foreach (PropertyKeyframe Key in Clip.Animation)
-                {
-                    if (Property is null ? Shown(Clip, Key) : Key.Property == Property)
-                    {
-                        bool Picked = Marked.Contains(Key);
-                        Diamond(Context, Area.X + Key.Time * PixelsPerSecond, Y, Picked ? Find("AccentBrush") : Ink, Picked ? 5 : 4);
-                    }
-                }
+                List<PropertyKeyframe> Row = [.. Clip.Animation.Where(Key => Property is null ? Shown(Clip, Key) : Key.Property == Property)];
+                Diamonds(Context, Row.Where(Key => !Marked.Contains(Key)).Select(Key => Area.X + Key.Time * PixelsPerSecond), Y, Ink);
+                Diamonds(Context, Row.Where(Marked.Contains).Select(Key => Area.X + Key.Time * PixelsPerSecond), Y, Find("AccentBrush"), 5);
             }
         }
 
@@ -345,19 +343,34 @@ public sealed class ClipLane : FrameworkElement
         Context.DrawRoundedRectangle(null, Border, Area, 3, 3);
     }
 
-    private static void Diamond(DrawingContext Context, double X, double Y, Brush Fill, double Size = 4)
+    private static void Diamonds(DrawingContext Context, IEnumerable<double> Places, double Y, Brush Fill, double Size = 4)
     {
         StreamGeometry Shape = new();
+        bool Drawn = false;
+        double Last = double.MinValue;
         using (StreamGeometryContext Path = Shape.Open())
         {
-            Path.BeginFigure(new Point(X, Y - Size), true, true);
-            Path.LineTo(new Point(X + Size, Y), true, false);
-            Path.LineTo(new Point(X, Y + Size), true, false);
-            Path.LineTo(new Point(X - Size, Y), true, false);
+            foreach (double X in Places.Order())
+            {
+                if (X - Last < 3)
+                {
+                    continue;
+                }
+
+                Last = X;
+                Drawn = true;
+                Path.BeginFigure(new Point(X, Y - Size), true, true);
+                Path.LineTo(new Point(X + Size, Y), true, false);
+                Path.LineTo(new Point(X, Y + Size), true, false);
+                Path.LineTo(new Point(X - Size, Y), true, false);
+            }
         }
 
-        Shape.Freeze();
-        Context.DrawGeometry(Fill, Outline, Shape);
+        if (Drawn)
+        {
+            Shape.Freeze();
+            Context.DrawGeometry(Fill, Outline, Shape);
+        }
     }
 
     private static void Put(DrawingContext Context, Drawing Picture, double X, double Y)

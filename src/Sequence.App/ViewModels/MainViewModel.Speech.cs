@@ -6,6 +6,7 @@ namespace Sequence.App.ViewModels;
 public sealed partial class MainViewModel
 {
     private readonly Dictionary<MediaAsset, List<SpokenWord>> Heard = [];
+    private readonly Dictionary<MediaAsset, (string Text, List<int> Starts)> Spoken = [];
 
     public List<SpokenWord> TimelineWords(IReadOnlyCollection<TimelineClip>? Only = null, double From = 0, double To = double.MaxValue)
     {
@@ -43,16 +44,21 @@ public sealed partial class MainViewModel
             Heard[Asset] = Known = Transcriber.Load(Asset);
         }
 
-        System.Text.StringBuilder Text = new();
-        List<int> Starts = [];
-        foreach (SpokenWord Word in Known)
+        if (!Spoken.TryGetValue(Asset, out (string Text, List<int> Starts) Joined))
         {
-            Starts.Add(Text.Length);
-            Text.Append(Word.Text).Append(' ');
+            System.Text.StringBuilder Text = new();
+            List<int> Starts = [];
+            foreach (SpokenWord Word in Known)
+            {
+                Starts.Add(Text.Length);
+                Text.Append(Word.Text).Append(' ');
+            }
+
+            Spoken[Asset] = Joined = (Text.ToString(), Starts);
         }
 
-        int At = Text.ToString().IndexOf(Phrase.Trim(), StringComparison.OrdinalIgnoreCase);
-        return At < 0 ? null : Known[Starts.FindLastIndex(Start => Start <= At)].Start;
+        int At = Joined.Text.IndexOf(Phrase.Trim(), StringComparison.OrdinalIgnoreCase);
+        return At < 0 ? null : Known[Joined.Starts.FindLastIndex(Start => Start <= At)].Start;
     }
 
     public (double From, double To) SpeechRange => (Project.RangeIn ?? 0, Project.RangeOut ?? double.MaxValue);
@@ -104,6 +110,7 @@ public sealed partial class MainViewModel
             Progress<SpeechStep> Overall = new(Step => Progress.Report(Step with { Fraction = Step.Fraction < 0 ? -1 : (Done + Step.Fraction) / Targets.Count }));
             Words += await Transcriber.TranscribeAsync(Asset, From, To, Model, Language, Overall, Cancellation, Label, English);
             Heard.Remove(Asset);
+            Spoken.Remove(Asset);
         }
 
         Status = $"Heard {Words} words in {(Targets.Count == 1 ? Targets[0].Asset.Name : $"{Targets.Count} parts")}";
