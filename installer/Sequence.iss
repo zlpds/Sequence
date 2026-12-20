@@ -177,9 +177,14 @@ var
   Groove, Fill: TBitmapImage;
   SpeechMissed: Boolean;
 
+function DataFolder: String;
+begin
+  Result := ExpandConstant('{%SEQUENCE_DATA_FOLDER|{localappdata}\Sequence}');
+end;
+
 function SpeechFolder: String;
 begin
-  Result := ExpandConstant('{%SEQUENCE_DATA_FOLDER|{localappdata}\Sequence}\Speech');
+  Result := DataFolder + '\Speech';
 end;
 
 function Asked(const Name: String): Boolean;
@@ -337,6 +342,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and WizardIsComponentSelected('speech') and (not Updating or Asked('/COMPONENTS=')) then
     FetchSpeech;
+  if (CurStep = ssPostInstall) and not Updating and ForceDirectories(DataFolder) then
+    SaveStringToFile(DataFolder + '\welcome', '', False);
   if (CurStep = ssPostInstall) and SpeechMissed and not Updating then
     WizardForm.FinishedLabel.Caption := 'Sequence is installed. Speech to text couldn''t download, so it will download the first time you use it.';
 end;

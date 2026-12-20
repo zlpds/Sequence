@@ -19,8 +19,8 @@ public sealed class ProjectState : ObservableObject
     private string ChannelLayoutValue = "Stereo";
     private string ColorSpaceValue = "Rec. 709";
     private string EncoderPreferenceValue = "Auto";
-    private string PreviewQualityValue = "Auto";
-    private bool UseProxiesValue;
+    private string PreviewQualityValue = Engine.EngineSettings.Current.PreviewQuality;
+    private bool UseProxiesValue = Engine.EngineSettings.Current.UseProxies;
     private int RenderThreadsValue;
     private bool ShowSafeAreasValue;
     private double MasterVolumeDbValue;

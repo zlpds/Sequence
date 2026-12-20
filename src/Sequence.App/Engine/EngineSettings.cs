@@ -14,6 +14,9 @@ public sealed class EngineSettings
     public int CacheDiskGigabytes { get; set; } = Config.CacheDiskGigabytes;
     public bool DiscordPresence { get; set; } = true;
     public bool DiscordShowProject { get; set; } = true;
+    public string PreviewQuality { get; set; } = "Auto";
+    public bool UseProxies { get; set; }
+    public bool Welcomed { get; set; }
 
     public static bool DiscordAvailable => Config.DiscordApplicationId.Length > 0;
 
