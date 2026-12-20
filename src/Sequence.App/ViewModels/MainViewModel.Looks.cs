@@ -570,6 +570,60 @@ public sealed partial class MainViewModel
         Status = $"Stabilized {Clip.Name}, zoomed to {Zoom:0.00}× to hide the edges";
     }
 
+    public async Task DeflickerAsync()
+    {
+        if (SelectedClip is not { Kind: MediaKind.Video } Clip || !CanEdit(Clip) || Clip.IsRetimed)
+        {
+            Status = "Select a video clip at normal speed to deflicker it";
+            return;
+        }
+
+        Status = $"Measuring the brightness of {Clip.Name}…";
+        MotionTracker.Frames Frames = await MotionTracker.ReadAsync(Clip.FilePath, Clip.InPoint, Clip.Duration, Project.FramesPerSecond, CancellationToken.None);
+        double[] Gains = await Task.Run(() => SteadyGains([.. Frames.Pictures.Select(Picture => Picture.Average(Value => (double)Value))], (int)Math.Ceiling(Project.FramesPerSecond / 2)));
+        if (Gains.Length < 3)
+        {
+            Status = "The clip is too short to deflicker";
+            return;
+        }
+
+        EditLook(Clip, () =>
+        {
+            ClipEffect Effect = Clip.Effects.FirstOrDefault(Item => Item.Kind == "Deflicker") ?? new ClipEffect { Kind = "Deflicker" };
+            if (!Clip.Effects.Contains(Effect))
+            {
+                Clip.Effects.Add(Effect);
+            }
+
+            string Property = $"fx:{Effect.Id:N}:Gain";
+            foreach (PropertyKeyframe Key in Clip.Animation.Where(Key => Key.Property == Property).ToList())
+            {
+                Clip.Animation.Remove(Key);
+            }
+
+            for (int Index = 0; Index < Gains.Length; Index++)
+            {
+                Clip.Animation.Add(new PropertyKeyframe(Property, Index / Project.FramesPerSecond, Gains[Index], KeyEasing.Linear));
+            }
+        });
+        OnPropertyChanged(nameof(SelectedAnimation));
+        Status = $"Deflickered {Clip.Name}: the biggest correction is {Gains.Max(Gain => Math.Abs(Gain - 1)) * 100:0}%";
+    }
+
+    internal static double[] SteadyGains(double[] Brightness, int Reach)
+    {
+        double[] Gains = new double[Brightness.Length];
+        for (int Index = 0; Index < Brightness.Length; Index++)
+        {
+            int From = Math.Max(0, Index - Reach);
+            int To = Math.Min(Brightness.Length - 1, Index + Reach);
+            double Steady = Brightness[From..(To + 1)].Average();
+            Gains[Index] = Brightness[Index] < 1 ? 1 : Math.Clamp(Steady / Brightness[Index], 0.5, 2);
+        }
+
+        return Gains;
+    }
+
     internal static double ScopedDefault(TimelineClip Clip, string Property)
     {
         string[] Parts = Property.Split(':');

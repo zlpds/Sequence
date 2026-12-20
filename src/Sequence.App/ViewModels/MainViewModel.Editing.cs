@@ -677,6 +677,7 @@ public sealed partial class MainViewModel
             return;
         }
 
+        Dictionary<Guid, Guid> Links = [];
         foreach (Track Track in Editable.ToList())
         {
             foreach (TimelineClip Clip in Track.Clips.Where(Clip => Clip.Start < To && Clip.End > From).ToList())
@@ -688,7 +689,7 @@ public sealed partial class MainViewModel
                 else if (Clip.Start < From && Clip.End > To)
                 {
                     TimelineClip Right = SplitClip(Clip, To);
-                    Right.LinkId = Guid.Empty;
+                    Right.LinkId = Clip.IsLinked ? Links.TryGetValue(Clip.LinkId, out Guid Shared) ? Shared : Links[Clip.LinkId] = Guid.NewGuid() : Guid.Empty;
                     Clip.TrimTail(Clip.End - From);
                     Track.Clips.Add(Right);
                 }

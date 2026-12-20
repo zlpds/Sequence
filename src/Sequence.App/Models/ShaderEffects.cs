@@ -219,6 +219,36 @@ public static class ShaderEffects
                 float3 Tone = saturate(Color.rgb / Color.a);
                 return float4(lerp(Tone, 1 - Tone, P(0)) * Color.a, Color.a);
             }
-            """, Group: "Color")
+            """, Group: "Color"),
+        new("Denoise", "Denoise", "Smooths grain and sensor noise while keeping edges sharp",
+            [new("Strength", "Strength", 0, 1, 0.35, "0%"), new("Radius", "Radius", 0.5, 3, 1, "0.0 px")],
+            Shared + """
+            float4 Effect(float2 Uv, float4 Color)
+            {
+                float2 Pixel = PixelSize() * PixelScale() * P(1);
+                float Range = max(0.004, P(0) * 0.2);
+                float4 Sum = 0;
+                float Weight = 0;
+                [unroll] for (int Y = -3; Y <= 3; Y++)
+                [unroll] for (int X = -3; X <= 3; X++)
+                {
+                    float4 Tap = Take(Uv + float2(X, Y) * Pixel);
+                    float3 Difference = Tap.rgb - Color.rgb;
+                    float Near = exp(-dot(Difference, Difference) / (2 * Range * Range) - (X * X + Y * Y) / 18.0);
+                    Sum += Tap * Near;
+                    Weight += Near;
+                }
+
+                return Sum / Weight;
+            }
+            """, Group: "Repair"),
+        new("Deflicker", "Deflicker", "Evens out brightness that jumps from frame to frame. Use Deflicker in the inspector to measure the clip and set it for you.",
+            [new("Gain", "Brightness", 0.5, 2, 1, "0.00×")],
+            Shared + """
+            float4 Effect(float2 Uv, float4 Color)
+            {
+                return float4(min(Color.rgb * P(0), Color.a), Color.a);
+            }
+            """, Group: "Repair")
     ];
 }

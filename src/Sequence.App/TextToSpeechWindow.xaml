@@ -1,0 +1,44 @@
+<Window x:Class="Sequence.App.TextToSpeechWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Text to speech"
+        Style="{StaticResource AppWindow}"
+        Width="560"
+        Height="420"
+        MinWidth="420"
+        MinHeight="300"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Height="40" Background="{DynamicResource PanelHeaderBrush}" LastChildFill="False">
+                <TextBlock Text="Text to speech" Style="{StaticResource PanelTitle}" Margin="16,0" />
+                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Close" />
+            </DockPanel>
+
+            <DockPanel DockPanel.Dock="Top" Margin="12,10,12,6" LastChildFill="False">
+                <TextBlock Text="Voice" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="Voice" Width="230" AutomationProperties.Name="Voice" ToolTip="The voices installed in Windows. Add more in Windows Settings, Time and language, Speech." />
+                <TextBlock Text="Speed" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="12,0,6,0" />
+                <ComboBox x:Name="Speed" Width="90" AutomationProperties.Name="Speed" />
+            </DockPanel>
+
+            <TextBlock x:Name="Target" DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="12,0,12,6" TextWrapping="Wrap" />
+
+            <DockPanel DockPanel.Dock="Bottom" Margin="12,0,12,12" LastChildFill="False">
+                <Button x:Name="Listen" Content="Listen" Padding="14,0" Height="30" Click="ListenClick" ToolTip="Hear the first line before adding it" />
+                <TextBlock x:Name="Note" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                <Button x:Name="Add" DockPanel.Dock="Right" Content="Add to timeline" Style="{StaticResource AccentButton}" Padding="16,0" Height="30" Click="AddClick" />
+            </DockPanel>
+
+            <TextBox x:Name="Words" Margin="12,0,12,10" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                     FontSize="14" Padding="10,8" AutomationProperties.Name="Words to say" TextChanged="WordsChanged" />
+        </DockPanel>
+    </Border>
+</Window>

@@ -1243,7 +1243,12 @@ public partial class MainWindow : Window
             Make("add-bus", "Add a mixer bus", "Audio", ViewModel.AddBus, []),
             Make("match-loudness", "Level selected clips to -16 LUFS", "Audio", () => _ = ViewModel.MatchLoudnessAsync(), []),
             Make("sync-audio", "Sync selected clips by sound", "Audio", () => _ = ViewModel.SyncByAudioAsync(), []),
+            Make("text-to-speech", "Text to speech: read titles or typed words aloud", "Audio", ShowTextToSpeech, []),
+            Make("remove-silences", "Remove the silences from the selected clips", "Audio", () => _ = ViewModel.RemoveSilencesAsync(), []),
+            Make("detect-beats", "Find the beats in the selected music", "Audio", () => _ = ViewModel.DetectBeatsAsync(), []),
+            Make("clear-beats", "Clear the beats from the selected music", "Audio", ViewModel.ClearBeats, []),
             Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = ViewModel.StabilizeAsync(), []),
+            Make("deflicker", "Deflicker the selected clip", "Effects", () => _ = ViewModel.DeflickerAsync(), []),
             Make("mask-rectangle", "Add a rectangle mask", "Effects", () => ViewModel.AddMask(ShapeKind.Rectangle), []),
             Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),
             .. EffectCatalog.BuiltIn.Select(Definition => Make($"effect-{Definition.Kind.ToLowerInvariant()}", $"Add effect: {Definition.Name}", "Effects", () => ViewModel.AddEffect(Definition.Kind), [])),
@@ -1559,6 +1564,8 @@ public partial class MainWindow : Window
             Transcript.Activate();
         }
     }
+
+    public void ShowTextToSpeech() => new TextToSpeechWindow(ViewModel, RecordingsFolder) { Owner = this }.Show();
 
     public void ShowGraphEditor()
     {

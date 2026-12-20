@@ -434,6 +434,8 @@ public sealed class MediaAsset : ObservableObject
         }
     } = Config.DefaultClipSeconds;
 
+    public List<double> Beats { get; set; } = [];
+
     [JsonIgnore]
     public float[]? Peaks
     {

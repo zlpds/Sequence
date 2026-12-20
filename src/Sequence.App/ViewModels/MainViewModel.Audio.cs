@@ -45,6 +45,27 @@ public sealed partial class MainViewModel
         Status = $"Added the voiceover at {Timecode.Short(Start)}";
     }
 
+    public List<(string Text, double Start)> SpeakableTitles() =>
+        [.. SelectionSet.Where(Clip => Clip.Kind == MediaKind.Text && Clip.Text.Trim().Length > 0).OrderBy(Clip => Clip.Start).Select(Clip => (Clip.Text.Trim(), Clip.Start))];
+
+    public async Task PlaceSpeechAsync(IReadOnlyList<(string FilePath, double Start)> Takes)
+    {
+        await ImportAsync(MediaImportService.CreateAssets(Takes.Select(Take => Take.FilePath)));
+        Checkpoint(() =>
+        {
+            Track Target = AddTrack(TrackKind.Audio);
+            double Free = 0;
+            foreach ((string FilePath, double Start) in Takes.OrderBy(Take => Take.Start))
+            {
+                MediaAsset Spoken = Project.Assets.First(Item => Item.FilePath == FilePath);
+                double At = Math.Max(Start, Free);
+                PlaceClip(Spoken, Target, At, 0, Spoken.Duration, false);
+                Free = At + Spoken.Duration;
+            }
+        });
+        Status = Takes.Count == 1 ? $"Added the voice at {Timecode.Short(Takes[0].Start)}" : $"Added {Takes.Count} voice clips, each under its title";
+    }
+
     public IReadOnlyList<string> IsolationChoices { get; } = ["Gentle", "Strong", "Full"];
 
     private static readonly double[] IsolationLevels = [0.5, 0.8, 1];
@@ -277,6 +298,118 @@ public sealed partial class MainViewModel
             ? $"Levelled {Measured.Count(Pair => Pair.Value > -70)} clip{(Measured.Count == 1 ? "" : "s")} to {Target} LUFS"
             : "Those clips are silent";
     }
+    private List<TimelineClip> Audible(IEnumerable<TimelineClip> Clips)
+    {
+        List<TimelineClip> Sounding = [.. Clips.Where(Clip => CanEdit(Clip) && Clip.Asset is { IsMissing: false } Asset && !Clip.Reverse && !Clip.IsFrozen
+            && Clip.KeysFor("Speed").Length == 0 && Clip.KeysFor("Time").Length == 0 && (Clip.Kind == MediaKind.Audio || Clip.Kind == MediaKind.Video && Asset.HasAudio))];
+        HashSet<Guid> Sounded = [.. Sounding.Where(Clip => Clip.Kind == MediaKind.Audio && Clip.IsLinked).Select(Clip => Clip.LinkId)];
+        return [.. Sounding.Where(Clip => Clip.Kind == MediaKind.Audio || !Clip.IsLinked || !Sounded.Contains(Clip.LinkId))];
+    }
+
+    private static async Task<T> ReadSound<T>(MediaAsset Asset, Func<PcmSource, T> Read, T Otherwise) =>
+        await Task.Run(async () => await AudioCache.EnsureAsync(Asset) is { } Path && AudioCache.Source(Path) is { } Source ? Read(Source) : Otherwise);
+
+    public async Task RemoveSilencesAsync(double Shortest = Config.SilenceShortestSeconds)
+    {
+        List<TimelineClip> Heard = Audible(SelectionSet);
+        if (Heard.Count == 0)
+        {
+            Status = "Select the clips with sound to take the silences out of";
+            return;
+        }
+
+        Status = "Listening for silences…";
+        List<(TimelineClip Clip, List<(double From, double To)> Quiet)> Found = [];
+        foreach (TimelineClip Clip in Heard)
+        {
+            List<(double From, double To)> Quiet = await ReadSound(Clip.Asset!, Source => AudioAnalysis.Silences(Source, Clip.InPoint, Clip.OutPoint, Shortest), []);
+            Found.Add((Clip, [.. Quiet.Select(Span => (Clip.Start + (Span.From - Clip.InPoint) / Clip.Speed, Clip.Start + (Span.To - Clip.InPoint) / Clip.Speed))]));
+        }
+
+        List<(double From, double To)> Cuts = [.. SharedSilences(Found)
+            .Select(Span => (From: Span.From + Config.SilenceBreathSeconds, To: Span.To - Config.SilenceBreathSeconds))
+            .Where(Span => Span.To - Span.From >= FrameSeconds)];
+        if (Cuts.Count == 0)
+        {
+            Status = $"There are no silences longer than {Shortest:0.##} s in the selected clips";
+            return;
+        }
+
+        CutSpeech(Cuts);
+        Status = $"Removed {Cuts.Count} {(Cuts.Count == 1 ? "silence" : "silences")}, {Cuts.Sum(Span => Span.To - Span.From):0.0} s in all. Ctrl+Z puts them back.";
+    }
+
+    internal static List<(double From, double To)> SharedSilences(IReadOnlyList<(TimelineClip Clip, List<(double From, double To)> Quiet)> Found)
+    {
+        double[] Edges = [.. Found.SelectMany(Item => Item.Quiet.SelectMany(Span => new[] { Span.From, Span.To }).Append(Item.Clip.Start).Append(Item.Clip.End)).Distinct().Order()];
+        List<(double From, double To)> Result = [];
+        for (int Index = 1; Index < Edges.Length; Index++)
+        {
+            double Middle = (Edges[Index - 1] + Edges[Index]) / 2;
+            List<(TimelineClip Clip, List<(double From, double To)> Quiet)> Covering = [.. Found.Where(Item => Item.Clip.Start <= Middle && Item.Clip.End >= Middle)];
+            if (Covering.Count == 0 || !Covering.All(Item => Item.Quiet.Any(Span => Span.From <= Middle && Span.To >= Middle)))
+            {
+                continue;
+            }
+
+            if (Result.Count > 0 && Result[^1].To == Edges[Index - 1])
+            {
+                Result[^1] = (Result[^1].From, Edges[Index]);
+            }
+            else
+            {
+                Result.Add((Edges[Index - 1], Edges[Index]));
+            }
+        }
+
+        return Result;
+    }
+
+    public async Task DetectBeatsAsync()
+    {
+        List<MediaAsset> Songs = [.. Audible(SelectionSet).Select(Clip => Clip.Asset!).Distinct()];
+        if (Songs.Count == 0)
+        {
+            Status = "Select a music clip to find its beats";
+            return;
+        }
+
+        Status = "Listening for the beat…";
+        Dictionary<MediaAsset, List<double>> Found = [];
+        foreach (MediaAsset Song in Songs)
+        {
+            Found[Song] = await ReadSound(Song, Source => AudioAnalysis.Beats(Source, 0, Source.Frames / (double)AudioCache.Rate), []);
+        }
+
+        Checkpoint(() =>
+        {
+            foreach ((MediaAsset Song, List<double> Beats) in Found)
+            {
+                Song.Beats = Beats;
+            }
+        });
+        List<double> Gaps = [.. Found.Values.SelectMany(Beats => Beats.Zip(Beats.Skip(1), (First, Next) => Next - First)).Order()];
+        Status = Gaps.Count == 0 ? "Couldn't hear a steady beat in the selected clips"
+            : $"Found {Found.Values.Sum(Beats => Beats.Count)} beats at about {60 / Gaps[Gaps.Count / 2]:0} BPM. Clips and the playhead now snap to them.";
+    }
+
+    public void ClearBeats()
+    {
+        List<MediaAsset> Songs = [.. SelectionSet.Select(Clip => Clip.Asset).OfType<MediaAsset>().Where(Asset => Asset.Beats.Count > 0).Distinct()];
+        if (Songs.Count == 0)
+        {
+            Status = "None of the selected clips have beats marked";
+            return;
+        }
+
+        Checkpoint(() => Songs.ForEach(Song => Song.Beats = []));
+        Status = "Cleared the beats";
+    }
+
+    internal IEnumerable<double> BeatTimes(IReadOnlyCollection<TimelineClip> Ignore) => Project.AllClips
+        .Where(Clip => Clip.Asset is { Beats.Count: > 0 } && !Ignore.Contains(Clip) && !Clip.Reverse && Clip.KeysFor("Speed").Length == 0 && Clip.KeysFor("Time").Length == 0)
+        .SelectMany(Clip => Clip.Asset!.Beats.Where(Beat => Beat >= Clip.InPoint && Beat <= Clip.OutPoint).Select(Beat => Clip.Start + (Beat - Clip.InPoint) / Clip.Speed));
+
     public async Task SyncByAudioAsync()
     {
         List<List<TimelineClip>> Groups = SelectionSet.Where(CanEdit)

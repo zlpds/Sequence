@@ -922,6 +922,7 @@ public sealed partial class MainViewModel : ObservableObject
             .Where(Clip => !Ignore.Contains(Clip))
             .SelectMany(Clip => Near.Contains(Clip) ? new[] { (Clip.Start, Pull), (Clip.End, Pull) } : new[] { (Clip.Start, 1.0), (Clip.End, 1.0) })
             .Concat(Project.Markers.Select(Marker => (Marker.Time, 1.0)))
+            .Concat(BeatTimes(Ignore).Select(Time => (Time, 1.0)))
             .Concat(new[] { Project.RangeIn, Project.RangeOut }.OfType<double>().Select(Time => (Time, 1.0)))
             .Append((0, Pull))
             .Append((Playhead ? PlayheadSeconds : 0, 1.0));
@@ -1546,6 +1547,11 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         Dictionary<Guid, MediaAsset> Assets = Live.Assets.ToDictionary(Asset => Asset.Id);
+        foreach (MediaAsset Asset in Restored.Assets)
+        {
+            Assets[Asset.Id].Beats = Asset.Beats;
+        }
+
         foreach (TimelineClip Clip in Restored.EveryClip)
         {
             Clip.Asset = Assets.GetValueOrDefault(Clip.AssetId);

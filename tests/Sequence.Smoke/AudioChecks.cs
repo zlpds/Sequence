@@ -98,7 +98,59 @@ internal static class AudioChecks
         CheckDucking(Tone, await Make(Ffmpeg, Folder, "line.wav", "aevalsrc='if(between(t,2,4),0.3*sin(2*PI*1000*t),0)|if(between(t,2,4),0.3*sin(2*PI*1000*t),0)':d=6", null));
         await CheckCleanupAsync(Hiss, await Make(Ffmpeg, Folder, "uneven.wav", "aevalsrc='if(lt(t,3),0.03,0.4)*sin(2*PI*300*t)|if(lt(t,3),0.03,0.4)*sin(2*PI*300*t)':d=6", null));
         await ProjectChecks.OnUi(() => CheckBounceAsync(Tone, Folder));
+        await CheckAnalysisAsync(Ffmpeg, Folder);
+        await CheckSpeakingAsync(Folder);
         Console.WriteLine("Audio checks passed");
+    }
+
+    private static async Task CheckAnalysisAsync(string Ffmpeg, string Folder)
+    {
+        MediaAsset Talk = await Make(Ffmpeg, Folder, "talk.wav", "aevalsrc='if(lt(mod(t,3),2),0.3*sin(2*PI*300*t),0.0005*sin(2*PI*50*t))':d=9", null);
+        List<(double From, double To)> Quiet = AudioAnalysis.Silences(AudioCache.Source(Talk.PcmPath)!, 0, 9, 0.5);
+        Check(Quiet.Count == 3 && Quiet.Zip([2.0, 5.0, 8.0]).All(Pair => Math.Abs(Pair.First.From - Pair.Second) < 0.03 && Math.Abs(Pair.First.To - Pair.Second - 1) < 0.03),
+            $"Three one-second gaps in a tone should read as three silences, got {string.Join(", ", Quiet)}");
+
+        Sequence.App.ViewModels.MainViewModel Editor = new();
+        Editor.Project.Assets.Add(Talk);
+        TimelineClip Spoken = Clip(Talk, 0, 0, 9);
+        Editor.Project.Tracks[1].Clips.Add(Spoken);
+        Editor.NotifyTimelineChanged();
+        Editor.Select([Spoken], Spoken);
+        await Editor.RemoveSilencesAsync();
+        List<TimelineClip> Left = [.. Editor.Project.Tracks[1].Clips.OrderBy(Item => Item.Start)];
+        Check(Left.Count == 4 && Math.Abs(Left.Sum(Item => Item.Duration) - (9 - 3 * (1 - 2 * Sequence.App.Config.SilenceBreathSeconds))) < 0.05 && Near(Left[^1].End, Left.Sum(Item => Item.Duration)),
+            $"Removing silences should cut each gap down to a short breath and close it up, left {Left.Count} clips over {Left.Sum(Item => Item.Duration):0.00} s");
+
+        MediaAsset Clicks = await Make(Ffmpeg, Folder, "clicks.wav", "aevalsrc='if(lt(mod(t+0.25,0.5),0.03),0.8*sin(2*PI*1000*t),0)':d=20", null);
+        Sequence.App.ViewModels.MainViewModel Music = new();
+        Music.Project.Assets.Add(Clicks);
+        TimelineClip Song = Clip(Clicks, 10, 0, 20);
+        Music.Project.Tracks[1].Clips.Add(Song);
+        Music.NotifyTimelineChanged();
+        Music.Select([Song], Song);
+        await Music.DetectBeatsAsync();
+        List<double> Beats = Clicks.Beats;
+        Check(Beats.Count is >= 38 and <= 41 && Beats.All(Beat => Math.Abs((Beat - 0.25) / 0.5 - Math.Round((Beat - 0.25) / 0.5)) * 0.5 < 0.025),
+            $"A click every half second should give a beat on each click, got {Beats.Count}: {string.Join(" ", Beats.Take(6).Select(Beat => Beat.ToString("0.00", CultureInfo.InvariantCulture)))}");
+        Check(Near(Music.Snap(10.765, []), 10.75) && Near(Music.Snap(10.765, [Song]), 10.765), "Clips and the playhead should snap to the beats of music on the timeline");
+        Music.Undo();
+        Check(Music.Project.Assets.Single().Beats.Count == 0, "Finding beats should undo");
+    }
+
+    private static async Task CheckSpeakingAsync(string Folder)
+    {
+        List<SpeakingVoice> Voices = TextToSpeech.Voices();
+        if (Voices.Count == 0)
+        {
+            Console.WriteLine("No Windows voices here, so text to speech wasn't checked");
+            return;
+        }
+
+        string Said = Path.Combine(Folder, "said.wav");
+        await TextToSpeech.SaveAsync("Testing one two three", Voices[0], 0, Said);
+        MediaAsset Voice = new() { FilePath = Said, Kind = MediaKind.Audio };
+        await MediaImportService.ProbeAsync(Voice);
+        Check(Voice.Duration is > 0.5 and < 10, $"Text to speech should write a short spoken WAV, got {Voice.Duration:0.00} s");
     }
 
     private static void CheckDucking(MediaAsset Music, MediaAsset Line)
@@ -330,6 +382,8 @@ internal static class AudioChecks
         await MediaImportService.ProbeAsync(Asset);
         return Asset;
     }
+
+    private static bool Near(double First, double Second) => Math.Abs(First - Second) < 0.005;
 
     private static TimelineClip Clip(MediaAsset Asset, double Start, double In, double Length) =>
         new() { Asset = Asset, AssetId = Asset.Id, FilePath = Asset.FilePath, Kind = MediaKind.Audio, Start = Start, InPoint = In, OutPoint = In + Length };

@@ -144,8 +144,11 @@
                             <MenuItem Tag="voiceover" Header="Record a voiceover" Click="CommandClick" />
                             <MenuItem Tag="adr" Header="Record ADR over the marked line" Click="CommandClick" />
                             <MenuItem Tag="transcript" Header="Transcript and captions from speech…" Click="CommandClick" />
+                            <MenuItem Tag="text-to-speech" Header="Text to speech…" Click="CommandClick" />
                             <MenuItem Tag="sync-audio" Header="Sync selected clips by sound" Click="CommandClick" />
                             <MenuItem Tag="match-loudness" Header="Level selected clips to -16 LUFS" Click="CommandClick" />
+                            <MenuItem Tag="remove-silences" Header="Remove silences from the selected clips" Click="CommandClick" />
+                            <MenuItem Tag="detect-beats" Header="Find the beats in the selected music" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="format" Header="Change format…" Click="FormatClick" />
                             <Separator />

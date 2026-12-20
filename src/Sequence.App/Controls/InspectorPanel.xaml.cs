@@ -400,6 +400,8 @@ public partial class InspectorPanel : UserControl
 
     private async void StabilizeClick(object Sender, RoutedEventArgs Event) => await ViewModel.StabilizeAsync();
 
+    private async void DeflickerClick(object Sender, RoutedEventArgs Event) => await ViewModel.DeflickerAsync();
+
     private void ShapeFillClick(object Sender, RoutedEventArgs Event) => ViewModel.SetShape(Style => Style.Fill = Tagged<string>(Sender));
 
     private void ShapeStrokeClick(object Sender, RoutedEventArgs Event) => ViewModel.SetShape(Style =>

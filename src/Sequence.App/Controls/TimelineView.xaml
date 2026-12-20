@@ -31,6 +31,9 @@
             <MenuItem Header="Break compound clip apart" Click="BreakApartClick" />
             <MenuItem Header="Make a multicam clip from the selection" Tag="make-multicam" Click="CommandItemClick" />
             <MenuItem Header="Cut at scene changes" Tag="detect-scenes" Click="CommandItemClick" />
+            <MenuItem Header="Remove silences" Tag="remove-silences" Click="CommandItemClick" />
+            <MenuItem Header="Find the beats" Tag="detect-beats" Click="CommandItemClick" />
+            <MenuItem Header="Read aloud (text to speech)…" Tag="text-to-speech" Click="CommandItemClick" />
             <MenuItem Header="Render in place" Tag="render-in-place" Click="CommandItemClick" />
             <MenuItem Header="Restore the original" Tag="restore-original" Click="CommandItemClick" />
             <Separator />

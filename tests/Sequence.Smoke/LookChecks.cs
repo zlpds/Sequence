@@ -76,7 +76,7 @@ internal static class LookChecks
         byte[] Source = Render(Still(Bars));
         foreach (string Kind in new[] { "Blur", "Glow", "Sharpen", "Grain", "Vignette", "Distort", "Chromatic", "Key" }.Concat(ShaderEffects.All.Select(Definition => Definition.Kind)))
         {
-            byte[] Changed = Render(Still(Bars, new ClipEffect { Kind = Kind }));
+            byte[] Changed = Render(Still(Bars, Kind == "Deflicker" ? Effect(Kind, ("Gain", 0.7)) : new ClipEffect { Kind = Kind }));
             Check(Changed.Length == Source.Length && Difference(Source, Changed) > 0.2, $"The {Kind} effect should change the picture");
             Check(!Compositor.ShaderErrors.ContainsKey(Kind), $"The {Kind} shader should compile: {Compositor.ShaderErrors.GetValueOrDefault(Kind)}");
         }

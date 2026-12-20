@@ -83,6 +83,12 @@ public static class Config
     public const double TimelineTailSeconds = 30;
 
     public const double SilenceDb = -60;
+    public const double SilenceAboveFloorDb = 10;
+    public const double SilenceBelowLoudDb = 18;
+    public const double SilenceShortestSeconds = 0.5;
+    public const double SilenceBreathSeconds = 0.12;
+    public const int SlowestBeatsPerMinute = 60;
+    public const int FastestBeatsPerMinute = 200;
     public const double MaximumGainDb = 12;
     public const double MinimumZoom = 0.5;
     public const double MaximumZoom = 4;

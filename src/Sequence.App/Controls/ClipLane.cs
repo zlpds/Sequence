@@ -34,6 +34,7 @@ public sealed class ClipLane : FrameworkElement
     private static readonly Pen Outline = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)), 1));
     private Pen? Chosen;
     private Brush? BandTint;
+    private Pen? BeatTick;
     private static readonly Pen BandEdge = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)), 1));
     private Pen? Envelope;
     private bool Pending;
@@ -249,6 +250,21 @@ public sealed class ClipLane : FrameworkElement
         if (Clip.Kind == MediaKind.Audio && Body.Height > 8 && Area.Width > 12)
         {
             DrawEnvelope(Context, Clip, Body);
+        }
+
+        if (Clip.Asset is { Beats.Count: > 0 } Song && Body.Height > 6 && !Clip.Reverse)
+        {
+            Pen Tick = BeatTick ??= Frozen(new Pen(Find("AccentBrush"), 1));
+            double Last = double.MinValue;
+            foreach (double Beat in Song.Beats.Where(Beat => Beat >= Clip.InPoint && Beat <= Clip.OutPoint))
+            {
+                double Across = Area.X + (Beat - Clip.InPoint) / Clip.Speed * PixelsPerSecond;
+                if (Across - Last >= 4)
+                {
+                    Last = Across;
+                    Context.DrawLine(Tick, new Point(Across, Body.Bottom - 6), new Point(Across, Body.Bottom - 1));
+                }
+            }
         }
 
         double X = Area.X + 5;
