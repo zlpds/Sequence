@@ -18,6 +18,22 @@ public partial class MediaPoolPanel : UserControl
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;
 
+    private void TabChanged(object Sender, RoutedEventArgs Event)
+    {
+        if (Effects is null)
+        {
+            return;
+        }
+
+        bool Media = MediaTab.IsChecked == true;
+        foreach (UIElement Child in Header.Children.Cast<UIElement>().Where(Child => DockPanel.GetDock(Child) == Dock.Right).Append(Count))
+        {
+            Child.Visibility = Media ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        Effects.Visibility = Media ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private List<MediaAsset> Chosen => [.. Assets.SelectedItems.OfType<MediaAsset>()];
 
     private void ImportClick(object Sender, RoutedEventArgs Event) => ((MainWindow)Window.GetWindow(this)).ImportFromDialog();

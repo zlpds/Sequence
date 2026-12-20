@@ -94,9 +94,14 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Border Background="{DynamicResource PanelHeaderBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-            <DockPanel Margin="12,0,4,0" LastChildFill="False">
-                <TextBlock Text="Media" Style="{StaticResource PanelTitle}" />
-                <TextBlock Text="{Binding Project.Assets.Count}" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
+            <DockPanel x:Name="Header" Margin="8,0,4,0" LastChildFill="False">
+                <Border Style="{StaticResource SegmentGroup}" Height="24" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="MediaTab" Content="Media" Style="{StaticResource Segment}" GroupName="LibraryTab" Padding="10,0" IsChecked="True" Checked="TabChanged" />
+                        <RadioButton x:Name="EffectsTab" Content="Effects" Style="{StaticResource Segment}" GroupName="LibraryTab" Padding="10,0" Checked="TabChanged" />
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="Count" Text="{Binding Project.Assets.Count}" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="&#xE8E5;" Style="{StaticResource IconButton}" ToolTip="Import media (Ctrl+I)" AutomationProperties.Name="Import media" Click="ImportClick" />
                 <Button DockPanel.Dock="Right" Content="&#xE71B;" Style="{StaticResource IconButton}" ToolTip="Relink selected media" AutomationProperties.Name="Relink selected media" Click="RelinkClick" />
                 <Button DockPanel.Dock="Right" Content="&#xE8F4;" Style="{StaticResource IconButton}" ToolTip="New bin" AutomationProperties.Name="New bin" Click="NewBinClick" />
@@ -233,5 +238,6 @@
             <TextBlock Text="Drop video, audio or images anywhere in the window." Style="{StaticResource Hint}" TextAlignment="Center" Margin="0,4,0,12" />
             <Button Content="Import media…" HorizontalAlignment="Center" Click="ImportClick" />
         </StackPanel>
+        <local:EffectsPanel x:Name="Effects" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed" Background="{DynamicResource PanelBrush}" />
     </Grid>
 </UserControl>

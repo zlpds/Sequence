@@ -101,6 +101,7 @@ public static class Program
         {
             CheckResize(Window, Editor);
             CheckRotate(Window, Editor);
+            CheckEffectsLibrary(Window, Editor, Path.ChangeExtension(Arguments[0], ".effects-library.png"));
             CheckCrashWindow(Window, Path.ChangeExtension(Arguments[0], ".crash.png"));
             CheckWelcome(Window, Path.ChangeExtension(Arguments[0], ".welcome.png"));
             Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
@@ -292,6 +293,29 @@ public static class Program
         Layer Drawn = RenderPlan.At(Editor.Project, Editor.PlayheadSeconds).First(Item => Item.Clip == Title);
         Check(Math.Abs(Drawn.Rotation - 90) < 1, $"A rotated title should be drawn rotated, got {Drawn.Rotation}");
         Title.Rotation = 0;
+    }
+
+    private static void CheckEffectsLibrary(MainWindow Window, MainViewModel Editor, string Shot)
+    {
+        Sequence.App.Controls.MediaPoolPanel Pool = Visuals(Window).OfType<Sequence.App.Controls.MediaPoolPanel>().First();
+        ((RadioButton)Pool.FindName("EffectsTab")).IsChecked = true;
+        Pump(300);
+        Render(Window, Shot);
+        List<Sequence.App.Controls.EffectsPanel.Entry> Catalog = Sequence.App.Controls.EffectsPanel.Catalog();
+        Check(Catalog.Any(Item => Item.Group == "Transitions") && Catalog.Any(Item => Item.Effect == "Blur"), "The effects library should list effects and transitions");
+        TimelineClip Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        TimelineClip Sound = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Audio);
+        int Before = Video.Effects.Count;
+        Sequence.App.Controls.EffectsPanel.Apply(Editor, Catalog.First(Item => Item.Effect == "Blur"), [Video, Sound]);
+        Check(Video.Effects.Count == Before + 1 && Sound.Effects.All(Effect => Effect.Kind != "Blur"), "A picture effect from the library should land on picture clips only");
+        Sequence.App.Controls.EffectsPanel.Apply(Editor, Catalog.First(Item => Item.Transition == TransitionKind.Glitch), [Video]);
+        Check(Video.Transition == TransitionKind.Glitch, "A transition from the library should apply to the clip");
+        Editor.Undo();
+        Editor.Undo();
+        TimelineClip Restored = Editor.Project.AllClips.First(Clip => Clip.Id == Video.Id);
+        Check(Restored.Effects.Count == Before && Restored.Transition != TransitionKind.Glitch, "Library edits should undo");
+        ((RadioButton)Pool.FindName("MediaTab")).IsChecked = true;
+        Pump(200);
     }
 
     private static void CheckCrashWindow(MainWindow Window, string Shot)

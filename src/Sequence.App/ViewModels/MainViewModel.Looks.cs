@@ -96,6 +96,32 @@ public sealed partial class MainViewModel
         Status = $"Added {Definition.Name.ToLowerInvariant()} to {Clip.Name}";
     }
 
+    public void ApplyEffect(string Kind, IReadOnlyCollection<TimelineClip> Clips)
+    {
+        if (EffectCatalog.Find(Kind) is not { } Definition)
+        {
+            return;
+        }
+
+        List<TimelineClip> Fits = Clips.Where(Clip => CanEdit(Clip) && Definition.IsAudio == (Clip.Kind == MediaKind.Audio) && (Clip.IsVisual || Clip.Kind is MediaKind.Text or MediaKind.Audio)).ToList();
+        if (Fits.Count == 0)
+        {
+            Status = Clips.Count == 0 ? "Select a clip or drop the effect onto one" : Definition.IsAudio ? $"{Definition.Name} works on audio clips" : $"{Definition.Name} works on pictures and titles";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Clip in Fits)
+            {
+                Clip.Effects.Add(new ClipEffect { Kind = Kind });
+                Clip.NotifyLook();
+            }
+        });
+        RebuildLook();
+        Status = Fits.Count == 1 ? $"Added {Definition.Name.ToLowerInvariant()} to {Fits[0].Name}" : $"Added {Definition.Name.ToLowerInvariant()} to {Fits.Count} clips";
+    }
+
     public void RemoveEffect(ClipEffect Effect)
     {
         if (SelectedClip is not { } Clip || !CanEdit(Clip))
