@@ -47,7 +47,7 @@ You can also resize and rotate things right in the viewer: select an image, vide
 
 Coming from another editor? **File > Import a timeline from Premiere, Resolve or Final Cut** reads FCP7 XML, FCPXML, EDL and OpenTimelineIO. For spoken pieces, **Alt+T** opens the transcript: select the clips, press Transcribe, then delete words to cut them.
 
-Press **Ctrl+Shift+P** to find any command by name, and **Ctrl+Alt+K** to change the keys. If you're coming from Premiere Pro or DaVinci Resolve, the shortcuts window can switch to their layout. The full default list is in [SHORTCUTS.md](SHORTCUTS.md).
+Press **F1** for a sheet with every shortcut on one page, **Ctrl+Shift+P** to find any command by name, and **Ctrl+Alt+K** to change the keys. If you're coming from Premiere Pro or DaVinci Resolve, the shortcuts window can switch to their layout. The full default list is in [SHORTCUTS.md](SHORTCUTS.md).
 
 ## Save
 
@@ -67,7 +67,7 @@ Press **Ctrl+M** or click **Export** at the top right.
 - **Balanced** is the default and suits most uploads.
 - **High quality** and **Smaller file** trade size for quality one way or the other.
 
-Everything else is optional. **Loudness on export** set to -14 LUFS suits YouTube and most streaming sites. Click **Choose where to save** and the export goes into the render queue (File > Render queue). You can keep editing, or even close the project, while it renders.
+Everything else is optional. **Loudness on export** set to -14 LUFS suits YouTube and most streaming sites. Click **Choose where to save** and the export goes into the render queue (File > Render queue). You can keep editing, or even close the project, while it renders. The bottom of the window shows how far along it is and about how long is left.
 
 To export only part of the timeline, mark it with **I** and **O** and use File > Export marked range.
 

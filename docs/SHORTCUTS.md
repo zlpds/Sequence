@@ -48,6 +48,7 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | Shift+F3, Ctrl+Shift+W | Graph editor, scopes |
 | Ctrl+Shift+O, Ctrl+Shift+R, Ctrl+Alt+R | Quick open a video, record a voiceover, record ADR over the marked line |
 | Ctrl+, | Settings |
+| F1 | The keyboard shortcut sheet, with every key on one page |
 
 ## On the timeline
 

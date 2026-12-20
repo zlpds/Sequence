@@ -106,7 +106,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 3. Drag some footage into the media panel, then onto the timeline.
 4. Press **Ctrl+M** to export.
 
-The [quickstart](docs/QUICKSTART.md) walks through a first edit in more detail, and [docs/SHORTCUTS.md](docs/SHORTCUTS.md) lists the default keys. Installed copies check GitHub Releases for updates when they open.
+The [quickstart](docs/QUICKSTART.md) walks through a first edit in more detail, and [docs/SHORTCUTS.md](docs/SHORTCUTS.md) lists the default keys. Press **F1** in Sequence for a one-page [shortcut sheet](docs/images/shortcuts-sequence.png), and see the [wiki](https://github.com/zlpds/Sequence/wiki) for guides with pictures. Installed copies check GitHub Releases for updates when they open.
 
 ## Documentation
 

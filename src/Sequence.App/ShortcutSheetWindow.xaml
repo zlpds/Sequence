@@ -1,0 +1,31 @@
+<Window x:Class="Sequence.App.ShortcutSheetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Keyboard shortcut sheet"
+        Style="{StaticResource AppWindow}"
+        Width="1240"
+        Height="900"
+        MinWidth="640"
+        MinHeight="480"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Height="40" Background="{DynamicResource PanelHeaderBrush}" LastChildFill="False">
+                <TextBlock Text="Keyboard shortcut sheet" Style="{StaticResource PanelTitle}" Margin="16,0" />
+                <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Close" />
+                <Button DockPanel.Dock="Right" Content="Save as image…" Padding="12,0" Height="28" Margin="0,0,8,0" Click="SaveClick" shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        ToolTip="Save the sheet as a PNG to print or keep beside your screen" />
+            </DockPanel>
+            <Viewbox Margin="12" Stretch="Uniform">
+                <ContentControl x:Name="Holder" />
+            </Viewbox>
+        </DockPanel>
+    </Border>
+</Window>

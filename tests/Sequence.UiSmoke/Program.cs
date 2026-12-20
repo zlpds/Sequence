@@ -15,7 +15,7 @@ using Sequence.PluginSdk;
 
 namespace Sequence.UiSmoke;
 
-public static class Program
+public static partial class Program
 {
     [STAThread]
     public static void Main(string[] Arguments)
@@ -31,6 +31,12 @@ public static class Program
         Sequence.App.App Application = new();
         Application.InitializeComponent();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        if (Arguments[0] == "--docs")
+        {
+            MakeDocs(Arguments[1]);
+            return;
+        }
+
         CheckCuts();
         CheckProjectFormat();
         CheckRippleDelete();
@@ -460,6 +466,10 @@ public static class Program
 
     private static void CheckWelcome(MainWindow Window, string Shot)
     {
+        ShortcutSheetWindow Sheet = new(Window.Commands) { Owner = Window };
+        Render(Sheet, Path.ChangeExtension(Shot, ".shortcuts.png"));
+        Check(Visuals(Sheet).OfType<Sequence.App.Controls.ShortcutSheet>().Single().Height > 1000, "The shortcut sheet should lay out the keyboard and every list");
+        Sheet.Close();
         WelcomeWindow Welcome = new(Window.Commands) { Owner = Window };
         Welcome.Show();
         Pump(300);
