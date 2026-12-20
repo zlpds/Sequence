@@ -124,7 +124,7 @@ The [quickstart](docs/QUICKSTART.md) walks through a first edit in more detail, 
 
 ## Building from source
 
-You need Windows 10 or 11 (x64), the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and [Rust](https://rustup.rs). [Inno Setup](https://jrsoftware.org/isinfo.php) is optional and only needed for the installer.
+You need Windows 10 or 11 (x64), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Rust](https://rustup.rs). [Inno Setup](https://jrsoftware.org/isinfo.php) is optional and only needed for the installer.
 
 ```powershell
 git clone https://github.com/zlpds/Sequence.git

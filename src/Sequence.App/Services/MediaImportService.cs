@@ -29,7 +29,7 @@ public sealed class MediaImportService
     private static readonly Dictionary<string, float[]> PeakCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly LinkedList<string> PeakOrder = [];
     private static readonly Dictionary<string, LinkedListNode<string>> PeakNodes = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly object PeakCacheLock = new();
+    private static readonly Lock PeakCacheLock = new();
     private static readonly SemaphoreSlim ProbeWorkers = new(Config.ImportWorkers);
     private static long PeakCacheBytes;
 

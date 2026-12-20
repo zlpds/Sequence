@@ -1,6 +1,6 @@
 # Plugin API
 
-Plugins are .NET 8 class libraries that reference `Sequence.PluginSdk`. Sequence loads every DLL in the `plugins` folder next to `Sequence.exe` when it starts. The current API is **1.6**. New to plugins? [PLUGINS.md](PLUGINS.md) walks through a first one. `samples/RoughCutPlugin` is a complete working plugin to start from, and `samples/DuotonePlugin` shows a shader effect.
+Plugins are .NET 10 class libraries that reference `Sequence.PluginSdk`. Plugins already built for .NET 8 keep loading without a rebuild. Sequence loads every DLL in the `plugins` folder next to `Sequence.exe` when it starts. The current API is **1.6**. New to plugins? [PLUGINS.md](PLUGINS.md) walks through a first one. `samples/RoughCutPlugin` is a complete working plugin to start from, and `samples/DuotonePlugin` shows a shader effect.
 
 ## A minimal plugin
 

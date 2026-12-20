@@ -10,11 +10,11 @@ namespace Sequence.App.Engine;
 
 internal static unsafe class Gpu
 {
-    private static readonly object StartGate = new();
+    private static readonly Lock StartGate = new();
     private static bool Tried;
     private static long ReadbackCount;
 
-    public static readonly object Gate = new();
+    public static readonly Lock Gate = new();
 
     public static ID3D11Device Device { get; private set; } = null!;
     public static ID3D11DeviceContext Context { get; private set; } = null!;

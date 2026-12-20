@@ -4,9 +4,6 @@ namespace Sequence.App.Services;
 
 public sealed class BuiltIn(string Id, string Name, string Description, Func<bool> Present, Func<long> Bytes, Func<bool> Available) : ObservableObject
 {
-    private bool BusyValue;
-    private string StatusValue = "";
-
     public string Id { get; } = Id;
     public string Name { get; } = Name;
     public string Description { get; } = Description;
@@ -17,15 +14,15 @@ public sealed class BuiltIn(string Id, string Name, string Description, Func<boo
 
     public bool Busy
     {
-        get => BusyValue;
-        set => SetField(ref BusyValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public string Status
     {
-        get => StatusValue;
-        set => SetField(ref StatusValue, value);
-    }
+        get;
+        set => SetField(ref field, value);
+    } = "";
 
     public void Refresh()
     {

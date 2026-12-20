@@ -7,14 +7,12 @@ public sealed record AngleCell(int Number, string Name, double X, double Y, doub
 
 public sealed partial class MainViewModel
 {
-    private bool MulticamViewValue;
-
     public bool MulticamView
     {
-        get => MulticamViewValue;
+        get;
         set
         {
-            if (SetField(ref MulticamViewValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(AngleCells));
             }
@@ -83,7 +81,7 @@ public sealed partial class MainViewModel
         }
 
         List<TimelineClip> Pictures = Chosen.Where(Clip => Clip.Kind == MediaKind.Video).OrderBy(Clip => VideoTracks.ToList().IndexOf(TrackOf(Clip))).ThenBy(Clip => Clip.Start).ToList();
-        List<TimelineClip> Sounds = [.. Pictures.Select(Picture => Chosen.FirstOrDefault(Clip => Clip.Kind == MediaKind.Audio && Clip.IsLinked && Clip.LinkId == Picture.LinkId)),
+        List<TimelineClip?> Sounds = [.. Pictures.Select(Picture => Chosen.FirstOrDefault(Clip => Clip.Kind == MediaKind.Audio && Clip.IsLinked && Clip.LinkId == Picture.LinkId)),
             .. Chosen.Where(Clip => Clip.Kind == MediaKind.Audio && !Pictures.Any(Picture => Picture.IsLinked && Picture.LinkId == Clip.LinkId))];
         List<TimelineClip> Everything = [.. Pictures, .. Sounds.OfType<TimelineClip>()];
         double From = Everything.Min(Clip => Clip.Start);

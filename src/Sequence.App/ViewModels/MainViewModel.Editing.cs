@@ -30,8 +30,6 @@ public sealed partial class MainViewModel
     private readonly List<PropertyKeyframe> CopiedKeyframes = [];
     private TimelineClip? Watched;
     private bool Syncing;
-    private bool MagneticValue;
-    private bool SourceModeValue;
     private double SourcePlayheadValue;
 
     public IReadOnlyCollection<TimelineClip> Selection => SelectionSet;
@@ -44,10 +42,10 @@ public sealed partial class MainViewModel
 
     public bool Magnetic
     {
-        get => MagneticValue;
+        get;
         set
         {
-            if (SetField(ref MagneticValue, value))
+            if (SetField(ref field, value))
             {
                 Status = value ? "Magnetic timeline on: deleting, trimming and moving close gaps" : "Magnetic timeline off";
             }
@@ -56,10 +54,10 @@ public sealed partial class MainViewModel
 
     public bool SourceMode
     {
-        get => SourceModeValue;
+        get;
         set
         {
-            if (SetField(ref SourceModeValue, value))
+            if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(ViewerTime));
                 OnPropertyChanged(nameof(ViewerDuration));
@@ -1058,14 +1056,12 @@ public sealed partial class MainViewModel
         Status = $"{DynamicTrimLabel}: moved the cut {Timecode.Short(Math.Abs(Delta))} {(Delta > 0 ? "later" : "earlier")}";
     }
 
-    private bool LoopValue;
-
     public bool Loop
     {
-        get => LoopValue;
+        get;
         set
         {
-            if (SetField(ref LoopValue, value))
+            if (SetField(ref field, value))
             {
                 Status = value ? HasRange ? "Looping the marked range" : "Looping the whole timeline" : "Loop off";
             }

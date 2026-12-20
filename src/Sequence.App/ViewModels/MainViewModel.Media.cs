@@ -11,7 +11,6 @@ public sealed partial class MainViewModel
     private string CurrentBinValue = "";
     private string MediaSortValue = "";
     private bool MediaDescendingValue;
-    private bool MediaAsListValue;
 
     public string CurrentBin
     {
@@ -37,8 +36,8 @@ public sealed partial class MainViewModel
 
     public bool MediaAsList
     {
-        get => MediaAsListValue;
-        set => SetField(ref MediaAsListValue, value);
+        get;
+        set => SetField(ref field, value);
     }
 
     public string MediaSort => MediaSortValue;
