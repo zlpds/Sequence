@@ -26,6 +26,13 @@ internal static class SpeechChecks
         List<Cue> Lines = Transcriber.Lines(Words);
         Check(Lines.Select(Line => Line.Text).SequenceEqual(["Welcome to the edit.", "Um,", "The light was perfect."]), $"Captions should break at sentences and pauses, got {string.Join(" | ", Lines.Select(Line => Line.Text))}");
 
+        Check(Captions.Clip(Lines[2], false).WordTimes.Zip([0, 0.3, 0.8, 1.2]).All(Pair => Near(Pair.First, Pair.Second)), "Captions made from speech should know when each of their words is said");
+        Check(Editor.SaidAt(Voice, "LIGHT was") is { } Found && Near(Found, 6.3) && Editor.SaidAt(Voice, "elephant") is null, "Searching for spoken words should find where in the clip they're said");
+        Editor.SearchText = "light was";
+        Editor.SelectedAsset = Voice;
+        Check(Near(Editor.SourcePlayhead, 6.3), "Opening a clip found by what's said in it should cue the source viewer to those words");
+        Editor.SearchText = "";
+
         Editor.CaptionSpeech();
         Check(Editor.Project.Tracks.Single(Track => Track.IsCaptions).Clips.Count == 3, "Make captions should add a caption track with a clip per line");
         Editor.Undo();

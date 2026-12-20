@@ -97,13 +97,38 @@ internal static class ImageLoader
         RenderTargetBitmap Bitmap = new(Width, Height, 96, 96, PixelFormats.Pbgra32);
         Bitmap.Render(Card);
         List<Rect> Units = [];
-        if (Clip.HasTextMotion && Card.ContentTemplate?.FindName("Words", Card) is Controls.OutlinedText Words)
+        List<Rect> Spoken = [];
+        if (Card.ContentTemplate?.FindName("Words", Card) is Controls.OutlinedText Words)
         {
             GeneralTransform Place = Words.TransformToAncestor(Card);
-            Units = Words.Units(Clip.TextRevealUnit).Select(Place.TransformBounds).ToList();
+            Units = Clip.HasTextMotion ? Words.Units(Clip.TextRevealUnit).Select(Place.TransformBounds).ToList() : [];
+            Spoken = Clip.TextKaraoke ? Words.Units(TextUnit.Word).Select(Place.TransformBounds).ToList() : [];
         }
 
-        return Upload(Bitmap, Units);
+        GpuFrame? Lit = null;
+        if (Spoken.Count > 0)
+        {
+            TimelineClip Highlight = Opaque(Clip);
+            (Highlight.TextColor, Highlight.TextGradient, Highlight.TextBackgroundOpacity, Highlight.TextKaraoke) = (Clip.TextHighlightColor, false, 0, false);
+            Lit = Upload(Render(Highlight, Width, Height));
+        }
+
+        return Upload(Bitmap, Units, Spoken, Lit);
+    }
+
+    private static RenderTargetBitmap Render(TimelineClip Clip, int Width, int Height)
+    {
+        ContentPresenter Card = new()
+        {
+            Content = Clip,
+            ContentTemplate = Application.Current?.Dispatcher.CheckAccess() == true && Application.Current.TryFindResource("TextCardTemplate") is DataTemplate Shared ? Shared : CardTemplate.Value
+        };
+        Card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Card.Arrange(new Rect(0, 0, Width, Height));
+        Card.UpdateLayout();
+        RenderTargetBitmap Bitmap = new(Width, Height, 96, 96, PixelFormats.Pbgra32);
+        Bitmap.Render(Card);
+        return Bitmap;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TimelineClip, Tuple<int, string>> Keys = [];
@@ -123,7 +148,7 @@ internal static class ImageLoader
     private static string BuildKey(TimelineClip Clip) => string.Join('|', Clip.Text, Clip.FontFamily, Clip.FontSize, Clip.TextColor, Clip.TextBold, Clip.TextItalic,
         Clip.TextAlignment, Clip.TextBackground, Clip.TextBackgroundColor, Clip.TextBackgroundOpacity, Clip.TextPadding, Clip.TextOutline, Clip.Outline,
         Clip.TextTracking, Clip.TextLineSpacing, Clip.TextKerning, Clip.TextGradient, Clip.TextColor2, Clip.TextGradientAngle, Clip.TextOutlineColor, Clip.TextStroke2, Clip.TextStroke2Color,
-        Clip.TextShadow, Clip.TextShadowColor, Clip.TextShadowOpacity, Clip.TextShadowBlur, Clip.TextShadowDistance, Clip.TextShadowAngle, Clip.HasTextMotion ? Clip.TextRevealUnit.ToString() : "");
+        Clip.TextShadow, Clip.TextShadowColor, Clip.TextShadowOpacity, Clip.TextShadowBlur, Clip.TextShadowDistance, Clip.TextShadowAngle, Clip.HasTextMotion ? Clip.TextRevealUnit.ToString() : "", Clip.TextKaraoke ? Clip.TextHighlightColor : "");
 
     private static TimelineClip Opaque(TimelineClip Clip)
     {
@@ -132,7 +157,7 @@ internal static class ImageLoader
         return Copy;
     }
 
-    private static unsafe GpuFrame Upload(BitmapSource Source, IReadOnlyList<Rect>? Units = null)
+    private static unsafe GpuFrame Upload(BitmapSource Source, IReadOnlyList<Rect>? Units = null, IReadOnlyList<Rect>? Words = null, GpuFrame? Spotlight = null)
     {
         int Width = Source.PixelWidth;
         int Height = Source.PixelHeight;
@@ -144,7 +169,7 @@ internal static class ImageLoader
             ID3D11Texture2D Texture = Gpu.Device.CreateTexture2D(
                 new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.ShaderResource, ResourceUsage.Immutable),
                 [new SubresourceData(Pixels, (uint)Width * 4)]);
-            return new GpuFrame(Texture, Width, Height, ColorMatrix.Identity) { IsFirst = true, IsLast = true, Units = Units ?? [] };
+            return new GpuFrame(Texture, Width, Height, ColorMatrix.Identity) { IsFirst = true, IsLast = true, Units = Units ?? [], Words = Words ?? [], Spotlight = Spotlight };
         }
         finally
         {

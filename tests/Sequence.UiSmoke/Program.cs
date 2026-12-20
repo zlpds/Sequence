@@ -616,12 +616,46 @@ public static partial class Program
         List<TimelineClip> Captioned = [.. Editor.Project.Tracks.Where(Track => Track.IsCaptions).SelectMany(Track => Track.Clips)];
         Check(Captioned.Count(Caption => Caption.Text == "Welcome to the harbor.") == 1 && Captioned.Count(Caption => Caption.Text == "It's early.") == 1 && Captioned.All(Caption => Caption.Text != "Welcome to the harbour."),
             $"Edited lines should become captions, and adding them again should replace them, got {string.Join(" | ", Captioned.Select(Caption => Caption.Text))}");
+        ((TextBox)Words.FindName("Find")).Text = "early";
+        Pump(50);
+        Check(System.Windows.Data.CollectionViewSource.GetDefaultView(Words.Lines).Cast<object>().Count() == 1, "Searching the transcript should show only the lines with those words");
+        ((TextBox)Words.FindName("Find")).Text = "";
+        ((CheckBox)Words.FindName("Karaoke")).IsChecked = true;
+        Call(Words, "CaptionsClick", Words, new RoutedEventArgs());
+        TimelineClip Sung = Editor.Project.Tracks.Where(Track => Track.IsCaptions).SelectMany(Track => Track.Clips).Single(Caption => Caption.Text == "It's early.");
+        Check(Sung.TextKaraoke && Sung.WordTimes.Count == 2 && Math.Abs(Sung.WordTimes[1] - 0.4) < 0.01, $"Captions added with Highlight each word should be karaoke captions that know their word timing, got {string.Join(", ", Sung.WordTimes)}");
         Pump(200);
         Render(Words, Path.ChangeExtension(Shot, ".transcript-lines.png"));
         ((RadioButton)Words.FindName("TextTab")).IsChecked = true;
         Pump(100);
         Check(((TextBox)Words.FindName("Words")).Text.Contains("Welcome to the harbour.", StringComparison.Ordinal), "Edit by text should show the words on this timeline");
         Words.Close();
+
+        Editor.Select([Sung], Sung);
+        TextToSpeechWindow Speaker = new(Editor, Path.GetDirectoryName(Shot)!) { Owner = Window };
+        Render(Speaker, Path.ChangeExtension(Shot, ".speech.png"));
+        TextBox Said = (TextBox)Speaker.FindName("Words");
+        Check(Said.Text == "It's early." && Said.IsReadOnly, $"Text to speech should offer to read the selected caption, got {Said.Text}");
+        if (((ComboBox)Speaker.FindName("Voice")).Items.Count > 0)
+        {
+            int Tracks = Editor.Project.Tracks.Count;
+            Call(Speaker, "AddClick", Speaker, new RoutedEventArgs());
+            for (int Wait = 0; Wait < 100 && Editor.Project.Tracks.Count == Tracks; Wait++)
+            {
+                Pump(100);
+            }
+
+            TimelineClip? Voice = Editor.Project.Tracks.LastOrDefault(Track => Track.Kind == TrackKind.Audio)?.Clips.FirstOrDefault();
+            Check(Voice is not null && Math.Abs(Voice.Start - Sung.Start) < 0.01 && Voice.Duration > 0.3, $"Reading a caption aloud should put the voice under it on a new track: {Editor.Status}");
+            Editor.Undo();
+            Editor.Undo();
+        }
+        else
+        {
+            Speaker.Close();
+        }
+
+        Editor.Undo();
         Editor.Undo();
         Editor.Undo();
     }

@@ -1307,6 +1307,7 @@ public sealed class TimelineClip : ObservableObject
             else
             {
                 OutPoint -= TimelineSeconds;
+                WordTimes = [.. WordTimes.Select(Time => Time - TimelineSeconds)];
             }
 
             return;
@@ -1663,6 +1664,36 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref field, value);
     } = 315;
 
+    public bool TextKaraoke
+    {
+        get;
+        set => SetField(ref field, value);
+    }
+
+    public string TextHighlightColor
+    {
+        get;
+        set => SetField(ref field, value);
+    } = "#FFE14D";
+
+    public List<double> WordTimes { get; set; } = [];
+
+    public int? SpokenWord(int Count, double Local)
+    {
+        if (Count == 0 || Local < 0)
+        {
+            return null;
+        }
+
+        if (WordTimes.Count != Count)
+        {
+            return Math.Min(Count - 1, (int)(Local / Math.Max(Duration, 1e-6) * Count));
+        }
+
+        int Index = WordTimes.FindLastIndex(Time => Time <= Local);
+        return Index < 0 ? null : Index;
+    }
+
     public TextReveal TextReveal
     {
         get;
@@ -1735,6 +1766,7 @@ public sealed class TimelineClip : ObservableObject
         Copy.Masks = new ObservableCollection<ClipMask>(Masks.Select(Mask => Mask.Copy()));
         Copy.Shape = Shape?.Copy();
         Copy.Expressions = new Dictionary<string, string>(Expressions);
+        Copy.WordTimes = [.. WordTimes];
         Copy.ClearHandlers();
         return Copy;
     }

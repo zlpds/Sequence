@@ -516,6 +516,32 @@
                         </Grid>
 </StackPanel>
 </Expander>
+<Expander Style="{StaticResource Fold}" Visibility="{Binding IsTextSelected, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Karaoke">
+<Expander.Header><DockPanel><CheckBox DockPanel.Dock="Right" IsChecked="{Binding SelectedClip.TextKaraoke}" Margin="8,0,0,0" ToolTip="Light up each word as it's said" AutomationProperties.Name="Karaoke" /><TextBlock Text="Karaoke" /></DockPanel></Expander.Header>
+<StackPanel>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Color" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding TextColors}" Tag="TextHighlightColor">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="{Binding}" Tag="{Binding}" ToolTip="{Binding}" Click="TextSwatchClick" AutomationProperties.Name="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,2"
+                                   Text="Captions made from speech light up each word when it's said. Other titles step through their words evenly." />
+</StackPanel>
+</Expander>
 <Expander Style="{StaticResource Fold}" Visibility="{Binding IsTextSelected, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Background box">
 <Expander.Header><DockPanel><CheckBox DockPanel.Dock="Right" IsChecked="{Binding SelectedClip.TextBackground}" Margin="8,0,0,0" ToolTip="Turn the box on or off" AutomationProperties.Name="Background box" /><TextBlock Text="Background box" /></DockPanel></Expander.Header>
 <StackPanel>

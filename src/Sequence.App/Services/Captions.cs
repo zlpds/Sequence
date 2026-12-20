@@ -5,7 +5,7 @@ using Sequence.App.Models;
 
 namespace Sequence.App.Services;
 
-public sealed record Cue(double Start, double End, string Text);
+public sealed record Cue(double Start, double End, string Text, IReadOnlyList<double>? Words = null);
 
 public static partial class Captions
 {
@@ -161,7 +161,8 @@ public static partial class Captions
         TextBackground = true,
         TextBackgroundOpacity = 0.7,
         TextPadding = 12,
-        PositionY = Portrait ? 0.74 : 0.88
+        PositionY = Portrait ? 0.74 : 0.88,
+        WordTimes = Cue.Words?.Select(Time => Math.Max(0, Time - Cue.Start)).ToList() ?? []
     };
 
     public static ProjectState WithoutCaptions(ProjectState Project)

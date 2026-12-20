@@ -371,6 +371,15 @@ internal sealed partial class Compositor : IDisposable
         {
             Draw(Picture.Of(Next), Destination, Alpha * Layer.BlendWeight, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
         }
+
+        if (Frame.Spotlight is { } Lit && Layer.Clip.SpokenWord(Frame.Words.Count, Layer.Local) is int Word)
+        {
+            Rect Whole = Bounds(Layer, Frame);
+            Rect Unit = Frame.Words[Word];
+            Rect Piece = new(Whole.X + Unit.X * Layer.Scale, Whole.Y + Unit.Y * Layer.Scale, Unit.Width * Layer.Scale, Unit.Height * Layer.Scale);
+            Pivot ??= new System.Windows.Point((Whole.X + Whole.Width / 2) * Canvas.ScaleX, (Whole.Y + Whole.Height / 2) * Canvas.ScaleY);
+            Draw(Picture.Part(Lit, Unit), Scale(Piece, Canvas.ScaleX, Canvas.ScaleY), Alpha, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
+        }
     }
 
     public void Split(ID3D11ShaderResourceView Canvas, ID3D11RenderTargetView Luma, ID3D11RenderTargetView Chroma, int Width, int Height, string Matrix, int Bits)

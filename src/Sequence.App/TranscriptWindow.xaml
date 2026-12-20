@@ -29,6 +29,8 @@
                           ToolTip="Fast downloads once without asking. Larger models are more accurate and ask before downloading." />
                 <TextBlock Text="Language" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="12,0,6,0" />
                 <ComboBox x:Name="Spoken" Width="110" AutomationProperties.Name="Spoken language" />
+                <CheckBox x:Name="English" Content="Translate to English" VerticalAlignment="Center" Margin="12,0,0,0"
+                          ToolTip="Writes the speech down in English, whatever language is spoken. The speech model can only translate into English. Transcribing again without this brings the original words back." />
                 <Button x:Name="Cancel" DockPanel.Dock="Right" Content="Stop" Padding="12,0" Visibility="Collapsed" Click="CancelClick" />
                 <Button x:Name="Listen" DockPanel.Dock="Right" Content="Transcribe selected clips" Style="{StaticResource AccentButton}" Padding="12,0" Click="TranscribeClick"
                         ToolTip="Turns the speech in the selected clips into text. Only the parts of the clips on the timeline are used, and only the marked range if there is one. It runs on this computer; nothing is uploaded." />
@@ -64,6 +66,23 @@
                     </StackPanel>
                 </Border>
                 <TextBlock DockPanel.Dock="Right" Text="Show" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <Grid Width="170" Margin="10,0,0,0">
+                    <TextBox x:Name="Find" Padding="26,0,6,0" VerticalContentAlignment="Center" AutomationProperties.Name="Find in the transcript"
+                             ToolTip="Shows only the lines with these words. Press Enter to jump to the next place they're said." TextChanged="FindChanged" KeyDown="FindKeyDown" />
+                    <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" Foreground="{DynamicResource TextDimBrush}" IsHitTestVisible="False" />
+                    <TextBlock Text="Find words" Foreground="{DynamicResource TextDimBrush}" Margin="27,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=Find}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
             </DockPanel>
 
             <TextBlock x:Name="Help" DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="12,0,12,10" TextWrapping="Wrap" />
@@ -74,6 +93,8 @@
                 <TextBlock Text="s" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="4,0,0,0" />
                 <Button x:Name="AddCaptions" DockPanel.Dock="Right" Content="Add to video as captions" Style="{StaticResource AccentButton}" Padding="12,0" Click="CaptionsClick"
                         ToolTip="Puts these lines on a caption track, timed to the speech. Captions already in the same stretch are replaced." />
+                <CheckBox x:Name="Karaoke" DockPanel.Dock="Right" Content="Highlight each word" VerticalAlignment="Center" Margin="0,0,12,0"
+                          ToolTip="Lights up each word in the captions as it's said. Change the colour or turn it off later in the inspector, under Karaoke." />
             </DockPanel>
 
             <Grid Margin="12,0,12,8">

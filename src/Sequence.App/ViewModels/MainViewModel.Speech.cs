@@ -31,6 +31,30 @@ public sealed partial class MainViewModel
         return [.. Words.Where(Word => Word.End > From && Word.Start < To).OrderBy(Word => Word.Start)];
     }
 
+    public double? SaidAt(MediaAsset? Asset, string Phrase)
+    {
+        if (Asset is not { Kind: MediaKind.Audio or MediaKind.Video } || Phrase.Trim().Length < 2)
+        {
+            return null;
+        }
+
+        if (!Heard.TryGetValue(Asset, out List<SpokenWord>? Known))
+        {
+            Heard[Asset] = Known = Transcriber.Load(Asset);
+        }
+
+        System.Text.StringBuilder Text = new();
+        List<int> Starts = [];
+        foreach (SpokenWord Word in Known)
+        {
+            Starts.Add(Text.Length);
+            Text.Append(Word.Text).Append(' ');
+        }
+
+        int At = Text.ToString().IndexOf(Phrase.Trim(), StringComparison.OrdinalIgnoreCase);
+        return At < 0 ? null : Known[Starts.FindLastIndex(Start => Start <= At)].Start;
+    }
+
     public (double From, double To) SpeechRange => (Project.RangeIn ?? 0, Project.RangeOut ?? double.MaxValue);
 
     public List<TimelineClip> SpeechClips() =>
@@ -61,7 +85,7 @@ public sealed partial class MainViewModel
         return Targets;
     }
 
-    public async Task<int> TranscribeAsync(SpeechModel Model, string Language, IProgress<SpeechStep> Progress, CancellationToken Cancellation)
+    public async Task<int> TranscribeAsync(SpeechModel Model, string Language, IProgress<SpeechStep> Progress, CancellationToken Cancellation, bool English = false)
     {
         List<(MediaAsset Asset, double From, double To)> Targets = SpeechTargets();
         if (Targets.Count == 0)
@@ -78,7 +102,7 @@ public sealed partial class MainViewModel
             int Done = Index;
             string Label = Targets.Count == 1 ? Asset.Name : $"{Asset.Name} ({Index + 1} of {Targets.Count})";
             Progress<SpeechStep> Overall = new(Step => Progress.Report(Step with { Fraction = Step.Fraction < 0 ? -1 : (Done + Step.Fraction) / Targets.Count }));
-            Words += await Transcriber.TranscribeAsync(Asset, From, To, Model, Language, Overall, Cancellation, Label);
+            Words += await Transcriber.TranscribeAsync(Asset, From, To, Model, Language, Overall, Cancellation, Label, English);
             Heard.Remove(Asset);
         }
 
@@ -101,7 +125,7 @@ public sealed partial class MainViewModel
         });
     }
 
-    public void CaptionLines(IReadOnlyList<Cue> Cues)
+    public void CaptionLines(IReadOnlyList<Cue> Cues, bool Karaoke = false)
     {
         List<Cue> Kept = [.. Cues.Where(Cue => Cue.Text.Trim().Length > 0 && Cue.End > Cue.Start)];
         if (Kept.Count == 0)
@@ -125,7 +149,9 @@ public sealed partial class MainViewModel
 
             foreach (Cue Cue in Kept)
             {
-                Captions.Clips.Add(Services.Captions.Clip(Cue with { Text = Cue.Text.Trim() }, Project.IsPortrait));
+                TimelineClip Line = Services.Captions.Clip(Cue with { Text = Cue.Text.Trim() }, Project.IsPortrait);
+                Line.TextKaraoke = Karaoke;
+                Captions.Clips.Add(Line);
             }
         });
         Status = Replaced > 0 ? $"Replaced {Replaced} captions with {Kept.Count} from the transcript" : $"Added {Kept.Count} captions from the transcript. Edit any of them like a title.";

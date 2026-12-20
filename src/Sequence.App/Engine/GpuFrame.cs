@@ -42,6 +42,8 @@ internal sealed class GpuFrame : IDisposable
     public int Rotation { get; init; }
     public bool IsFirst { get; init; }
     public IReadOnlyList<System.Windows.Rect> Units { get; init; } = [];
+    public IReadOnlyList<System.Windows.Rect> Words { get; init; } = [];
+    public GpuFrame? Spotlight { get; init; }
     public int Transfer { get; init; }
     public bool Wide { get; init; }
     public bool IsLast { get; set; }
@@ -51,6 +53,7 @@ internal sealed class GpuFrame : IDisposable
 
     public void Dispose()
     {
+        Spotlight?.Dispose();
         Plane1?.Dispose();
         Plane0.Dispose();
         Texture.Dispose();

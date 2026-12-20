@@ -62,7 +62,8 @@ public sealed partial class MainViewModel
         return SearchText.Length == 0
             ? Asset.Bin == CurrentBin
             : Asset.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase) || Asset.Notes.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
-                || Asset.Bin.Contains(SearchText, StringComparison.OrdinalIgnoreCase) || Asset.Label.Equals(SearchText, StringComparison.OrdinalIgnoreCase);
+                || Asset.Bin.Contains(SearchText, StringComparison.OrdinalIgnoreCase) || Asset.Label.Equals(SearchText, StringComparison.OrdinalIgnoreCase)
+                || SaidAt(Asset, SearchText) is not null;
     }
 
     private void RefreshBins()

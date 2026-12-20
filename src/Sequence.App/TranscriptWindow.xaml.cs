@@ -47,6 +47,7 @@ public partial class TranscriptWindow : Window
         this.ViewModel = ViewModel;
         DataContext = ViewModel;
         LineList.ItemsSource = Lines;
+        System.Windows.Data.CollectionViewSource.GetDefaultView(Lines).Filter = Item => Find.Text.Trim().Length == 0 || ((TranscriptLine)Item).Text.Contains(Find.Text.Trim(), StringComparison.OrdinalIgnoreCase);
         Model.ItemsSource = Config.SpeechModels;
         Model.SelectedIndex = 0;
         Spoken.ItemsSource = Config.SpeechLanguages;
@@ -152,6 +153,32 @@ public partial class TranscriptWindow : Window
         Fill();
     }
 
+    private void FindChanged(object Sender, TextChangedEventArgs Event) => System.Windows.Data.CollectionViewSource.GetDefaultView(Lines).Refresh();
+
+    private void FindKeyDown(object Sender, KeyEventArgs Event)
+    {
+        string Wanted = Find.Text.Trim();
+        if (Event.Key != Key.Enter || Wanted.Length == 0)
+        {
+            return;
+        }
+
+        Event.Handled = true;
+        int From = Words.SelectionLength > 0 ? Words.SelectionStart + 1 : Words.CaretIndex;
+        int At = Words.Text.IndexOf(Wanted, Math.Min(From, Words.Text.Length), StringComparison.OrdinalIgnoreCase) is >= 0 and var Next ? Next : Words.Text.IndexOf(Wanted, StringComparison.OrdinalIgnoreCase);
+        if (At < 0)
+        {
+            ViewModel.Status = $"\u201c{Wanted}\u201d isn't in the transcript";
+            return;
+        }
+
+        Words.Select(At, Wanted.Length);
+        if (Spans.LastOrDefault(Span => Span.From <= At) is { Word: { } Word })
+        {
+            ViewModel.PlayheadSeconds = Word.Start;
+        }
+    }
+
     private void ScopeChanged(object Sender, RoutedEventArgs Event)
     {
         if (IsLoaded)
@@ -238,7 +265,7 @@ public partial class TranscriptWindow : Window
 
     private void CaptionsClick(object Sender, RoutedEventArgs Event)
     {
-        ViewModel.CaptionLines([.. Lines.Select(Line => Line.Heard with { Text = Line.Text })]);
+        ViewModel.CaptionLines([.. Lines.Select(Line => Line.Heard with { Text = Line.Text })], Karaoke.IsChecked == true);
         Tell("\uE73E", ViewModel.Status, -2);
     }
 
@@ -272,7 +299,7 @@ public partial class TranscriptWindow : Window
         Running = new CancellationTokenSource();
         Listen.Visibility = Visibility.Collapsed;
         Cancel.Visibility = Visibility.Visible;
-        Model.IsEnabled = Spoken.IsEnabled = false;
+        Model.IsEnabled = Spoken.IsEnabled = English.IsEnabled = false;
         Stopwatch Clock = Stopwatch.StartNew();
         Tell("\uE916", "Getting ready…", -1);
         StepLeft.Text = "";
@@ -284,7 +311,7 @@ public partial class TranscriptWindow : Window
         });
         try
         {
-            int Count = await ViewModel.TranscribeAsync(Chosen, ((SpeechLanguage)Spoken.SelectedItem).Code, Report, Running.Token);
+            int Count = await ViewModel.TranscribeAsync(Chosen, ((SpeechLanguage)Spoken.SelectedItem).Code, Report, Running.Token, English.IsChecked == true);
             Scope = Clips;
             ScopeRange = ViewModel.SpeechRange;
             ScopeClips.IsEnabled = true;
@@ -308,7 +335,7 @@ public partial class TranscriptWindow : Window
             StepLeft.Text = "";
             Listen.Visibility = Visibility.Visible;
             Cancel.Visibility = Visibility.Collapsed;
-            Model.IsEnabled = Spoken.IsEnabled = true;
+            Model.IsEnabled = Spoken.IsEnabled = English.IsEnabled = true;
         }
     }
 

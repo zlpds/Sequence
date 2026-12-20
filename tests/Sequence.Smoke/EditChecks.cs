@@ -19,8 +19,34 @@ internal static class EditChecks
             && new Track { Name = "V", Kind = TrackKind.Video }.LongName == "V", "Tracks with their own names should show those names in full");
         Keyframes();
         SharedEdits();
+        Repairs();
         ExportGraph();
         Nesting();
+    }
+
+    private static void Repairs()
+    {
+        MainViewModel Editor = Timeline((0, 0, 10));
+        Editor.RemoveRange(4, 5, true);
+        List<IGrouping<Guid, TimelineClip>> Pairs = [.. Editor.Project.AllClips.GroupBy(Clip => Clip.LinkId)];
+        Check(Pairs.Count == 2 && Pairs.All(Pair => Pair.Key != Guid.Empty && Pair.Count() == 2 && Pair.Select(Clip => Clip.Kind).Distinct().Count() == 2),
+            "Cutting a stretch out of linked clips should leave each piece of picture linked to its own sound");
+
+        TimelineClip Long = new() { Start = 0, OutPoint = 10 };
+        TimelineClip Short = new() { Start = 0, OutPoint = 5 };
+        List<(double From, double To)> Shared = MainViewModel.SharedSilences([(Long, [(2, 4), (6, 8)]), (Short, [(1, 3)])]);
+        Check(Shared.SequenceEqual([(2.0, 3.0), (6.0, 8.0)]), $"A silence should only count where every clip playing at that moment is quiet, got {string.Join(", ", Shared)}");
+
+        double[] Flicker = [.. Enumerable.Range(0, 30).Select(Index => Index % 2 == 0 ? 100.0 : 120.0)];
+        double[] Gains = MainViewModel.SteadyGains(Flicker, 3);
+        double[] Evened = [.. Flicker.Zip(Gains, (Level, Gain) => Level * Gain)];
+        Check(Evened.Skip(3).SkipLast(3).Max() - Evened.Skip(3).SkipLast(3).Min() < 3, $"Deflicker should even out brightness that jumps every frame, still spread {Evened.Max() - Evened.Min():0.0}");
+
+        TimelineClip Sung = new() { Kind = MediaKind.Text, Text = "one two three", OutPoint = 3, WordTimes = [0, 1, 2.5] };
+        Check(Sung.SpokenWord(3, 0.5) == 0 && Sung.SpokenWord(3, 1.2) == 1 && Sung.SpokenWord(3, 2.6) == 2 && Sung.SpokenWord(4, 2.9) == 3 && Sung.Clone().WordTimes is [0, 1, 2.5],
+            "Karaoke should light the word being said, or step evenly when the words were edited");
+        TimelineClip Later = MainViewModel.SplitClip(Sung, 1.5);
+        Check(Later.SpokenWord(3, 0.1) == 1 && Later.SpokenWord(3, 1.1) == 2 && Sung.SpokenWord(3, 1.2) == 1, "Splitting a karaoke caption should keep each half lighting the right words");
     }
 
     private static void Nesting()

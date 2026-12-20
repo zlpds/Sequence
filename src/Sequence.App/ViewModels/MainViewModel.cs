@@ -115,7 +115,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (SetField(ref field, value))
             {
-                SourcePlayheadValue = value?.MarkIn ?? 0;
+                SourcePlayheadValue = SaidAt(value, SearchText) ?? value?.MarkIn ?? 0;
                 OnPropertyChanged(nameof(SourceAsset));
                 OnPropertyChanged(nameof(SourceRangeLabel));
                 OnPropertyChanged(nameof(ViewerDuration));

@@ -61,6 +61,16 @@ internal static class TextChecks
         Styled.TextStroke2 = 4;
         Check(Hash(await Render(Canvas(Styled), 1)) != Hash(await Render(Canvas(Words("Shadow")), 1)), "Shadows, gradients and a second stroke should change the title");
 
+        TimelineClip Sung = Words("one two");
+        Sung.TextKaraoke = true;
+        Sung.TextHighlightColor = "#FF0000";
+        Sung.WordTimes = [0, 2];
+        ProjectState Singing = Canvas(Sung);
+        double? First = RedAcross(await Render(Singing, 1), 960);
+        double? Second = RedAcross(await Render(Singing, 3), 960);
+        Sung.TextKaraoke = false;
+        Check(First < 480 && Second > 480 && RedAcross(await Render(Singing, 1), 960) is null, $"Karaoke should colour the first word, then the second, got red around {First:0} then {Second:0}");
+
         string Source = Path.Combine(Folder, "captions.srt");
         File.WriteAllText(Source, "1\n00:00:01,250 --> 00:00:03,040\nHello there\n\n2\n00:00:03,500 --> 00:00:05,999\nTwo lines\nof text\n\n3\n00:01:02,007 --> 00:01:04,000\n<i>Last</i>\n");
         List<Cue> Read = Captions.Read(Source);
@@ -143,6 +153,20 @@ internal static class TextChecks
         Dictionary<TimelineClip, GpuFrame?> Texts = await FfmpegExportService.TextImagesAsync(Project);
         using OffscreenRenderer Renderer = new(Project, Texts);
         return Renderer.RenderOne(Time);
+    }
+
+    private static double? RedAcross(byte[] Pixels, int Width)
+    {
+        List<int> Found = [];
+        for (int Index = 0; Index < Pixels.Length; Index += 4)
+        {
+            if (Pixels[Index + 2] > 200 && Pixels[Index + 1] < 80 && Pixels[Index] < 80)
+            {
+                Found.Add(Index / 4 % Width);
+            }
+        }
+
+        return Found.Count > 50 ? Found.Average() : null;
     }
 
     private static int Lit(byte[] Pixels)

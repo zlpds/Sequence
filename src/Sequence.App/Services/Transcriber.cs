@@ -169,7 +169,7 @@ public static partial class Transcriber
         File.WriteAllText(CacheKey(Asset), JsonSerializer.Serialize(Words));
     }
 
-    public static async Task<int> TranscribeAsync(MediaAsset Asset, double From, double To, SpeechModel Model, string Language, IProgress<SpeechStep> Progress, CancellationToken Cancellation, string? Label = null)
+    public static async Task<int> TranscribeAsync(MediaAsset Asset, double From, double To, SpeechModel Model, string Language, IProgress<SpeechStep> Progress, CancellationToken Cancellation, string? Label = null, bool English = false)
     {
         Label ??= Asset.Name;
         Progress.Report(new SpeechStep($"Reading the sound from {Label}…", 0));
@@ -181,8 +181,8 @@ public static partial class Transcriber
             await RunAsync(Ffmpeg, ["-v", "error", "-y", "-ss", From.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), "-to", To.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
                 "-i", Asset.FilePath, "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", Sound], null, Cancellation);
             int Threads = Math.Max(1, Environment.ProcessorCount / 2);
-            Progress.Report(new SpeechStep($"Listening to {Label}…", 0));
-            await RunAsync(Engine, ["-m", ModelPath(Model), "-f", Sound, "-l", Language, "-ml", "1", "-sow", "-oj", "-of", Output, "-t", Threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "-pp", "-np"],
+            Progress.Report(new SpeechStep(English ? $"Listening to {Label} and translating it to English…" : $"Listening to {Label}…", 0));
+            await RunAsync(Engine, ["-m", ModelPath(Model), "-f", Sound, "-l", Language, "-ml", "1", "-sow", "-oj", "-of", Output, "-t", Threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "-pp", "-np", .. English ? ["-tr"] : Array.Empty<string>()],
                 Line =>
                 {
                     if (Percent().Match(Line) is { Success: true } Found)
@@ -266,7 +266,7 @@ public static partial class Transcriber
                 || ".?!".Contains(Line[^1].Text[^1]));
             if (Break)
             {
-                Cues.Add(new Cue(Line[0].Start, Line[^1].End, string.Join(' ', Line.Select(Item => Item.Text))));
+                Cues.Add(new Cue(Line[0].Start, Line[^1].End, string.Join(' ', Line.Select(Item => Item.Text)), [.. Line.Select(Item => Item.Start)]));
                 Line.Clear();
             }
 
@@ -275,7 +275,7 @@ public static partial class Transcriber
 
         if (Line.Count > 0)
         {
-            Cues.Add(new Cue(Line[0].Start, Line[^1].End, string.Join(' ', Line.Select(Item => Item.Text))));
+            Cues.Add(new Cue(Line[0].Start, Line[^1].End, string.Join(' ', Line.Select(Item => Item.Text)), [.. Line.Select(Item => Item.Start)]));
         }
 
         return Cues;

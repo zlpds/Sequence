@@ -23,7 +23,7 @@ public sealed partial class MainViewModel
         "TextBackgroundColor", "TextBackgroundOpacity", "TextPadding", "TextOutline", "Outline", "Reverse", "FrameBlend", "PreservePitch", "OpticalFlow",
         "VoiceIsolation", "VoiceModel", "DialogueLeveler", "TextColor2", "TextGradient", "TextGradientAngle", "TextKerning", "TextLineSpacing", "TextTracking",
         "TextOutlineColor", "TextStroke2", "TextStroke2Color", "TextShadow", "TextShadowAngle", "TextShadowBlur", "TextShadowColor", "TextShadowDistance",
-        "TextShadowOpacity", "TextReveal", "TextExit", "TextRevealUnit", "TextRevealSeconds"
+        "TextShadowOpacity", "TextReveal", "TextExit", "TextRevealUnit", "TextRevealSeconds", "TextKaraoke", "TextHighlightColor"
     ];
 
     private readonly HashSet<TimelineClip> SelectionSet = [];
