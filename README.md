@@ -57,6 +57,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 - Keyframe anything with a number. Each setting shows whether it's animated and whether the playhead sits on a key, and [ and ] jump between keys
 - Drag, retime and re-ease keyframes right on the timeline, with a row for each animated setting
 - A graph editor that shows several curves at once, with Bézier handles, box select, frame snapping and nine kinds of easing including overshoot, elastic and bounce
+- Resize and rotate images, video and titles by dragging handles in the viewer
 - Parenting, nulls, expressions like `wiggle(2, 0.05)`, motion paths and motion blur
 - Text with tracking, leading, gradient fills, two strokes, shadows and per-character, word or line reveals
 - Shapes, caption tracks (SRT, VTT and ASS in and out) and templates with editable text
@@ -80,6 +81,8 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 ### Projects you won't lose
 
 - Autosave every 30 seconds to a separate copy, with crash recovery that brings back your undo history
+- Errors are caught where possible so you keep working, and a crash report (with your hardware, if you want) goes to GitHub issues in one click, no account needed
+- A ten-second playback test on first launch that tunes preview quality to your computer
 - A backup of the previous file on every save
 - Relink missing media, and collect a project with everything it uses into a folder or zip
 

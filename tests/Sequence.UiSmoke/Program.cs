@@ -74,6 +74,7 @@ public static class Program
 
             CheckEditing(Editor);
             CheckLivePreview(Window);
+            CheckDropsWhilePlaying(Window, Arguments.Skip(3).ToArray());
             CheckRenderQueue(Editor);
             int Preset = int.Parse(Arguments[2]);
             if (Preset >= 0)
@@ -99,6 +100,9 @@ public static class Program
         if (Arguments.Length > 3)
         {
             CheckResize(Window, Editor);
+            CheckRotate(Window, Editor);
+            CheckCrashWindow(Window, Path.ChangeExtension(Arguments[0], ".crash.png"));
+            CheckWelcome(Window, Path.ChangeExtension(Arguments[0], ".welcome.png"));
             Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
             Editor.AddEffect("Blur");
             Editor.AddMask(ShapeKind.Ellipse);
@@ -267,6 +271,67 @@ public static class Program
             $"Resizing an animated title should key its size at the playhead, got {Title.KeysFor("FontSize").Length} keys and {Title.ValueAt("FontSize", 0.5, Size)}");
         Title.Animation.Clear();
         Editor.NotifyAnimation();
+    }
+
+    private static void CheckRotate(MainWindow Window, MainViewModel Editor)
+    {
+        TimelineClip Title = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Text);
+        Editor.Select([Title], Title);
+        Pump(200);
+        Sequence.App.Controls.ViewerOverlay Overlay = Visuals(Window).OfType<Sequence.App.Controls.ViewerOverlay>().First();
+        (Layer Layer, Rect Area) = ((Layer, Rect))Call(Overlay, "Current")!;
+        Point[] Box = Sequence.App.Controls.ViewerOverlay.Corners(Layer, Area);
+        Point Centre = new((Box[0].X + Box[2].X) / 2, (Box[0].Y + Box[2].Y) / 2);
+        double Unit = (double)typeof(Sequence.App.Controls.ViewerOverlay).GetProperty("Unit", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Overlay)!;
+        Point Knob = Sequence.App.Controls.ViewerOverlay.TurnKnob(Box, Unit);
+        Vector Arm = Knob - Centre;
+        Check((bool)Call(Overlay, "Press", Knob)!, "A selected title should have a rotate handle");
+        Call(Overlay, "DragTo", Centre + new Vector(-Arm.Y, Arm.X));
+        Call(Overlay, "Release");
+        Check(Math.Abs(Title.Rotation - 90) < 1, $"Dragging a title's rotate handle a quarter turn should rotate it 90°, got {Title.Rotation}");
+        Layer Drawn = RenderPlan.At(Editor.Project, Editor.PlayheadSeconds).First(Item => Item.Clip == Title);
+        Check(Math.Abs(Drawn.Rotation - 90) < 1, $"A rotated title should be drawn rotated, got {Drawn.Rotation}");
+        Title.Rotation = 0;
+    }
+
+    private static void CheckCrashWindow(MainWindow Window, string Shot)
+    {
+        CrashReporter.Install(Application.Current);
+        int Before = Directory.Exists(CrashReporter.Folder) ? Directory.GetFiles(CrashReporter.Folder, "error-*.txt").Length : 0;
+        bool Opened = false;
+        DispatcherTimer Closer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+        Closer.Tick += (_, _) =>
+        {
+            if (Application.Current.Windows.OfType<CrashWindow>().FirstOrDefault() is { } Shown)
+            {
+                Closer.Stop();
+                Opened = true;
+                Visuals(Shown).OfType<Expander>().First().IsExpanded = true;
+                Shown.UpdateLayout();
+                Render(Shown, Shot);
+                Shown.Close();
+            }
+        };
+        Closer.Start();
+        Window.Dispatcher.BeginInvoke(() => throw new InvalidOperationException("A test error from the UI smoke test"));
+        Pump(2000);
+        Closer.Stop();
+        Check(Opened && Window.IsVisible, "An error on the UI thread should open the crash window and keep Sequence running");
+        Check(Directory.GetFiles(CrashReporter.Folder, "error-*.txt").Length == Before + 1, "The error should be logged in the crashes folder");
+    }
+
+    private static void CheckWelcome(MainWindow Window, string Shot)
+    {
+        WelcomeWindow Welcome = new(Window.Commands) { Owner = Window };
+        Welcome.Show();
+        Pump(300);
+        Render(Welcome, Shot);
+        Welcome.Close();
+        Check(EngineSettings.Current.Welcomed, "Closing the welcome window should stop it showing again");
+        PlaybackTuner.Choice Picked = Wait(PlaybackTuner.RunAsync());
+        Check(!double.IsNaN(Picked.FramesPerSecond) && Picked.FramesPerSecond > 0 && new ProjectState().PreviewQuality == Picked.PreviewQuality && new ProjectState().UseProxies == Picked.UseProxies,
+            $"The playback test should time real decoding and set new projects' preview, got {Picked}");
+        Console.WriteLine(PlaybackTuner.Describe(Picked));
     }
 
     private static void Stretch(Sequence.App.Controls.ViewerOverlay Overlay, double Factor)
@@ -669,6 +734,35 @@ public static class Program
         Check(Gpu.IsSoftware || Gpu.Readbacks == Readbacks, "Preview should never copy frames back to the CPU");
     }
 
+    private static void CheckDropsWhilePlaying(MainWindow Window, string[] Files)
+    {
+        PlaybackEngine Engine = (PlaybackEngine)typeof(MainWindow).GetField("Engine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Window)!;
+        MainViewModel Editor = Window.Editor;
+        string Saved = ProjectService.Serialize(Editor.Project);
+        Editor.PlayheadSeconds = 0;
+        Engine.Play();
+        for (int Round = 0; Round < 4; Round++)
+        {
+            foreach (MediaAsset Asset in Wait(Window.ImportPathsAsync(Files)))
+            {
+                foreach (Track Target in Editor.Project.Tracks.ToList())
+                {
+                    Editor.PlaceAsset(Asset, Target, Round * 0.7 + Target.Clips.Count * 0.3);
+                    Pump(15);
+                }
+            }
+
+            Editor.AddTrack(TrackKind.Audio);
+            Editor.AddTrack(TrackKind.Video);
+        }
+
+        Pump(1500);
+        Engine.Pause();
+        Check(Editor.Project.AllClips.Count() > 40, "Dropping clips while playing should add them");
+        Editor.LoadProject(ProjectService.Relink(ProjectService.Deserialize(Saved)));
+        Pump(500);
+    }
+
     private static void CheckRenderQueue(MainViewModel Editor)
     {
         string Folder = Path.Combine(Path.GetTempPath(), $"SequenceQueue-{Guid.NewGuid():N}");
@@ -1051,6 +1145,12 @@ public static class Program
         using FileStream Stream = File.Create(FilePath);
         Encoder.Save(Stream);
         CheckNames(Target);
+    }
+
+    private static T Wait<T>(Task<T> Work)
+    {
+        Wait((Task)Work);
+        return Work.Result;
     }
 
     private static void Wait(Task Work)

@@ -10,6 +10,8 @@ The installer isn't code-signed yet, so Windows SmartScreen may say it "protecte
 
 If you'd rather not install anything, the release also has a portable ZIP. Unzip it anywhere and run `Sequence.exe`.
 
+The first time Sequence opens it asks two things. It can run a ten-second playback test that picks preview settings to suit your computer, and it can switch the keyboard shortcuts to Premiere Pro's or DaVinci Resolve's if you're used to those. **Help > Set up playback and shortcuts** brings it back.
+
 Sequence needs Windows 10 or 11 on x64. Any graphics card with Direct3D 11 works, and NVIDIA, Intel and AMD cards also get hardware decoding and encoding.
 
 ## Make a project
@@ -39,7 +41,7 @@ Drag a clip from the media panel onto the timeline. Video with sound lands as a 
 
 Select a clip and the inspector on the right shows its settings in three tabs: the clip itself, its **Effects**, and **Animate** for keyframes. Click the ◇ next to any slider to animate it, then move the playhead and change the value: each change adds or updates a keyframe. The diamond fills in (◆) when the playhead sits on a keyframe, and **[** and **]** jump between keyframes. **Shift+F3** opens the graph editor, where you can drag keys, pick the easing between them and shape it with handles. Keyframes also show on the selected clip in the timeline, where you can drag them and right-click them for easing.
 
-You can also resize things right in the viewer: select an image, video or title and drag a corner of its box. On a title that changes its text size, so to grow a title over time, click the ◇ next to **Size**, move the playhead and drag a corner again.
+You can also resize and rotate things right in the viewer: select an image, video or title, drag a corner of its box to resize it, or drag the round handle above the box to rotate it. Hold **Shift** to rotate in 15° steps. On a title, resizing changes its text size, so to grow a title over time, click the ◇ next to **Size**, move the playhead and drag a corner again.
 
 Coming from another editor? **File > Import a timeline from Premiere, Resolve or Final Cut** reads FCP7 XML, FCPXML, EDL and OpenTimelineIO. For spoken pieces, **Alt+T** opens the transcript: select the clips, press Transcribe, then delete words to cut them.
 
@@ -72,6 +74,10 @@ To export only part of the timeline, mark it with **I** and **O** and use File >
 3. Drag any clip in the viewer to keep the subject in shot. Add keyframes to pan while it plays.
 
 The safe zone overlay shades the areas that app buttons and captions usually cover.
+
+## If something goes wrong
+
+If Sequence hits an error it keeps running when it can, saves a recovery copy of your project and offers to send a crash report. If it closes outright, it offers the report the next time it opens. The report holds the error, the last few things you did and, if you leave it ticked, your Windows version, processor, memory and graphics card. You can read it before you send it. It's posted to Sequence's GitHub issues without your name and without signing in. **Help > Report a crash or problem** sends one at any time, and the logs are in `%LOCALAPPDATA%\Sequence\Crashes`.
 
 ## Next
 
