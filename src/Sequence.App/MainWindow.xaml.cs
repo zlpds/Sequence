@@ -349,7 +349,7 @@ public partial class MainWindow : Window
         }
 
         string Details = !IsEditing ? "Looking through projects"
-            : Sequence.App.Engine.EngineSettings.Current.DiscordShowProject ? $"Editing {ViewModel.Project.ProjectName}" : "Editing a project";
+            : Sequence.App.Engine.EngineSettings.Current.DiscordProjectName ? $"Editing {ViewModel.Project.ProjectName}" : "Editing a project";
         (string State, string Image) = Queue.Active is { } Job ? ($"Exporting {Job.Progress:P0}", "exporting")
             : ViewModel.IsPlaying ? ("Watching it back", "watching")
             : IsEditing ? ("Cutting", "editing")

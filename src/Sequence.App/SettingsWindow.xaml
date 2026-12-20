@@ -47,7 +47,7 @@
                     <StackPanel Visibility="{Binding Source={x:Static engine:EngineSettings.DiscordAvailable}, Converter={StaticResource BooleanToVisibility}}">
                         <TextBlock Text="Discord" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
                         <CheckBox x:Name="Discord" Content="Show what I'm doing in Discord" IsChecked="{Binding DiscordPresence, Source={x:Static engine:EngineSettings.Current}}" Margin="0,10,0,0" />
-                        <CheckBox Content="Include the project name" IsChecked="{Binding DiscordShowProject, Source={x:Static engine:EngineSettings.Current}}" Margin="22,6,0,0"
+                        <CheckBox Content="Include the project name" IsChecked="{Binding DiscordProjectName, Source={x:Static engine:EngineSettings.Current}}" Margin="22,6,0,0"
                                   IsEnabled="{Binding IsChecked, ElementName=Discord}" />
                     </StackPanel>
                 </StackPanel>
