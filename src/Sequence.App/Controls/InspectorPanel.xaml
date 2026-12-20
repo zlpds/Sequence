@@ -559,8 +559,8 @@
                         </Grid>
 </StackPanel>
 </Expander>
-<Expander Style="{StaticResource Fold}" Visibility="{Binding IsTextSelected, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Animate in">
-<Expander.Header><DockPanel><TextBlock DockPanel.Dock="Right" Style="{StaticResource FoldSummary}" Text="{Binding SelectedClip.TextReveal}" /><TextBlock Text="Animate in" /></DockPanel></Expander.Header>
+<Expander Style="{StaticResource Fold}" Visibility="{Binding IsTextSelected, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Animate text">
+<Expander.Header><DockPanel><TextBlock DockPanel.Dock="Right" Style="{StaticResource FoldSummary}" Text="{Binding SelectedClip.TextReveal}" /><TextBlock Text="Animate text" /></DockPanel></Expander.Header>
 <StackPanel>
                         <Grid Style="{StaticResource Row}">
                             <Grid.ColumnDefinitions>
@@ -569,9 +569,19 @@
                                 <ColumnDefinition Width="6" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Reveal" Style="{StaticResource FieldLabel}" />
-                            <ComboBox Grid.Column="1" ItemsSource="{Binding TextReveals}" SelectedItem="{Binding SelectedClip.TextReveal}" AutomationProperties.Name="Reveal" />
-                            <ComboBox Grid.Column="3" ItemsSource="{Binding TextUnits}" SelectedItem="{Binding SelectedClip.TextRevealUnit}" AutomationProperties.Name="Reveal by" ToolTip="Animate each character, word or line" />
+                            <TextBlock Text="In" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding TextReveals}" SelectedItem="{Binding SelectedClip.TextReveal}" AutomationProperties.Name="Animate in" />
+                            <ComboBox Grid.Column="3" ItemsSource="{Binding TextUnits}" SelectedItem="{Binding SelectedClip.TextRevealUnit}" AutomationProperties.Name="Animate by" ToolTip="Animate each character, word or line" />
+                        </Grid>
+                        <Grid Style="{StaticResource Row}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Out" Style="{StaticResource FieldLabel}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding TextReveals}" SelectedItem="{Binding SelectedClip.TextExit}" AutomationProperties.Name="Animate out" ToolTip="Plays backwards at the end of the clip" />
                         </Grid>
                         <Grid Style="{StaticResource Row}">
                             <Grid.ColumnDefinitions>

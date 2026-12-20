@@ -96,6 +96,38 @@ public sealed partial class MainViewModel
         Status = $"Added {Definition.Name.ToLowerInvariant()} to {Clip.Name}";
     }
 
+    public void ApplyTextMotion(TextReveal Motion, bool Exit, IReadOnlyCollection<TimelineClip> Clips)
+    {
+        List<TimelineClip> Titles = Clips.Where(Clip => Clip.Kind == MediaKind.Text && CanEdit(Clip)).ToList();
+        if (Titles.Count == 0)
+        {
+            Status = "Text animations work on titles";
+            return;
+        }
+
+        Checkpoint(() =>
+        {
+            foreach (TimelineClip Title in Titles)
+            {
+                if (Exit)
+                {
+                    Title.TextExit = Motion;
+                }
+                else
+                {
+                    Title.TextReveal = Motion;
+                }
+
+                if (Motion is TextReveal.Typewriter or TextReveal.Flicker)
+                {
+                    Title.TextRevealUnit = TextUnit.Character;
+                }
+            }
+        });
+        string Name = $"{Controls.EnumLabelConverter.Words(Motion).ToLowerInvariant()} {(Exit ? "out" : "in")}";
+        Status = Titles.Count == 1 ? $"Added {Name} to {Titles[0].Name}" : $"Added {Name} to {Titles.Count} titles";
+    }
+
     public void ApplyEffect(string Kind, IReadOnlyCollection<TimelineClip> Clips)
     {
         if (EffectCatalog.Find(Kind) is not { } Definition)

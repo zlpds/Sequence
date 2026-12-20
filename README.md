@@ -59,7 +59,8 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 - A graph editor that shows several curves at once, with Bézier handles, box select, frame snapping and nine kinds of easing including overshoot, elastic and bounce
 - Resize and rotate images, video and titles by dragging handles in the viewer
 - Parenting, nulls, expressions like `wiggle(2, 0.05)`, motion paths and motion blur
-- Text with tracking, leading, gradient fills, two strokes, shadows and per-character, word or line reveals
+- Text with tracking, leading, gradient fills, two strokes and shadows, and animations that bring it in and take it out by character, word or line: typewriter, pop, rise, fade, drop, slide, bounce, stamp, flicker and a looping wave
+- An effects library next to the media pool: drag any effect, transition or text animation onto a clip
 - Shapes, caption tracks (SRT, VTT and ASS in and out) and templates with editable text
 
 ### Sound

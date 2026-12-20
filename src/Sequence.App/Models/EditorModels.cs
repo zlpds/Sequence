@@ -884,6 +884,7 @@ public sealed class TimelineClip : ObservableObject
     private double TextShadowDistanceValue = 6;
     private double TextShadowAngleValue = 315;
     private TextReveal TextRevealValue;
+    private TextReveal TextExitValue;
     private TextUnit TextRevealUnitValue = TextUnit.Word;
     private double TextRevealSecondsValue = 1;
 
@@ -1805,6 +1806,15 @@ public sealed class TimelineClip : ObservableObject
         set => SetField(ref TextRevealValue, value);
     }
 
+    public TextReveal TextExit
+    {
+        get => TextExitValue;
+        set => SetField(ref TextExitValue, value);
+    }
+
+    [JsonIgnore]
+    public bool HasTextMotion => TextReveal != TextReveal.None || TextExit != TextReveal.None;
+
     public TextUnit TextRevealUnit
     {
         get => TextRevealUnitValue;
@@ -2478,7 +2488,13 @@ public enum TextReveal
     Typewriter,
     Pop,
     Rise,
-    Fade
+    Fade,
+    Drop,
+    Slide,
+    Bounce,
+    Stamp,
+    Flicker,
+    Wave
 }
 
 public enum TextUnit
@@ -2490,24 +2506,68 @@ public enum TextUnit
 
 public static class TextMotion
 {
-    public static (double Scale, double Rise, double Alpha) Piece(TextReveal Reveal, int Index, int Count, double Local, double Seconds)
+    public static readonly (double Scale, double Rise, double Shift, double Alpha) Still = (1, 0, 0, 1);
+
+    public static (double Scale, double Rise, double Shift, double Alpha) Piece(TimelineClip Clip, int Index, int Count, double Local)
+    {
+        (double Scale, double Rise, double Shift, double Alpha) In = One(Clip.TextReveal, Index, Count, Local, Clip.TextRevealSeconds);
+        if (Clip.TextExit == TextReveal.None || Count == 0)
+        {
+            return In;
+        }
+
+        double Stagger = Clip.TextRevealSeconds / Count;
+        (double Scale, double Rise, double Shift, double Alpha) Out = One(Clip.TextExit, Count - 1 - Index, Count, Clip.Duration - Local - Stagger, Clip.TextRevealSeconds);
+        return (In.Scale * Out.Scale, In.Rise + Out.Rise, In.Shift + Out.Shift, In.Alpha * Out.Alpha);
+    }
+
+    public static (double Scale, double Rise, double Shift, double Alpha) One(TextReveal Reveal, int Index, int Count, double Local, double Seconds)
     {
         if (Reveal == TextReveal.None || Count == 0)
         {
-            return (1, 0, 1);
+            return Still;
+        }
+
+        if (Reveal == TextReveal.Wave)
+        {
+            return (1, Math.Sin(Local * Math.Tau / Math.Max(0.2, Seconds) - Index * 0.6) * 0.12, 0, 1);
         }
 
         double Stagger = Seconds / Count;
-        double Span = Reveal == TextReveal.Typewriter ? 1e-6 : Math.Max(0.12, Stagger * 3);
+        double Span = Reveal switch
+        {
+            TextReveal.Typewriter => 1e-6,
+            TextReveal.Flicker => Math.Max(0.3, Stagger * 4),
+            _ => Math.Max(0.12, Stagger * 3)
+        };
         double Progress = Math.Clamp((Local - Index * Stagger) / Span, 0, 1);
         double Smooth = Progress * Progress * (3 - 2 * Progress);
         return Reveal switch
         {
-            TextReveal.Typewriter => (1, 0, Local >= Index * Stagger ? 1 : 0),
-            TextReveal.Pop => (Overshoot(Progress), 0, Math.Min(1, Progress * 3)),
-            TextReveal.Rise => (1, (1 - Smooth) * 0.6, Smooth),
-            _ => (1, 0, Smooth)
+            TextReveal.Typewriter => (1, 0, 0, Local >= Index * Stagger ? 1 : 0),
+            TextReveal.Pop => (Overshoot(Progress), 0, 0, Math.Min(1, Progress * 3)),
+            TextReveal.Rise => (1, (1 - Smooth) * 0.6, 0, Smooth),
+            TextReveal.Drop => (1, -(1 - Smooth) * 0.8, 0, Smooth),
+            TextReveal.Slide => (1, 0, -(1 - Smooth) * 1.5, Smooth),
+            TextReveal.Bounce => (1, -(1 - Bounced(Progress)) * 1.2, 0, Math.Min(1, Progress * 4)),
+            TextReveal.Stamp => (1 + (1 - Smooth) * 1.5, 0, 0, Smooth),
+            TextReveal.Flicker => (1, 0, 0, Progress >= 1 || Noise(Index, Local) < Progress ? 1 : 0),
+            _ => (1, 0, 0, Smooth)
         };
+    }
+
+    private static double Bounced(double Progress) => Progress switch
+    {
+        < 1 / 2.75 => 7.5625 * Progress * Progress,
+        < 2 / 2.75 => 7.5625 * (Progress - 1.5 / 2.75) * (Progress - 1.5 / 2.75) + 0.75,
+        < 2.5 / 2.75 => 7.5625 * (Progress - 2.25 / 2.75) * (Progress - 2.25 / 2.75) + 0.9375,
+        _ => 7.5625 * (Progress - 2.625 / 2.75) * (Progress - 2.625 / 2.75) + 0.984375
+    };
+
+    private static double Noise(int Index, double Local)
+    {
+        double Seed = Math.Sin(Index * 12.9898 + Math.Floor(Local * 24) * 78.233) * 43758.5453;
+        return Seed - Math.Floor(Seed);
     }
 
     private static double Overshoot(double Progress)

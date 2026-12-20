@@ -314,6 +314,13 @@ public static class Program
         Editor.Undo();
         TimelineClip Restored = Editor.Project.AllClips.First(Clip => Clip.Id == Video.Id);
         Check(Restored.Effects.Count == Before && Restored.Transition != TransitionKind.Glitch, "Library edits should undo");
+        TimelineClip Title = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Text);
+        Sequence.App.Controls.EffectsPanel.Apply(Editor, Catalog.First(Item => Item.Motion == TextReveal.Typewriter && !Item.Exit), [Title, Restored]);
+        Sequence.App.Controls.EffectsPanel.Apply(Editor, Catalog.First(Item => Item.Motion == TextReveal.Slide && Item.Exit), [Title]);
+        Check(Title.TextReveal == TextReveal.Typewriter && Title.TextRevealUnit == TextUnit.Character && Title.TextExit == TextReveal.Slide,
+            "Text animations from the library should set how a title comes in and goes out");
+        Editor.Undo();
+        Editor.Undo();
         ((RadioButton)Pool.FindName("MediaTab")).IsChecked = true;
         Pump(200);
     }

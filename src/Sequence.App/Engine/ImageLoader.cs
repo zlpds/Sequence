@@ -97,7 +97,7 @@ internal static class ImageLoader
         RenderTargetBitmap Bitmap = new(Width, Height, 96, 96, PixelFormats.Pbgra32);
         Bitmap.Render(Card);
         List<Rect> Units = [];
-        if (Clip.TextReveal != TextReveal.None && Card.ContentTemplate?.FindName("Words", Card) is Controls.OutlinedText Words)
+        if (Clip.HasTextMotion && Card.ContentTemplate?.FindName("Words", Card) is Controls.OutlinedText Words)
         {
             GeneralTransform Place = Words.TransformToAncestor(Card);
             Units = Words.Units(Clip.TextRevealUnit).Select(Place.TransformBounds).ToList();
@@ -123,7 +123,7 @@ internal static class ImageLoader
     private static string BuildKey(TimelineClip Clip) => string.Join('|', Clip.Text, Clip.FontFamily, Clip.FontSize, Clip.TextColor, Clip.TextBold, Clip.TextItalic,
         Clip.TextAlignment, Clip.TextBackground, Clip.TextBackgroundColor, Clip.TextBackgroundOpacity, Clip.TextPadding, Clip.TextOutline, Clip.Outline,
         Clip.TextTracking, Clip.TextLineSpacing, Clip.TextKerning, Clip.TextGradient, Clip.TextColor2, Clip.TextGradientAngle, Clip.TextOutlineColor, Clip.TextStroke2, Clip.TextStroke2Color,
-        Clip.TextShadow, Clip.TextShadowColor, Clip.TextShadowOpacity, Clip.TextShadowBlur, Clip.TextShadowDistance, Clip.TextShadowAngle, Clip.TextReveal == TextReveal.None ? "" : Clip.TextRevealUnit.ToString());
+        Clip.TextShadow, Clip.TextShadowColor, Clip.TextShadowOpacity, Clip.TextShadowBlur, Clip.TextShadowDistance, Clip.TextShadowAngle, Clip.HasTextMotion ? Clip.TextRevealUnit.ToString() : "");
 
     private static TimelineClip Opaque(TimelineClip Clip)
     {

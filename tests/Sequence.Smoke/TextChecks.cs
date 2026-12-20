@@ -34,6 +34,27 @@ internal static class TextChecks
         ProjectState Popping = Canvas(Popped);
         Check(Hash(await Render(Popping, 0.3)) != Hash(await Render(Popping, 2)) && Lit(await Render(Popping, 0.02)) < Lit(await Render(Popping, 2)), "A word pop should build up over time");
 
+        TimelineClip Plain2 = Words("Hello world");
+        string Settled = Hash(await Render(Canvas(Plain2), 2));
+        foreach (TextReveal Style in new[] { TextReveal.Drop, TextReveal.Slide, TextReveal.Bounce, TextReveal.Stamp, TextReveal.Flicker })
+        {
+            TimelineClip Animated = Words("Hello world");
+            Animated.TextReveal = Style;
+            Animated.TextRevealUnit = TextUnit.Character;
+            ProjectState Scene = Canvas(Animated);
+            Check(Hash(await Render(Scene, 0.2)) != Settled && Hash(await Render(Scene, 2)) == Settled, $"{Style} should move the letters in and then settle on the plain title");
+        }
+
+        TimelineClip Leaving = Words("Hello world");
+        Leaving.TextExit = TextReveal.Typewriter;
+        Leaving.TextRevealUnit = TextUnit.Character;
+        ProjectState Exit = Canvas(Leaving);
+        Check(Hash(await Render(Exit, 2)) == Settled && Lit(await Render(Exit, 3.97)) < Lit(await Render(Exit, 2)) / 5, "An out animation should leave the title alone until the end, then take it away");
+        TimelineClip Waving = Words("Hello world");
+        Waving.TextReveal = TextReveal.Wave;
+        ProjectState Wave = Canvas(Waving);
+        Check(Hash(await Render(Wave, 1.2)) != Hash(await Render(Wave, 1.45)) && Lit(await Render(Wave, 0)) > Lit(Done) / 2, "A wave should keep the whole title visible and keep moving");
+
         TimelineClip Styled = Words("Shadow");
         Styled.TextShadow = true;
         Styled.TextGradient = true;

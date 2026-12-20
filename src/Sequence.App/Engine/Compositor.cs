@@ -322,7 +322,7 @@ internal sealed partial class Compositor : IDisposable
     }
 
     private static bool Revealing(TimelineClip Clip, GpuFrame Frame, double Local) =>
-        Enumerable.Range(0, Frame.Units.Count).Any(Index => TextMotion.Piece(Clip.TextReveal, Index, Frame.Units.Count, Local, Clip.TextRevealSeconds) != (1, 0, 1));
+        Enumerable.Range(0, Frame.Units.Count).Any(Index => TextMotion.Piece(Clip, Index, Frame.Units.Count, Local) != TextMotion.Still);
 
     private Rect Bounds(Layer Layer, GpuFrame? Frame) => Layer.Clip.Kind == MediaKind.Text && Frame is not null
         ? new Rect(Layer.Destination.X - Frame.Width * Layer.Scale / 2, Layer.Destination.Y - Frame.Height * Layer.Scale / 2, Frame.Width * Layer.Scale, Frame.Height * Layer.Scale)
@@ -338,13 +338,13 @@ internal sealed partial class Compositor : IDisposable
         }
 
         System.Windows.Point? Pivot = Layer.Pivot is { } At ? new System.Windows.Point(At.X * Canvas.ScaleX, At.Y * Canvas.ScaleY) : null;
-        if (Layer.Clip is { Kind: MediaKind.Text, TextReveal: not TextReveal.None } Words && Frame.Units.Count > 0 && Revealing(Words, Frame, Layer.Local))
+        if (Layer.Clip is { Kind: MediaKind.Text, HasTextMotion: true } Words && Frame.Units.Count > 0 && Revealing(Words, Frame, Layer.Local))
         {
             Rect Whole = Bounds(Layer, Frame);
             Pivot ??= new System.Windows.Point((Whole.X + Whole.Width / 2) * Canvas.ScaleX, (Whole.Y + Whole.Height / 2) * Canvas.ScaleY);
             for (int Index = 0; Index < Frame.Units.Count; Index++)
             {
-                (double Grow, double Rise, double Shown) = TextMotion.Piece(Words.TextReveal, Index, Frame.Units.Count, Layer.Local, Words.TextRevealSeconds);
+                (double Grow, double Rise, double Shift, double Shown) = TextMotion.Piece(Words, Index, Frame.Units.Count, Layer.Local);
                 if (Shown <= 0)
                 {
                     continue;
@@ -352,7 +352,7 @@ internal sealed partial class Compositor : IDisposable
 
                 Rect Unit = Frame.Units[Index];
                 Rect Piece = new(Whole.X + Unit.X * Layer.Scale, Whole.Y + Unit.Y * Layer.Scale, Unit.Width * Layer.Scale, Unit.Height * Layer.Scale);
-                Piece = new Rect(Piece.X + Piece.Width * (1 - Grow) / 2, Piece.Y + Piece.Height * (1 - Grow) / 2 + Rise * Words.FontSize * Layer.Scale, Piece.Width * Grow, Piece.Height * Grow);
+                Piece = new Rect(Piece.X + Piece.Width * (1 - Grow) / 2 + Shift * Words.FontSize * Layer.Scale, Piece.Y + Piece.Height * (1 - Grow) / 2 + Rise * Words.FontSize * Layer.Scale, Piece.Width * Grow, Piece.Height * Grow);
                 Draw(Picture.Part(Frame, Unit), Scale(Piece, Canvas.ScaleX, Canvas.ScaleY), Alpha * Shown, 0, TargetWidth, TargetHeight, Blend, Layer.Rotation, Pivot);
             }
 
