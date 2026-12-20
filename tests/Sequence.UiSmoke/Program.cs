@@ -98,6 +98,7 @@ public static class Program
         Render(Window, Arguments[0]);
         if (Arguments.Length > 3)
         {
+            CheckResize(Window, Editor);
             Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
             Editor.AddEffect("Blur");
             Editor.AddMask(ShapeKind.Ellipse);
@@ -243,6 +244,40 @@ public static class Program
         Call(Timeline, "FinishKeys");
         Rest(Timeline);
         Editor.EndGesture();
+    }
+
+    private static void CheckResize(MainWindow Window, MainViewModel Editor)
+    {
+        TimelineClip Title = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Text);
+        Editor.Select([Title], Title);
+        Editor.PlayheadSeconds = Title.Start + 0.5;
+        Pump(300);
+        Sequence.App.Controls.ViewerOverlay Overlay = Visuals(Window).OfType<Sequence.App.Controls.ViewerOverlay>().First();
+        double Size = Title.FontSize;
+        Stretch(Overlay, 1.5);
+        Check(Math.Abs(Title.FontSize - Size * 1.5) < 1, $"Dragging a title's corner out by half should make its text half as big again, went from {Size} to {Title.FontSize}");
+
+        Title.FontSize = Size;
+        Title.Animation.Add(new PropertyKeyframe("FontSize", 0, Size));
+        Title.Animation.Add(new PropertyKeyframe("FontSize", 2, Size));
+        Editor.NotifyAnimation();
+        Pump(300);
+        Stretch(Overlay, 0.5);
+        Check(Title.FontSize == Size && Title.KeysFor("FontSize").Length == 3 && Math.Abs(Title.ValueAt("FontSize", 0.5, Size) - Size / 2) < 1,
+            $"Resizing an animated title should key its size at the playhead, got {Title.KeysFor("FontSize").Length} keys and {Title.ValueAt("FontSize", 0.5, Size)}");
+        Title.Animation.Clear();
+        Editor.NotifyAnimation();
+    }
+
+    private static void Stretch(Sequence.App.Controls.ViewerOverlay Overlay, double Factor)
+    {
+        (Layer Layer, Rect Area) = ((Layer, Rect))Call(Overlay, "Current")!;
+        Point[] Box = Sequence.App.Controls.ViewerOverlay.Corners(Layer, Area);
+        Point Centre = new((Box[0].X + Box[2].X) / 2, (Box[0].Y + Box[2].Y) / 2);
+        Check((bool)Call(Overlay, "Press", Box[0])!, "Pressing a selected title's corner should grab it");
+        Call(Overlay, "DragTo", Centre + (Box[0] - Centre) * Factor);
+        Call(Overlay, "Release");
+        Pump(200);
     }
 
     private static void CheckTimelineTools(MainWindow Window, MainViewModel Editor, string Shot)

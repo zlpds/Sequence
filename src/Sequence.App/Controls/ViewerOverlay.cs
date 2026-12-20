@@ -102,13 +102,13 @@ public sealed class ViewerOverlay : FrameworkElement
         Point[] Box = Corners(Layer, Area);
         Context.DrawGeometry(null, Outline, Polygon(Box));
         Point Pivot = Layer.Pivot ?? Middle(Box);
+        foreach (Point Corner in Box)
+        {
+            Context.DrawRectangle(Brushes.White, Outline, Square(Corner, 4 * Size));
+        }
+
         if (Clip.Kind != MediaKind.Text)
         {
-            foreach (Point Corner in Box)
-            {
-                Context.DrawRectangle(Brushes.White, Outline, Square(Corner, 4 * Size));
-            }
-
             Point Top = Middle(Box[0], Box[1]);
             Point Knob = TurnKnob(Box, Size);
             Context.DrawLine(Outline, Top, Knob);
@@ -252,23 +252,23 @@ public sealed class ViewerOverlay : FrameworkElement
             }
         }
 
-        if (Clip.Kind == MediaKind.Text)
-        {
-            return (Grip.None, 0, 0);
-        }
-
         Point[] Box = Corners(Layer, Area);
-        if ((TurnKnob(Box, Unit) - At).Length < Reach)
-        {
-            return (Grip.Turn, 0, 0);
-        }
-
         for (int Index = 0; Index < 4; Index++)
         {
             if ((Box[Index] - At).Length < Reach)
             {
                 return (Grip.Corner, Index, 0);
             }
+        }
+
+        if (Clip.Kind == MediaKind.Text)
+        {
+            return (Grip.None, 0, 0);
+        }
+
+        if ((TurnKnob(Box, Unit) - At).Length < Reach)
+        {
+            return (Grip.Turn, 0, 0);
         }
 
         Point Pivot = Layer.Pivot ?? Middle(Box);
@@ -300,6 +300,11 @@ public sealed class ViewerOverlay : FrameworkElement
             return;
         }
 
+        DragTo(At);
+    }
+
+    private void DragTo(Point At)
+    {
         if (Owner is not { SelectedClip: { } Clip } View || Current() is not ({ } Layer, { } Area))
         {
             return;
@@ -313,7 +318,8 @@ public sealed class ViewerOverlay : FrameworkElement
             {
                 double Start = (Origin - Pivot).Length;
                 double Now = (At - Pivot).Length;
-                View.AnimatedSet("Zoom", Before.Zoom * Now / Math.Max(1, Start));
+                double Grown = Before.Zoom * Now / Math.Max(1, Start);
+                View.AnimatedSet(Clip.Kind == MediaKind.Text ? "FontSize" : "Zoom", Clip.Kind == MediaKind.Text ? Math.Round(Grown, 1) : Grown);
                 break;
             }
             case Grip.Turn:
@@ -452,12 +458,20 @@ public sealed class ViewerOverlay : FrameworkElement
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs Event)
     {
-        Point At = Event.GetPosition(this);
+        Event.Handled = Press(Event.GetPosition(this));
+        if (Active.Kind != Grip.None)
+        {
+            CaptureMouse();
+        }
+    }
+
+    private bool Press(Point At)
+    {
         Active = Find(At);
         if (Active.Kind == Grip.None || Owner is not { SelectedClip: { } Clip } View || !View.CanEdit(Clip))
         {
             Active = default;
-            return;
+            return false;
         }
 
         View.BeginGesture();
@@ -467,14 +481,13 @@ public sealed class ViewerOverlay : FrameworkElement
             View.EndGesture();
             Active = default;
             InvalidateVisual();
-            Event.Handled = true;
-            return;
+            return true;
         }
 
         Origin = At;
         double Local = Math.Clamp(View.PlayheadSeconds - Clip.Start, 0, Clip.Duration);
         bool Text = Clip.Kind == MediaKind.Text;
-        Before = (Clip.ValueAt("Zoom", Local, Clip.Zoom), Clip.ValueAt("Rotation", Local, Clip.Rotation),
+        Before = (Text ? Clip.ValueAt("FontSize", Local, Clip.FontSize) : Clip.ValueAt("Zoom", Local, Clip.Zoom), Clip.ValueAt("Rotation", Local, Clip.Rotation),
             Text ? Clip.ValueAt("PositionX", Local, Clip.PositionX) : Clip.ValueAt("OffsetX", Local, Clip.OffsetX),
             Text ? Clip.ValueAt("PositionY", Local, Clip.PositionY) : Clip.ValueAt("OffsetY", Local, Clip.OffsetY), Clip.AnchorX, Clip.AnchorY);
         if (Active.Kind == Grip.PathKey)
@@ -487,8 +500,7 @@ public sealed class ViewerOverlay : FrameworkElement
             };
         }
 
-        CaptureMouse();
-        Event.Handled = true;
+        return true;
     }
 
     private static void ToggleSmooth(MainViewModel View, ClipMask Mask, int Index, double Local)
@@ -513,18 +525,22 @@ public sealed class ViewerOverlay : FrameworkElement
         View.MoveMaskPoint(Mask, Index, Point with { InX = -DirectionX, InY = -DirectionY, OutX = DirectionX, OutY = DirectionY });
     }
 
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs Event)
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs Event) => Event.Handled = Release();
+
+    private bool Release()
     {
-        if (Active.Kind != Grip.None)
+        if (Active.Kind == Grip.None)
         {
-            Active = default;
-            Guides.Clear();
-            ReleaseMouseCapture();
-            Owner?.EndGesture();
-            Owner?.NotifyAnimation();
-            InvalidateVisual();
-            Event.Handled = true;
+            return false;
         }
+
+        Active = default;
+        Guides.Clear();
+        ReleaseMouseCapture();
+        Owner?.EndGesture();
+        Owner?.NotifyAnimation();
+        InvalidateVisual();
+        return true;
     }
 
     private static Point Middle(Point A, Point B) => new((A.X + B.X) / 2, (A.Y + B.Y) / 2);
