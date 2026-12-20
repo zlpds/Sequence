@@ -67,10 +67,12 @@
                             <MenuItem Tag="import-captions" Header="Import captions…" Click="CommandClick" />
                             <MenuItem Tag="import-project" Header="Import from another project…" Click="CommandClick" />
                             <MenuItem Tag="import-timeline" Header="Import a timeline from Premiere, Resolve or Final Cut…" Click="CommandClick" />
+                            <Separator />
                             <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />
                             <MenuItem Tag="relink-folder" Header="Relink missing media from a folder…" Click="CommandClick" />
                             <MenuItem Tag="remove-unused" Header="Remove unused media" Click="RemoveUnusedMediaClick" />
                             <MenuItem Tag="collect" Header="Collect project and media…" Click="CommandClick" />
+                            <Separator />
                             <MenuItem Tag="export" Header="Export…" Click="ExportClick" />
                             <MenuItem Tag="export-range" Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
                             <MenuItem Tag="export-clip" Header="Export selected clip…" Click="ExportClipClick" IsEnabled="{Binding HasSelection}" />
@@ -121,6 +123,20 @@
                             <MenuItem Tag="palette" Header="Command palette…" Click="CommandClick" />
                             <MenuItem Tag="shortcuts" Header="Keyboard shortcuts…" Click="CommandClick" />
                         </MenuItem>
+                        <MenuItem Header="_Clip">
+                            <MenuItem Tag="speed-half" Header="Half speed" Click="CommandClick" />
+                            <MenuItem Tag="speed-normal" Header="Normal speed" Click="CommandClick" />
+                            <MenuItem Tag="speed-double" Header="Double speed" Click="CommandClick" />
+                            <MenuItem Tag="reverse" Header="Play backwards" Click="CommandClick" />
+                            <MenuItem Tag="freeze" Header="Add a freeze frame at the playhead" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="stabilize" Header="Stabilize" Click="CommandClick" />
+                            <MenuItem Tag="deflicker" Header="Deflicker" Click="CommandClick" />
+                            <MenuItem Tag="detect-scenes" Header="Cut at scene changes" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="render-in-place" Header="Render in place" Click="CommandClick" />
+                            <MenuItem Tag="restore-original" Header="Restore the original" Click="CommandClick" />
+                        </MenuItem>
                         <MenuItem Header="_Timeline">
                             <MenuItem Tag="add-text" Header="Add text" Click="AddTextClick" />
                             <MenuItem Tag="adjustment" Header="Add adjustment layer" Click="CommandClick" />
@@ -134,22 +150,9 @@
                             <MenuItem Tag="open-compound" Header="Open compound clip" Click="CommandClick" />
                             <MenuItem Tag="break-apart" Header="Break compound clip apart" Click="CommandClick" />
                             <MenuItem Tag="make-multicam" Header="Make a multicam clip from the selection" Click="CommandClick" />
-                            <MenuItem Tag="detect-scenes" Header="Cut at scene changes" Click="CommandClick" />
-                            <MenuItem Tag="render-in-place" Header="Render in place" Click="CommandClick" />
-                            <MenuItem Tag="restore-original" Header="Restore the original" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="add-video-track" Header="Add video track" Click="AddVideoTrackClick" />
                             <MenuItem Tag="add-audio-track" Header="Add audio track" Click="AddAudioTrackClick" />
-                            <MenuItem Tag="add-bus" Header="Add a mixer bus" Click="CommandClick" />
-                            <MenuItem Tag="voiceover" Header="Record a voiceover" Click="CommandClick" />
-                            <MenuItem Tag="adr" Header="Record ADR over the marked line" Click="CommandClick" />
-                            <MenuItem Tag="transcript" Header="Transcript and captions from speech…" Click="CommandClick" />
-                            <MenuItem Tag="text-to-speech" Header="Text to speech…" Click="CommandClick" />
-                            <MenuItem Tag="sync-audio" Header="Sync selected clips by sound" Click="CommandClick" />
-                            <MenuItem Tag="match-loudness" Header="Level selected clips to -16 LUFS" Click="CommandClick" />
-                            <MenuItem Tag="remove-silences" Header="Remove silences from the selected clips" Click="CommandClick" />
-                            <MenuItem Tag="detect-beats" Header="Find the beats in the selected music" Click="CommandClick" />
-                            <Separator />
                             <MenuItem Tag="format" Header="Change format…" Click="FormatClick" />
                             <Separator />
                             <MenuItem Tag="add-marker" Header="Add marker" Click="AddMarkerClick" />
@@ -163,8 +166,23 @@
                             <Separator />
                             <MenuItem Tag="snapping" Header="Snapping" IsCheckable="True" IsChecked="{Binding SnapEnabled}" />
                             <MenuItem Tag="magnetic" Header="Magnetic timeline" IsCheckable="True" IsChecked="{Binding Magnetic}" />
-                            <MenuItem Tag="scrub-sound" Header="Hear sound while scrubbing" IsCheckable="True" IsChecked="{Binding ScrubSound}" />
                             <MenuItem Tag="zoom-fit" Header="Zoom to fit" Click="ZoomFitClick" />
+                        </MenuItem>
+                        <MenuItem Header="_Audio">
+                            <MenuItem Tag="voiceover" Header="Record a voiceover" Click="CommandClick" />
+                            <MenuItem Tag="adr" Header="Record ADR over the marked line" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="transcript" Header="Transcript and captions from speech…" Click="CommandClick" />
+                            <MenuItem Tag="text-to-speech" Header="Text to speech…" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="remove-silences" Header="Remove silences from the selected clips" Click="CommandClick" />
+                            <MenuItem Tag="detect-beats" Header="Find the beats in the selected music" Click="CommandClick" />
+                            <MenuItem Tag="clear-beats" Header="Clear the beats from the selected music" Click="CommandClick" />
+                            <MenuItem Tag="sync-audio" Header="Sync selected clips by sound" Click="CommandClick" />
+                            <MenuItem Tag="match-loudness" Header="Level selected clips to -16 LUFS" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="add-bus" Header="Add a mixer bus" Click="CommandClick" />
+                            <MenuItem Tag="scrub-sound" Header="Hear sound while scrubbing" IsCheckable="True" IsChecked="{Binding ScrubSound}" />
                         </MenuItem>
                         <MenuItem Header="_View" SubmenuOpened="ViewMenuOpened">
                             <MenuItem Tag="mixer" Header="Mixer" IsCheckable="True" IsChecked="{Binding ShowMixer}" />

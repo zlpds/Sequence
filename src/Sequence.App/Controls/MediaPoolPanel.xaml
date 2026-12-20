@@ -101,7 +101,7 @@
                         <RadioButton x:Name="EffectsTab" Content="Effects" Style="{StaticResource Segment}" GroupName="LibraryTab" Padding="10,0" Checked="TabChanged" />
                     </StackPanel>
                 </Border>
-                <TextBlock x:Name="Count" Text="{Binding Project.Assets.Count}" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
+                <TextBlock x:Name="Count" Text="{Binding Project.Assets.Count}" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" ToolTip="Files in this project" />
                 <Button DockPanel.Dock="Right" Content="&#xE8E5;" Style="{StaticResource IconButton}" ToolTip="Import media (Ctrl+I)" AutomationProperties.Name="Import media" Click="ImportClick" />
                 <Button DockPanel.Dock="Right" Content="&#xE71B;" Style="{StaticResource IconButton}" ToolTip="Relink selected media" AutomationProperties.Name="Relink selected media" Click="RelinkClick" />
                 <Button DockPanel.Dock="Right" Content="&#xE8F4;" Style="{StaticResource IconButton}" ToolTip="New bin" AutomationProperties.Name="New bin" Click="NewBinClick" />

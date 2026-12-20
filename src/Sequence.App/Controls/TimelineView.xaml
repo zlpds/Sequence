@@ -96,8 +96,23 @@
                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="Auto" Padding="8,0" ToolTip="Add a video track" Click="AddVideoTrackClick">
                     <TextBlock Text="+ Video track" FontFamily="{StaticResource UiFont}" FontSize="11" />
                 </Button>
-                <TextBox x:Name="Search" MinWidth="80" MaxWidth="180" Height="24" Margin="8,0" HorizontalAlignment="Right" VerticalContentAlignment="Center"
-                         ToolTip="Find clips, text and markers. Enter jumps to the next match (Ctrl+F)" AutomationProperties.Name="Find on the timeline" KeyDown="SearchKeyDown" />
+                <Grid MinWidth="80" MaxWidth="180" Height="24" Margin="8,0" HorizontalAlignment="Right">
+                    <TextBox x:Name="Search" Padding="24,0,6,0" VerticalContentAlignment="Center"
+                             ToolTip="Find clips, text and markers. Enter jumps to the next match (Ctrl+F)" AutomationProperties.Name="Find on the timeline" KeyDown="SearchKeyDown" />
+                    <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextDimBrush}" IsHitTestVisible="False" />
+                    <TextBlock Text="Find" Foreground="{DynamicResource TextDimBrush}" Margin="25,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=Search}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
             </DockPanel>
         </Border>
 
