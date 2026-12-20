@@ -30,6 +30,26 @@ internal static class SpeechChecks
         Check(Editor.Project.Tracks.Single(Track => Track.IsCaptions).Clips.Count == 3, "Make captions should add a caption track with a clip per line");
         Editor.Undo();
 
+        Clip = Editor.Project.AllClips.Single(Item => Item.Kind == MediaKind.Audio);
+        Editor.Select([Clip], Clip);
+        Check(Editor.SpeechTargets() is [(MediaAsset Whole, double WholeFrom, double WholeTo)] && Whole.FilePath == Voice.FilePath && Near(WholeFrom, 0.5) && Near(WholeTo, 12),
+            "Transcribing a trimmed clip should only read the part of the file the clip uses");
+        Editor.Project.RangeIn = 15;
+        Editor.Project.RangeOut = 18;
+        Check(Editor.SpeechTargets() is [(_, double PartFrom, double PartTo)] && Near(PartFrom, 5.5) && Near(PartTo, 8.5), "A marked range should limit transcription to that part of the selected clips");
+        Check(Editor.TimelineWords([Clip], 15, 18).Select(Word => Word.Text).SequenceEqual(["The", "light", "was", "perfect."]), $"The transcript should show only the words in the clips and range it covers, got {string.Join(" ", Editor.TimelineWords([Clip], 15, 18).Select(Word => $"{Word.Text}@{Word.Start:0.00}"))}");
+        Editor.Project.RangeIn = null;
+        Editor.Project.RangeOut = null;
+        List<Cue> Shouted = [.. Lines.Select(Line => Line with { Text = Line.Text.ToUpperInvariant() })];
+        Editor.CaptionLines(Shouted);
+        Editor.CaptionLines(Shouted);
+        Check(Editor.Project.Tracks.Count(Track => Track.IsCaptions) == 1 && Editor.Project.Tracks.Single(Track => Track.IsCaptions).Clips.Count == 3
+            && Editor.Project.Tracks.Single(Track => Track.IsCaptions).Clips.Any(Caption => Caption.Text == "WELCOME TO THE EDIT."),
+            "Adding edited lines as captions twice should replace the first set, not stack a second one");
+        Editor.Undo();
+        Editor.Undo();
+        Editor.Select([], null);
+
         List<(double From, double To)> Gaps = Editor.Pauses(1);
         Check(Gaps.Count == 2, $"Two pauses are longer than a second, found {Gaps.Count}");
         double Before = Editor.Project.Duration;
@@ -49,13 +69,14 @@ internal static class SpeechChecks
             MediaAsset Spoken = new() { FilePath = Sample, Name = "sample", Kind = MediaKind.Audio, HasAudio = true, Duration = 60 };
             MainViewModel Listener = new();
             Listener.Project.Assets.Add(Spoken);
-            TimelineClip Take = new() { Kind = MediaKind.Audio, Asset = Spoken, AssetId = Spoken.Id, FilePath = Sample, OutPoint = 11 };
+            TimelineClip Take = new() { Kind = MediaKind.Audio, Asset = Spoken, AssetId = Spoken.Id, FilePath = Sample, OutPoint = 6 };
             Listener.Project.Tracks.Single(Track => Track.Kind == TrackKind.Audio).Clips.Add(Take);
             Listener.Select([Take], Take);
             Stopwatch Timer = Stopwatch.StartNew();
-            int Heard = await Listener.TranscribeAsync(Sequence.App.Config.SpeechModels[0], "en", new Progress<string>(), CancellationToken.None);
+            int Heard = await Listener.TranscribeAsync(Sequence.App.Config.SpeechModels[0], "en", new Progress<SpeechStep>(), CancellationToken.None);
             string Text = string.Join(' ', Listener.TimelineWords().Select(Word => Word.Text)).ToLowerInvariant();
             Check(Heard > 10 && Text.Contains("lake") && Text.Contains("crew"), $"The speech model should hear the sample, got: {Text}");
+            Check(!Text.Contains("elephant") && !Text.Contains("moon"), $"Only the first six seconds were selected, so the sentence after them shouldn't be transcribed, got: {Text}");
             Console.WriteLine($"Downloaded and transcribed the sample in {Timer.Elapsed.TotalSeconds:0.0} s: {Text}");
         }
     }

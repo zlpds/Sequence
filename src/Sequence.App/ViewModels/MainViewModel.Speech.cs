@@ -7,10 +7,12 @@ public sealed partial class MainViewModel
 {
     private readonly Dictionary<MediaAsset, List<SpokenWord>> Heard = [];
 
-    public List<SpokenWord> TimelineWords()
+    public List<SpokenWord> TimelineWords(IReadOnlyCollection<TimelineClip>? Only = null, double From = 0, double To = double.MaxValue)
     {
+        HashSet<Guid> Links = Only is null ? [] : [.. Only.Where(Clip => Clip.IsLinked).Select(Clip => Clip.LinkId)];
         List<TimelineClip> Speaking = [.. Project.Tracks.Where(Track => !Track.Mute).SelectMany(Track => Track.Clips)
-            .Where(Clip => Clip.Asset is not null && !Clip.Reverse && !Clip.IsFrozen && Clip.Kind is MediaKind.Audio or MediaKind.Video)];
+            .Where(Clip => Clip.Asset is not null && !Clip.Reverse && !Clip.IsFrozen && Clip.Kind is MediaKind.Audio or MediaKind.Video)
+            .Where(Clip => Only is null || Only.Contains(Clip) || Clip.IsLinked && Links.Contains(Clip.LinkId))];
         HashSet<Guid> Sounded = [.. Speaking.Where(Clip => Clip.Kind == MediaKind.Audio && Clip.IsLinked).Select(Clip => Clip.LinkId)];
         List<SpokenWord> Words = [];
         foreach (TimelineClip Clip in Speaking.Where(Clip => Clip.Kind == MediaKind.Audio || !Sounded.Contains(Clip.LinkId)))
@@ -26,15 +28,40 @@ public sealed partial class MainViewModel
             }
         }
 
-        return [.. Words.OrderBy(Word => Word.Start)];
+        return [.. Words.Where(Word => Word.End > From && Word.Start < To).OrderBy(Word => Word.Start)];
     }
 
-    public List<(MediaAsset Asset, double From, double To)> SpeechTargets() =>
-        [.. SelectionSet.Where(Clip => Clip.Asset is { IsMissing: false } Asset && (Clip.Kind == MediaKind.Audio || Clip.Kind == MediaKind.Video && Asset.HasAudio))
-            .GroupBy(Clip => Clip.Asset!)
-            .Select(Group => (Group.Key, Group.Min(Clip => Clip.InPoint), Group.Max(Clip => Clip.OutPoint)))];
+    public (double From, double To) SpeechRange => (Project.RangeIn ?? 0, Project.RangeOut ?? double.MaxValue);
 
-    public async Task<int> TranscribeAsync(SpeechModel Model, string Language, IProgress<string> Progress, CancellationToken Cancellation)
+    public List<TimelineClip> SpeechClips() =>
+        [.. SelectionSet.Where(Clip => Clip.Asset is { IsMissing: false } Asset && !Clip.Reverse && !Clip.IsFrozen && (Clip.Kind == MediaKind.Audio || Clip.Kind == MediaKind.Video && Asset.HasAudio)
+            && Math.Min(Clip.End, SpeechRange.To) - Math.Max(Clip.Start, SpeechRange.From) > Config.MinimumClipSeconds)];
+
+    public List<(MediaAsset Asset, double From, double To)> SpeechTargets()
+    {
+        (double In, double Out) = SpeechRange;
+        List<(MediaAsset Asset, double From, double To)> Targets = [];
+        foreach (IGrouping<MediaAsset, TimelineClip> Group in SpeechClips().GroupBy(Clip => Clip.Asset!))
+        {
+            foreach ((double From, double To) in Group
+                .Select(Clip => (From: Clip.InPoint + (Math.Max(Clip.Start, In) - Clip.Start) * Clip.Speed, To: Clip.InPoint + (Math.Min(Clip.End, Out) - Clip.Start) * Clip.Speed))
+                .OrderBy(Span => Span.From))
+            {
+                if (Targets.Count > 0 && Targets[^1].Asset == Group.Key && From <= Targets[^1].To + 0.5)
+                {
+                    Targets[^1] = (Group.Key, Targets[^1].From, Math.Max(Targets[^1].To, To));
+                }
+                else
+                {
+                    Targets.Add((Group.Key, From, To));
+                }
+            }
+        }
+
+        return Targets;
+    }
+
+    public async Task<int> TranscribeAsync(SpeechModel Model, string Language, IProgress<SpeechStep> Progress, CancellationToken Cancellation)
     {
         List<(MediaAsset Asset, double From, double To)> Targets = SpeechTargets();
         if (Targets.Count == 0)
@@ -45,28 +72,21 @@ public sealed partial class MainViewModel
 
         await Transcriber.PrepareAsync(Model, Progress, Cancellation);
         int Words = 0;
-        foreach ((MediaAsset Asset, double From, double To) in Targets)
+        for (int Index = 0; Index < Targets.Count; Index++)
         {
-            Words += await Transcriber.TranscribeAsync(Asset, From, To, Model, Language, Progress, Cancellation);
+            (MediaAsset Asset, double From, double To) = Targets[Index];
+            int Done = Index;
+            string Label = Targets.Count == 1 ? Asset.Name : $"{Asset.Name} ({Index + 1} of {Targets.Count})";
+            Progress<SpeechStep> Overall = new(Step => Progress.Report(Step with { Fraction = Step.Fraction < 0 ? -1 : (Done + Step.Fraction) / Targets.Count }));
+            Words += await Transcriber.TranscribeAsync(Asset, From, To, Model, Language, Overall, Cancellation, Label);
             Heard.Remove(Asset);
         }
 
-        Status = $"Heard {Words} words in {(Targets.Count == 1 ? Targets[0].Asset.Name : $"{Targets.Count} files")}";
+        Status = $"Heard {Words} words in {(Targets.Count == 1 ? Targets[0].Asset.Name : $"{Targets.Count} parts")}";
         return Words;
     }
 
-    public void CaptionSpeech()
-    {
-        List<Cue> Cues = Transcriber.Lines(TimelineWords());
-        if (Cues.Count == 0)
-        {
-            Status = "There's no transcribed speech on this timeline yet";
-            return;
-        }
-
-        AddCaptionTrack(Cues);
-        Status = $"Added {Cues.Count} captions from the transcript. Edit any of them like a title.";
-    }
+    public void CaptionSpeech() => CaptionLines(Transcriber.Lines(TimelineWords()));
 
     private void AddCaptionTrack(IReadOnlyList<Cue> Cues)
     {
@@ -79,6 +99,36 @@ public sealed partial class MainViewModel
                 Captions.Clips.Add(Services.Captions.Clip(Cue, Project.IsPortrait));
             }
         });
+    }
+
+    public void CaptionLines(IReadOnlyList<Cue> Cues)
+    {
+        List<Cue> Kept = [.. Cues.Where(Cue => Cue.Text.Trim().Length > 0 && Cue.End > Cue.Start)];
+        if (Kept.Count == 0)
+        {
+            Status = "There's no transcribed speech to turn into captions yet";
+            return;
+        }
+
+        double From = Kept.Min(Cue => Cue.Start);
+        double To = Kept.Max(Cue => Cue.End);
+        int Replaced = 0;
+        Checkpoint(() =>
+        {
+            Track Captions = Project.Tracks.FirstOrDefault(Track => Track.IsCaptions && !Track.Locked) ?? AddTrack(TrackKind.Video);
+            Captions.IsCaptions = true;
+            foreach (TimelineClip Old in Captions.Clips.Where(Clip => Clip.Start < To && Clip.End > From).ToList())
+            {
+                Captions.Clips.Remove(Old);
+                Replaced++;
+            }
+
+            foreach (Cue Cue in Kept)
+            {
+                Captions.Clips.Add(Services.Captions.Clip(Cue with { Text = Cue.Text.Trim() }, Project.IsPortrait));
+            }
+        });
+        Status = Replaced > 0 ? $"Replaced {Replaced} captions with {Kept.Count} from the transcript" : $"Added {Kept.Count} captions from the transcript. Edit any of them like a title.";
     }
 
     public void CutSpeech(IReadOnlyList<(double From, double To)> Ranges)

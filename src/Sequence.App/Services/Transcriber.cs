@@ -16,6 +16,8 @@ public sealed record SpeechModel(string Name, string File, long Bytes, string Sh
 
 public sealed record SpokenWord(double Start, double End, string Text);
 
+public sealed record SpeechStep(string Text, double Fraction = -1);
+
 public sealed record SpeechLanguage(string Name, string Code)
 {
     public override string ToString() => Name;
@@ -60,7 +62,7 @@ public static partial class Transcriber
 
     public static long MissingBytes(SpeechModel Model) => (IsInstalled ? 0 : Config.SpeechEngineBytes) + (File.Exists(ModelPath(Model)) ? 0 : Model.Bytes);
 
-    public static async Task PrepareAsync(SpeechModel Model, IProgress<string> Progress, CancellationToken Cancellation)
+    public static async Task PrepareAsync(SpeechModel Model, IProgress<SpeechStep> Progress, CancellationToken Cancellation)
     {
         if (!File.Exists(Engine))
         {
@@ -73,6 +75,7 @@ public static partial class Transcriber
             string Zip = Ready ? Staged : await DownloadAsync(Config.SpeechEngineUrl, Config.SpeechEngineSha256, Config.SpeechEngineBytes, "the speech engine", Progress, Cancellation);
             try
             {
+                Progress.Report(new SpeechStep("Unpacking the speech engine…"));
                 string Target = Path.GetDirectoryName(Engine)!;
                 Directory.CreateDirectory(Target);
                 using ZipArchive Archive = ZipFile.OpenRead(Zip);
@@ -95,7 +98,7 @@ public static partial class Transcriber
         }
     }
 
-    private static async Task<string> DownloadAsync(string Url, string Sha256, long Bytes, string What, IProgress<string> Progress, CancellationToken Cancellation)
+    private static async Task<string> DownloadAsync(string Url, string Sha256, long Bytes, string What, IProgress<SpeechStep> Progress, CancellationToken Cancellation)
     {
         Directory.CreateDirectory(Folder);
         string Partial = Path.Combine(Folder, $"{Guid.NewGuid():N}.part");
@@ -117,11 +120,12 @@ public static partial class Transcriber
                     if (Done - Reported > Bytes / 100)
                     {
                         Reported = Done;
-                        Progress.Report($"Downloading {What}: {Done * 100 / Math.Max(1, Bytes)}%");
+                        Progress.Report(new SpeechStep($"Downloading {What}… {Done * 100 / Math.Max(1, Bytes)}%", (double)Done / Math.Max(1, Bytes)));
                     }
                 }
             }
 
+            Progress.Report(new SpeechStep($"Checking {What}…"));
             await using (FileStream Check = File.OpenRead(Partial))
             {
                 if (!Convert.ToHexString(await SHA256.HashDataAsync(Check, Cancellation)).Equals(Sha256, StringComparison.OrdinalIgnoreCase))
@@ -165,8 +169,10 @@ public static partial class Transcriber
         File.WriteAllText(CacheKey(Asset), JsonSerializer.Serialize(Words));
     }
 
-    public static async Task<int> TranscribeAsync(MediaAsset Asset, double From, double To, SpeechModel Model, string Language, IProgress<string> Progress, CancellationToken Cancellation)
+    public static async Task<int> TranscribeAsync(MediaAsset Asset, double From, double To, SpeechModel Model, string Language, IProgress<SpeechStep> Progress, CancellationToken Cancellation, string? Label = null)
     {
+        Label ??= Asset.Name;
+        Progress.Report(new SpeechStep($"Reading the sound from {Label}…", 0));
         string Ffmpeg = FfmpegExportService.FindFfmpeg() ?? throw new FileNotFoundException("FFmpeg wasn't found, so the sound couldn't be read.");
         string Sound = Path.Combine(Path.GetTempPath(), $"SequenceSpeech-{Guid.NewGuid():N}.wav");
         string Output = Path.ChangeExtension(Sound, null);
@@ -175,12 +181,13 @@ public static partial class Transcriber
             await RunAsync(Ffmpeg, ["-v", "error", "-y", "-ss", From.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), "-to", To.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
                 "-i", Asset.FilePath, "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", Sound], null, Cancellation);
             int Threads = Math.Max(1, Environment.ProcessorCount / 2);
+            Progress.Report(new SpeechStep($"Listening to {Label}…", 0));
             await RunAsync(Engine, ["-m", ModelPath(Model), "-f", Sound, "-l", Language, "-ml", "1", "-sow", "-oj", "-of", Output, "-t", Threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "-pp", "-np"],
                 Line =>
                 {
                     if (Percent().Match(Line) is { Success: true } Found)
                     {
-                        Progress.Report($"Listening to {Asset.Name}: {Found.Groups[1].Value}%");
+                        Progress.Report(new SpeechStep($"Listening to {Label}… {Found.Groups[1].Value}%", int.Parse(Found.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) / 100.0));
                     }
                 }, Cancellation);
             using JsonDocument Document = JsonDocument.Parse(await File.ReadAllTextAsync(Output + ".json", Cancellation));

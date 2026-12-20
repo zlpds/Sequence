@@ -27,6 +27,7 @@ public static class Program
 
         Environment.SetEnvironmentVariable("SEQUENCE_DATA_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceUiData-{Environment.ProcessId}"));
         Environment.SetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceUiProjects-{Environment.ProcessId}"));
+        Sequence.App.Engine.AudioPlayer.Silent = true;
         Sequence.App.App Application = new();
         Application.InitializeComponent();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
@@ -594,10 +595,25 @@ public static class Program
         Editor.OpenSequence(Main);
 
         Transcriber.Save(Film, [new(0.4, 0.8, "Welcome"), new(0.8, 1.1, "to"), new(1.1, 1.6, "the"), new(1.6, 2.2, "harbour."), new(4.0, 4.4, "It's"), new(4.4, 5.0, "early.")]);
+        Editor.Select([], null);
         TranscriptWindow Words = new(Editor) { Owner = Window };
         Render(Words, Path.ChangeExtension(Shot, ".transcript.png"));
-        Check(((TextBox)Words.FindName("Words")).Text.Contains("Welcome to the harbour.", StringComparison.Ordinal), "The transcript window should show the words on this timeline");
+        Check(Words.Lines.Count >= 2 && Words.Lines[0].Text == "Welcome to the harbour." && Words.Lines[1].Text == "It's early." && Words.Lines[0].Time.Contains('–'),
+            $"The transcript should list each line with its time, got {string.Join(" | ", Words.Lines.Select(Line => $"{Line.Time} {Line.Text}"))}");
+        Words.Lines[0].Text = "Welcome to the harbor.";
+        Call(Words, "CaptionsClick", Words, new RoutedEventArgs());
+        Call(Words, "CaptionsClick", Words, new RoutedEventArgs());
+        List<TimelineClip> Captioned = [.. Editor.Project.Tracks.Where(Track => Track.IsCaptions).SelectMany(Track => Track.Clips)];
+        Check(Captioned.Count(Caption => Caption.Text == "Welcome to the harbor.") == 1 && Captioned.Count(Caption => Caption.Text == "It's early.") == 1 && Captioned.All(Caption => Caption.Text != "Welcome to the harbour."),
+            $"Edited lines should become captions, and adding them again should replace them, got {string.Join(" | ", Captioned.Select(Caption => Caption.Text))}");
+        Pump(200);
+        Render(Words, Path.ChangeExtension(Shot, ".transcript-lines.png"));
+        ((RadioButton)Words.FindName("TextTab")).IsChecked = true;
+        Pump(100);
+        Check(((TextBox)Words.FindName("Words")).Text.Contains("Welcome to the harbour.", StringComparison.Ordinal), "Edit by text should show the words on this timeline");
         Words.Close();
+        Editor.Undo();
+        Editor.Undo();
     }
 
     private static void CheckProTools(MainWindow Window, MainViewModel Editor, string Shot)

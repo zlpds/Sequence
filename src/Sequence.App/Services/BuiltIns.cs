@@ -93,7 +93,7 @@ public sealed class BuiltIns
                 File.Copy(Path.Combine(Extras, Config.VoiceModelFile), VoicePath, true);
                 break;
             case Speech:
-                await Transcriber.PrepareAsync(Config.SpeechModels[0], Progress, Cancellation);
+                await Transcriber.PrepareAsync(Config.SpeechModels[0], new Progress<SpeechStep>(Step => Progress.Report(Step.Text)), Cancellation);
                 break;
         }
 
