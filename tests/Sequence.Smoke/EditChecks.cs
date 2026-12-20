@@ -271,6 +271,34 @@ internal static class EditChecks
         Editor.SelectedClip = Clips[1];
         Editor.DeleteSelected(false);
         Check(Near(Video(Editor)[1].Start, 3), "Deleting with the magnetic timeline on should close the gap");
+
+        Editor = Timeline((0, 0, 2), (2, 10, 13), (5, 20, 21));
+        Editor.Magnetic = true;
+        Clips = Video(Editor);
+        Clips[0].Start = 1.5;
+        Clips[1].Start = 3.5;
+        Editor.RippleMove([(Clips[0], 0), (Clips[1], 2)]);
+        Clips = Video(Editor);
+        Check(Clips.Select(Clip => Clip.InPoint).SequenceEqual([0, 10, 20]) && Near(Clips[1].Start, 2) && Near(Clips[2].Start, 5),
+            $"Nudging two clips together inside their own space shouldn't reorder anything, got {string.Join(", ", Clips.Select(Clip => $"{Clip.InPoint}@{Clip.Start}"))}");
+        Clips[0].Start = 6;
+        Clips[1].Start = 8;
+        Editor.RippleMove([(Clips[0], 0), (Clips[1], 2)]);
+        Clips = Video(Editor);
+        Check(Clips.Select(Clip => Clip.InPoint).SequenceEqual([20, 0, 10]) && Near(Clips[1].Start, 1) && Near(Clips[2].Start, 3),
+            $"Two clips dragged past a third should land after it in their own order, got {string.Join(", ", Clips.Select(Clip => $"{Clip.InPoint}@{Clip.Start}"))}");
+
+        Editor = Timeline((0, 0, 2), (2, 10, 13));
+        Editor.PixelsPerSecond = 100;
+        Editor.PlayheadSeconds = 50;
+        Track Lane = Editor.Project.Tracks[0];
+        TimelineClip Second = Video(Editor)[1];
+        Check(Near(Editor.Snap(2.2, [Second], Lane), 2) && Near(Editor.Snap(2.2, [Second]), 2.2) && Near(Editor.Snap(2.1, [Second]), 2),
+            "Edges on the same track should pull from twice as far as other snap points");
+        Second.Start = 1.9;
+        Check(Near(Editor.Abut([Second]), 0.1), "Dropping a clip a few frames over its neighbour should butt it up instead");
+        Second.Start = 1;
+        Check(Editor.Abut([Second]) == 0, "A big overlap is a real overwrite and should be left alone");
     }
 
     private static void Keyframes()

@@ -76,7 +76,8 @@ public static class Config
     public const double DefaultPixelsPerSecond = 40;
     public const double MinimumPixelsPerSecond = 0.5;
     public const double MaximumPixelsPerSecond = 600;
-    public const double SnapPixels = 8;
+    public const double SnapPixels = 12;
+    public const double NeighbourSnapPixels = 24;
     public const double EditPointTolerance = 1e-6;
     public const double TrimHandlePixels = 7;
     public const double TimelineTailSeconds = 30;

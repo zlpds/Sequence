@@ -623,29 +623,32 @@ public sealed partial class MainViewModel
         foreach (IGrouping<Track, (TimelineClip Clip, double OriginalStart)> Group in Moved.GroupBy(Item => TrackOf(Item.Clip)).ToList())
         {
             Track Track = Group.Key;
-            List<(double Start, double End)> Gaps = Group.Select(Item => (Item.OriginalStart, Item.OriginalStart + Item.Clip.Duration)).OrderBy(Gap => Gap.Item1).ToList();
+            List<(double Start, double Length)> Gaps = Group.Select(Item => (Item.OriginalStart, Item.Clip.Duration)).ToList();
+            double Closed(double Time) => Time - Gaps.Sum(Gap => Math.Clamp(Time - Gap.Start, 0, Gap.Length));
+            List<TimelineClip> Block = Group.Select(Item => Item.Clip).OrderBy(Clip => Clip.Start).ToList();
+            double Target = Math.Max(0, Closed(Block[0].Start));
             foreach (TimelineClip Other in Track.Clips.Where(Other => !Set.Contains(Other)))
             {
-                Other.Start -= Gaps.Where(Gap => Gap.End <= Other.Start + Config.EditPointTolerance).Sum(Gap => Gap.End - Gap.Start);
+                Other.Start = Closed(Other.Start);
             }
 
-            foreach ((TimelineClip Clip, double _) in Group.OrderBy(Item => Item.Clip.Start))
+            foreach (TimelineClip Other in Track.Clips.Where(Other => !Set.Contains(Other) && Other.Start < Target - Config.EditPointTolerance && Other.End > Target + Config.EditPointTolerance).ToList())
             {
-                double Drop = Clip.Start;
-                double Target = Math.Max(0, Drop - Gaps.Where(Gap => Gap.End <= Drop + Config.EditPointTolerance).Sum(Gap => Gap.End - Gap.Start));
-                foreach (TimelineClip Other in Track.Clips.Where(Other => !Set.Contains(Other) && Other.Start < Target - Config.EditPointTolerance && Other.End > Target + Config.EditPointTolerance).ToList())
-                {
-                    TimelineClip Right = SplitClip(Other, Target);
-                    Right.LinkId = Guid.Empty;
-                    Track.Clips.Add(Right);
-                }
+                TimelineClip Right = SplitClip(Other, Target);
+                Right.LinkId = Guid.Empty;
+                Track.Clips.Add(Right);
+            }
 
-                foreach (TimelineClip Other in Track.Clips.Where(Other => !Set.Contains(Other) && Other.Start >= Target - Config.EditPointTolerance).ToList())
-                {
-                    Other.Start += Clip.Duration;
-                }
+            double Span = Block.Sum(Clip => Clip.Duration);
+            foreach (TimelineClip Other in Track.Clips.Where(Other => !Set.Contains(Other) && Other.Start >= Target - Config.EditPointTolerance).ToList())
+            {
+                Other.Start += Span;
+            }
 
+            foreach (TimelineClip Clip in Block)
+            {
                 Clip.Start = Target;
+                Target += Clip.Duration;
             }
         }
 

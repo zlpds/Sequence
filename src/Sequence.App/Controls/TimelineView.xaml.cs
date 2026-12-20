@@ -632,8 +632,9 @@ public partial class TimelineView : UserControl
                 DragItem Anchor = Items.First(Item => Item.Clip == Pressed || Pressed is null);
                 double Start = Anchor.Start + Delta;
                 double Length = Anchor.Clip.Duration;
-                double ByStart = ViewModel.Snap(Start, Moving);
-                double ByEnd = ViewModel.Snap(Start + Length, Moving) - Length;
+                Track Lane = ViewModel.TrackOf(Anchor.Clip);
+                double ByStart = ViewModel.Snap(Start, Moving, Lane);
+                double ByEnd = ViewModel.Snap(Start + Length, Moving, Lane) - Length;
                 double Snapped = Math.Abs(ByStart - Start) <= Math.Abs(ByEnd - Start) ? ByStart : ByEnd;
                 SnapAt = Snapped != Start ? (Snapped == ByStart ? Snapped : Snapped + Length) : null;
                 Delta = Math.Max(Snapped - Anchor.Start, -Items.Min(Item => Item.Start));
@@ -645,6 +646,17 @@ public partial class TimelineView : UserControl
                 if (Mode == DragMode.Move && Items.Count == 1 + ViewModel.Partners(Anchor.Clip).Count() && TrackAt(Position) is { } Target)
                 {
                     ViewModel.MoveToTrack(Anchor.Clip, Target);
+                }
+
+                if (Mode == DragMode.Move && ViewModel.SnapEnabled && !ViewModel.Magnetic && ViewModel.Abut(Items.Select(Item => Item.Clip).ToList()) is var Nudge && Nudge != 0
+                    && Items.Min(Item => Item.Clip.Start) + Nudge >= 0)
+                {
+                    foreach (DragItem Item in Items)
+                    {
+                        Item.Clip.Start += Nudge;
+                    }
+
+                    SnapAt = Nudge > 0 ? Anchor.Clip.Start : Anchor.Clip.End;
                 }
 
                 break;
@@ -865,7 +877,7 @@ public partial class TimelineView : UserControl
 
     private void SurfaceDragOver(object Sender, DragEventArgs Event)
     {
-        bool Accepts = Event.Data.GetDataPresent(typeof(MediaAsset)) || Event.Data.GetDataPresent(DataFormats.FileDrop);
+        bool Accepts = Event.Data.GetDataPresent(typeof(MediaAsset)) || Event.Data.GetDataPresent(DataFormats.FileDrop) || Event.Data.GetDataPresent(typeof(EffectsPanel.Entry));
         Event.Effects = Accepts ? DragDropEffects.Copy : DragDropEffects.None;
         Event.Handled = true;
     }
@@ -875,6 +887,14 @@ public partial class TimelineView : UserControl
         Event.Handled = true;
         Point Position = Event.GetPosition(Surface);
         double Start = ViewModel.Snap(Position.X / ViewModel.PixelsPerSecond, []);
+        if (Event.Data.GetData(typeof(EffectsPanel.Entry)) is EffectsPanel.Entry Effect)
+        {
+            double Time = Position.X / ViewModel.PixelsPerSecond;
+            List<TimelineClip> Under = TrackAt(Position)?.Clips.Where(Clip => Clip.Start <= Time && Clip.End > Time).ToList() ?? [];
+            EffectsPanel.Apply(ViewModel, Effect, Under.Count > 0 && ViewModel.Selection.Contains(Under[0]) ? [.. ViewModel.Selection] : Under);
+            return;
+        }
+
         Track? Target = TrackAt(Position) ?? ViewModel.Project.Tracks.FirstOrDefault();
         if (Target is null)
         {

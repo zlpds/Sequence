@@ -863,33 +863,52 @@ public sealed partial class MainViewModel : ObservableObject
         });
     }
 
-    public double Snap(double Seconds, IReadOnlyCollection<TimelineClip> Ignore)
+    public double Snap(double Seconds, IReadOnlyCollection<TimelineClip> Ignore, Track? Lane = null)
     {
         if (!SnapEnabled)
         {
             return Seconds;
         }
 
-        double Threshold = Config.SnapPixels / PixelsPerSecond;
-        IEnumerable<double> Targets = Project.AllClips
+        double Pull = Config.NeighbourSnapPixels / Config.SnapPixels;
+        HashSet<TimelineClip> Near = Lane is null ? [] : [.. Lane.Clips];
+        IEnumerable<(double Time, double Weight)> Targets = Project.AllClips
             .Where(Clip => !Ignore.Contains(Clip))
-            .SelectMany(Clip => new[] { Clip.Start, Clip.End })
-            .Concat(Project.Markers.Select(Marker => Marker.Time))
-            .Concat(new[] { Project.RangeIn, Project.RangeOut }.OfType<double>())
-            .Append(0)
-            .Append(PlayheadSeconds);
+            .SelectMany(Clip => Near.Contains(Clip) ? new[] { (Clip.Start, Pull), (Clip.End, Pull) } : new[] { (Clip.Start, 1.0), (Clip.End, 1.0) })
+            .Concat(Project.Markers.Select(Marker => (Marker.Time, 1.0)))
+            .Concat(new[] { Project.RangeIn, Project.RangeOut }.OfType<double>().Select(Time => (Time, 1.0)))
+            .Append((0, Pull))
+            .Append((PlayheadSeconds, 1.0));
         double Best = Seconds;
-        double BestDistance = Threshold;
-        foreach (double Target in Targets)
+        double BestDistance = Config.SnapPixels / PixelsPerSecond;
+        foreach ((double Time, double Weight) in Targets)
         {
-            double Distance = Math.Abs(Target - Seconds);
+            double Distance = Math.Abs(Time - Seconds) / Weight;
             if (Distance < BestDistance)
             {
-                (Best, BestDistance) = (Target, Distance);
+                (Best, BestDistance) = (Time, Distance);
             }
         }
 
         return Best;
+    }
+
+    internal double Abut(IReadOnlyCollection<TimelineClip> Moving)
+    {
+        double Reach = Config.NeighbourSnapPixels / PixelsPerSecond;
+        foreach (TimelineClip Clip in Moving)
+        {
+            foreach (TimelineClip Other in TrackOf(Clip).Clips.Where(Other => !Moving.Contains(Other)))
+            {
+                double Overlap = Math.Min(Clip.End, Other.End) - Math.Max(Clip.Start, Other.Start);
+                if (Overlap > Config.EditPointTolerance && Overlap <= Math.Min(Reach, Clip.Duration / 2))
+                {
+                    return Clip.Start + Clip.Duration / 2 < Other.Start + Other.Duration / 2 ? Other.Start - Clip.End : Other.End - Clip.Start;
+                }
+            }
+        }
+
+        return 0;
     }
 
     public void ResolveOverlaps(TimelineClip Clip)
