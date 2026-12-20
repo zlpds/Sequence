@@ -210,6 +210,7 @@
                             <MenuItem Tag="releases" Header="View releases on GitHub" Click="ViewReleasesClick" />
                             <MenuItem Tag="report" Header="Report a crash or problem…" Click="ReportClick" />
                             <MenuItem Tag="setup" Header="Set up playback and shortcuts…" Click="SetupClick" />
+                            <MenuItem Tag="shortcut-sheet" Header="Keyboard shortcut sheet…" Click="CommandClick" />
                             <MenuItem x:Name="VersionMenu" IsEnabled="False" />
                         </MenuItem>
                     </Menu>
@@ -526,6 +527,8 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Status}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ExportTimeLeft}" Style="{StaticResource FieldLabel}" Margin="0,0,8,0" VerticalAlignment="Center"
+                               Visibility="{Binding IsExporting, Converter={StaticResource BooleanToVisibility}}" />
                     <ProgressBar Width="140" Height="4" Maximum="1" Value="{Binding ExportProgress}" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource ControlBrush}" BorderThickness="0" Margin="0,0,12,0"
                                  Visibility="{Binding IsExporting, Converter={StaticResource BooleanToVisibility}}" />
                     <TextBlock x:Name="PluginStatus" Style="{StaticResource FieldLabel}" />

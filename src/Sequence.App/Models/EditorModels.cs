@@ -699,7 +699,8 @@ public sealed class Track : ObservableObject
     public string VolumeLabel => FormatDecibels(VolumeDb);
 
     [JsonIgnore]
-    public string LongName => IsCaptions ? $"Captions {Name[1..]}" : Kind == TrackKind.Video ? $"Video {Name[1..]}" : $"Audio {Name[1..]}";
+    public string LongName => Name.Length < 2 || Name[0] is not ('V' or 'A') || !Name[1..].All(char.IsAsciiDigit) ? Name
+        : IsCaptions ? $"Captions {Name[1..]}" : Kind == TrackKind.Video ? $"Video {Name[1..]}" : $"Audio {Name[1..]}";
 
     [JsonIgnore]
     public double Height => Kind == TrackKind.Video ? Config.VideoTrackHeight : Config.AudioTrackHeight;
@@ -2113,6 +2114,17 @@ public static class Timecode
         long Frames = TotalFrames % Fps;
         long Whole = TotalFrames / Fps;
         return $"{Whole / 3600:00}:{Whole / 60 % 60:00}:{Whole % 60:00}:{Frames:00}";
+    }
+
+    public static string Remaining(double Seconds)
+    {
+        int Whole = (int)Math.Ceiling(Math.Max(1, Seconds));
+        return Whole switch
+        {
+            < 60 => $"{Whole} s",
+            < 3600 => Whole % 60 / 5 * 5 is var Rest and > 0 ? $"{Whole / 60} min {Rest} s" : $"{Whole / 60} min",
+            _ => $"{Whole / 3600} h {Whole % 3600 / 60} min"
+        };
     }
 
     public static string Short(double Seconds)

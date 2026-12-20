@@ -14,6 +14,9 @@ internal static class EditChecks
         SourceEdits();
         TrimTools();
         Magnetic();
+        ExportEstimate();
+        Check(new Track { Name = "A2", Kind = TrackKind.Audio }.LongName == "Audio 2" && new Track { Name = "Voice", Kind = TrackKind.Audio }.LongName == "Voice"
+            && new Track { Name = "V", Kind = TrackKind.Video }.LongName == "V", "Tracks with their own names should show those names in full");
         Keyframes();
         SharedEdits();
         ExportGraph();
@@ -255,6 +258,24 @@ internal static class EditChecks
         Editor.Nudge(-3);
         Editor.TrimSelection(false, 3);
         Check(Near(Video(Editor)[0].Start, 0.9) && Near(Video(Editor)[0].End, 5), "Nudging and trimming by frames should be frame-accurate");
+    }
+
+    private static void ExportEstimate()
+    {
+        MainViewModel Editor = new();
+        Editor.ExportProgress = 0;
+        long Start = System.Diagnostics.Stopwatch.GetTimestamp();
+        long Second = System.Diagnostics.Stopwatch.Frequency;
+        Check(Editor.ExportTimeLeft == "Working out the time left…", $"An export that's just started shouldn't guess yet, got {Editor.ExportTimeLeft}");
+        Editor.Estimate(0.1, Start + 10 * Second);
+        Check(Editor.ExportTimeLeft == "About 1 min 30 s left", $"A tenth done in ten seconds should leave about a minute and a half, got {Editor.ExportTimeLeft}");
+        Editor.Estimate(0.2, Start + 20 * Second);
+        Check(Editor.ExportTimeLeft == "About 1 min 20 s left", $"The estimate should count down as it goes, got {Editor.ExportTimeLeft}");
+        Editor.ExportPaused = true;
+        Check(Editor.ExportTimeLeft == "Paused", "A paused export should say so instead of a time");
+        Editor.ExportPaused = false;
+        Editor.ExportProgress = -1;
+        Check(Editor.ExportTimeLeft == "", "The estimate should go away when the export ends");
     }
 
     private static void Magnetic()

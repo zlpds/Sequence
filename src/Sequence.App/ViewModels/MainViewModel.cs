@@ -291,11 +291,56 @@ public sealed partial class MainViewModel : ObservableObject
             if (SetField(ref field, value))
             {
                 OnPropertyChanged(nameof(IsExporting));
+                Estimate(value, System.Diagnostics.Stopwatch.GetTimestamp());
             }
         }
     } = -1;
 
     public bool IsExporting => ExportProgress >= 0;
+
+    private (double Progress, long Ticks)? ExportSample;
+    private double ExportRate;
+
+    public bool ExportPaused
+    {
+        get;
+        set
+        {
+            if (SetField(ref field, value))
+            {
+                ExportSample = ExportSample is { } Last ? (Last.Progress, System.Diagnostics.Stopwatch.GetTimestamp()) : null;
+                OnPropertyChanged(nameof(ExportTimeLeft));
+            }
+        }
+    }
+
+    private string TimeLeft = "";
+
+    public string ExportTimeLeft => !IsExporting ? "" : ExportPaused ? "Paused" : TimeLeft;
+
+    internal void Estimate(double Value, long Now)
+    {
+        if (Value < 0 || ExportSample is not { } Last || Value < Last.Progress)
+        {
+            ExportSample = Value < 0 ? null : (Value, Now);
+            ExportRate = 0;
+            TimeLeft = Value < 0 ? "" : "Working out the time left…";
+            OnPropertyChanged(nameof(ExportTimeLeft));
+            return;
+        }
+
+        double Seconds = (Now - Last.Ticks) / (double)System.Diagnostics.Stopwatch.Frequency;
+        if (Seconds < 0.25)
+        {
+            return;
+        }
+
+        double Rate = (Value - Last.Progress) / Seconds;
+        ExportRate = ExportRate == 0 ? Rate : ExportRate * 0.85 + Rate * 0.15;
+        ExportSample = (Value, Now);
+        TimeLeft = Value < 0.02 || ExportRate <= 0 ? "Working out the time left…" : $"About {Timecode.Remaining((1 - Value) / ExportRate)} left";
+        OnPropertyChanged(nameof(ExportTimeLeft));
+    }
 
     public bool ExportAudioCopy
     {

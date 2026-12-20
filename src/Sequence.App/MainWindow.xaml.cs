@@ -574,6 +574,7 @@ public partial class MainWindow : Window
         if (Queue.Active is { } Job)
         {
             ViewModel.ExportProgress = Job.Progress;
+            ViewModel.ExportPaused = Job.State == RenderState.Paused;
             ViewModel.Status = Job.State == RenderState.Paused
                 ? $"Paused {Job.FileName} at {Job.Progress:P0}"
                 : $"Rendering {Job.FileName} {Job.Progress:P0} · {Job.Message}";
@@ -582,6 +583,7 @@ public partial class MainWindow : Window
 
         if (ViewModel.ExportProgress >= 0 && ExportCancellation is null)
         {
+            ViewModel.ExportPaused = false;
             ViewModel.ExportProgress = -1;
             if (Queue.Jobs.LastOrDefault(Job => Job.IsFinished) is { } Finished)
             {
@@ -1150,6 +1152,7 @@ public partial class MainWindow : Window
             Make("releases", "View releases on GitHub", "Help", () => ViewReleasesClick(this, None), [], Anywhere: true),
             Make("report", "Report a crash or problem", "Help", () => ReportClick(this, None), [], Anywhere: true),
             Make("setup", "Test playback and choose a shortcut layout", "Help", () => SetupClick(this, None), [], Anywhere: true),
+            Make("shortcut-sheet", "Keyboard shortcut sheet", "Help", () => new ShortcutSheetWindow(Commands) { Owner = this }.Show(), ["F1"], Anywhere: true),
             Make("end", "Go to end", "Playback", () => SeekTo(ViewModel.ViewerDuration), ["End"]),
             Make("select-all", "Select all clips", "Edit", ViewModel.SelectAll, ["Ctrl+A"]),
             Make("select-track", "Select every clip on the selected clip's track", "Edit", ViewModel.SelectSelectedTrack, ["Ctrl+Shift+A"]),
