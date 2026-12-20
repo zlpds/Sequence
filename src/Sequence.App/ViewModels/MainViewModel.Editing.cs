@@ -1720,7 +1720,8 @@ public sealed partial class MainViewModel
         "Volume" or "Pan" or "LowEq" or "MidEq" or "HighEq" or "Room" or "HighPassHz" or "LowPassHz" or "CrossfadeSeconds" or "CrossfadeCurve" or "NoiseGate" or "NoiseGateThresholdDb"
             or "Compressor" or "CompressorThresholdDb" or "CompressorRatio" or "CompressorAttackMs" or "CompressorReleaseMs" or "CompressorMakeupDb" or "Limiter"
             or "LimiterCeilingDb" or "PreservePitch" => Clip.Kind == MediaKind.Audio,
-        "Fit" or "Zoom" or "Opacity" or "Rotation" or "OffsetX" or "OffsetY" or "Transition" or "TransitionSeconds" or "FrameBlend" => Clip.IsVisual,
+        "Rotation" => Clip.IsVisual || Clip.Kind == MediaKind.Text,
+        "Fit" or "Zoom" or "Opacity" or "OffsetX" or "OffsetY" or "Transition" or "TransitionSeconds" or "FrameBlend" => Clip.IsVisual,
         "Speed" or "Reverse" => Clip.Kind is MediaKind.Video or MediaKind.Audio,
         "PositionX" or "PositionY" or "TextOpacity" or "FontSize" or "FontFamily" or "TextColor" or "TextBold" or "TextItalic" or "TextAlignment" or "TextBackground"
             or "TextBackgroundColor" or "TextBackgroundOpacity" or "TextPadding" or "TextOutline" or "Outline" => Clip.Kind == MediaKind.Text,

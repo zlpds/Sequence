@@ -128,7 +128,7 @@ internal static class RenderPlan
                         double Size = Clip.ValueAt("FontSize", Local, Clip.FontSize);
                         Rect Anchor = new(Clip.ValueAt("PositionX", Local, Clip.PositionX) * Width, Clip.ValueAt("PositionY", Local, Clip.PositionY) * Height, 0, 0);
                         double Alpha = Clip.FadeLevelAt(Local, TransitionFade(Clip)) * Clip.ValueAt("TextOpacity", Local, Clip.TextOpacity);
-                        Layers.Add(Dress(Adopt(Project, Clip, Time, new Layer(Clip, Local, Anchor, Math.Clamp(Alpha, 0, 1), null, 0, Size / Math.Max(1, Clip.FontSize)) { Local = Local })));
+                        Layers.Add(Dress(Adopt(Project, Clip, Time, new Layer(Clip, Local, Anchor, Math.Clamp(Alpha, 0, 1), null, Clip.ValueAt("Rotation", Local, Clip.Rotation), Size / Math.Max(1, Clip.FontSize)) { Local = Local })));
                         WantsMatte |= Clip.Matte != MatteMode.None;
                     }
 

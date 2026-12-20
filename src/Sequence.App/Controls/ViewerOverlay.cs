@@ -107,12 +107,11 @@ public sealed class ViewerOverlay : FrameworkElement
             Context.DrawRectangle(Brushes.White, Outline, Square(Corner, 4 * Size));
         }
 
+        Point Knob = TurnKnob(Box, Size);
+        Context.DrawLine(Outline, Middle(Box[0], Box[1]), Knob);
+        Context.DrawEllipse(Brushes.White, Outline, Knob, 5 * Size, 5 * Size);
         if (Clip.Kind != MediaKind.Text)
         {
-            Point Top = Middle(Box[0], Box[1]);
-            Point Knob = TurnKnob(Box, Size);
-            Context.DrawLine(Outline, Top, Knob);
-            Context.DrawEllipse(Brushes.White, Outline, Knob, 5 * Size, 5 * Size);
             Context.DrawEllipse(null, Outline, Pivot, 7 * Size, 7 * Size);
             Context.DrawLine(Outline, new Point(Pivot.X - 10 * Size, Pivot.Y), new Point(Pivot.X + 10 * Size, Pivot.Y));
             Context.DrawLine(Outline, new Point(Pivot.X, Pivot.Y - 10 * Size), new Point(Pivot.X, Pivot.Y + 10 * Size));
@@ -210,7 +209,7 @@ public sealed class ViewerOverlay : FrameworkElement
         return ((At.X - Area.X) / Math.Max(1e-6, Area.Width), (At.Y - Area.Y) / Math.Max(1e-6, Area.Height));
     }
 
-    private static Point TurnKnob(Point[] Box, double Size)
+    internal static Point TurnKnob(Point[] Box, double Size)
     {
         Point Top = Middle(Box[0], Box[1]);
         Vector Up = Top - Middle(Box[3], Box[2]);
@@ -261,14 +260,14 @@ public sealed class ViewerOverlay : FrameworkElement
             }
         }
 
-        if (Clip.Kind == MediaKind.Text)
-        {
-            return (Grip.None, 0, 0);
-        }
-
         if ((TurnKnob(Box, Unit) - At).Length < Reach)
         {
             return (Grip.Turn, 0, 0);
+        }
+
+        if (Clip.Kind == MediaKind.Text)
+        {
+            return (Grip.None, 0, 0);
         }
 
         Point Pivot = Layer.Pivot ?? Middle(Box);

@@ -235,6 +235,18 @@
                             <TextBox Grid.Column="2" Text="{Binding Animated[FontSize], StringFormat={}{0:0}, Mode=OneWay}" Tag="FontSize" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
                             <local:KeyframeButton Grid.Column="3" Tag="FontSize" Click="KeyframeToggleClick" />
                         </Grid>
+                        <Grid Style="{StaticResource Row}" Tag="Rotation" ContextMenu="{StaticResource FieldMenu}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="60" />
+                                <ColumnDefinition Width="22" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Rotate" Style="{StaticResource FieldLabel}" />
+                            <Slider Grid.Column="1" Minimum="-180" Maximum="180" Value="{Binding Animated[Rotation]}" />
+                            <TextBox Grid.Column="2" Text="{Binding Animated[Rotation], StringFormat={}{0:0}°, Mode=OneWay}" Tag="Rotation" Style="{StaticResource BareTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="11" HorizontalContentAlignment="Right" VerticalAlignment="Center" PreviewKeyDown="NumberKeyDown" LostKeyboardFocus="NumberLostFocus" ToolTip="Type a value, or +10, -5, *2 or /2 to change every selected clip" />
+                            <local:KeyframeButton Grid.Column="3" Tag="Rotation" Click="KeyframeToggleClick" />
+                        </Grid>
                         <Grid Style="{StaticResource Row}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />
