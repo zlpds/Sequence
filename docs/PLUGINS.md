@@ -1,13 +1,13 @@
 # Writing a plugin
 
-Plugins are ordinary .NET 8 class libraries. A plugin can add commands, exporters, importers, picture effects written in HLSL, and sound effects that run in the mixer. It can also read and edit the open project as a single undo step.
+Plugins are ordinary .NET 10 class libraries. Plugins already built for .NET 8 still load without a rebuild. A plugin can add commands, exporters, importers, picture effects written in HLSL, and sound effects that run in the mixer. It can also read and edit the open project as a single undo step.
 
 This guide builds a small command that drops a marker on every cut. [PLUGIN_API.md](PLUGIN_API.md) is the full reference.
 
 ## What you need
 
 - Sequence installed, either from the installer or the portable ZIP
-- The [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Any editor. Visual Studio, Rider and VS Code all work
 
 You don't need the Sequence source. The SDK, `Sequence.PluginSdk.dll`, ships next to `Sequence.exe`.
@@ -15,7 +15,7 @@ You don't need the Sequence source. The SDK, `Sequence.PluginSdk.dll`, ships nex
 ## 1. Create the project
 
 ```powershell
-dotnet new classlib -n MarkTheCuts -f net8.0
+dotnet new classlib -n MarkTheCuts -f net10.0
 cd MarkTheCuts
 del Class1.cs
 ```
@@ -27,7 +27,7 @@ Replace `MarkTheCuts.csproj` with this:
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <SequenceFolder>$(LOCALAPPDATA)\Programs\Sequence</SequenceFolder>
