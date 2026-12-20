@@ -10,6 +10,7 @@ if (args.Length != 1 || !File.Exists(args[0]))
 }
 
 Environment.SetEnvironmentVariable("SEQUENCE_DATA_FOLDER", Path.Combine(Path.GetTempPath(), $"SequenceSmokeData-{Environment.ProcessId}"));
+Sequence.App.Engine.AudioPlayer.Silent = true;
 string FfmpegPath = Path.GetFullPath(args[0]);
 Environment.SetEnvironmentVariable("PATH", $"{Path.GetDirectoryName(FfmpegPath)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}");
 

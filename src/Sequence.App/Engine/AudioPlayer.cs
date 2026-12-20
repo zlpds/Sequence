@@ -31,11 +31,17 @@ internal sealed unsafe class AudioPlayer : IDisposable
     private readonly float[] Tap = new float[4096];
     private int TapCursor;
 
+    internal static bool Silent { get; set; }
+
     public AudioPlayer(AudioMixer Mixer)
     {
         this.Mixer = Mixer;
         Device = XAudio2.XAudio2Create();
         Master = Device.CreateMasteringVoice(AudioMixer.Channels, AudioMixer.Rate);
+        if (Silent)
+        {
+            Master.SetVolume(0);
+        }
         Voice = Device.CreateSourceVoice(WaveFormat.CreateIeeeFloatWaveFormat(AudioMixer.Rate, AudioMixer.Channels), false);
         for (int Index = 0; Index < Ring; Index++)
         {

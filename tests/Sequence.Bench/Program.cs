@@ -28,6 +28,7 @@ public static class Program
     {
         Environment.SetEnvironmentVariable("SEQUENCE_DATA_FOLDER", Path.Combine(Path.GetTempPath(), "SequenceBench", "Data"));
         Environment.SetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER", Path.Combine(Path.GetTempPath(), "SequenceBench", "Projects"));
+        Sequence.App.Engine.AudioPlayer.Silent = true;
         string Output = Value(Arguments, "--out") ?? "bench-results.json";
         string? Baseline = Value(Arguments, "--baseline");
         string Fixture = MakeFixture(Value(Arguments, "--ffmpeg") ?? "ffmpeg");
