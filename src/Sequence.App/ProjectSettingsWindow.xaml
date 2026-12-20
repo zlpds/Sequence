@@ -82,7 +82,7 @@
                 </Grid>
             </Border>
 
-            <controls:ProjectSettingsPanel Margin="20,14,20,0" />
+            <controls:ProjectSettingsPanel x:Name="Settings" Margin="20,14,20,0" />
 
             <DockPanel Margin="20,22,20,18" LastChildFill="False">
                 <Button x:Name="ConfirmButton" DockPanel.Dock="Right" Content="Done" Style="{StaticResource AccentButton}" Padding="20,0" Margin="8,0,0,0" IsDefault="True" Click="ConfirmClick" />

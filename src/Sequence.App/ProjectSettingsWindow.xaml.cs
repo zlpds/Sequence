@@ -31,6 +31,8 @@ public partial class ProjectSettingsWindow : Window
             ConfirmButton.Content = "Choose where to save…";
             GeneralSection.Visibility = Visibility.Collapsed;
             ExportSection.Visibility = Visibility.Visible;
+            Settings.Playback.Visibility = Visibility.Collapsed;
+            Settings.SafeZones.Visibility = Visibility.Collapsed;
             Project.PropertyChanged += SettingChanged;
             ViewModel.PropertyChanged += SettingChanged;
             Closed += (_, _) =>

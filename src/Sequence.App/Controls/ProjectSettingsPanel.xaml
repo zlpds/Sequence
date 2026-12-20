@@ -126,7 +126,7 @@
             <ComboBox ItemsSource="{StaticResource FrameRates}" SelectedItem="{Binding FramesPerSecond}" />
             <TextBlock Text="Color space" Style="{StaticResource Label}" />
             <ComboBox ItemsSource="{StaticResource ColorSpaces}" SelectedItem="{Binding ColorSpace}" />
-            <CheckBox Content="Show safe zones in the viewer" IsChecked="{Binding ShowSafeAreas}" Margin="0,12,0,0" />
+            <CheckBox x:Name="SafeZones" Content="Show safe zones in the viewer" IsChecked="{Binding ShowSafeAreas}" Margin="0,12,0,0" />
 
             <TextBlock Text="Sound" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
             <TextBlock Text="Sample rate" Style="{StaticResource Label}" />
@@ -143,12 +143,14 @@
             </ComboBox>
             <TextBlock Text="-14 suits YouTube and streaming, -16 podcasts, -23 broadcast. A limiter keeps peaks under -1 dB." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
 
+            <StackPanel x:Name="Playback">
             <TextBlock Text="Playback" Style="{StaticResource SectionTitle}" Margin="0,22,0,2" />
             <TextBlock Text="Preview quality" Style="{StaticResource Label}" />
             <ComboBox ItemsSource="{StaticResource PreviewQualities}" SelectedItem="{Binding PreviewQuality}" />
             <TextBlock Text="Auto matches the viewer's size and steps down if the computer falls behind. Export always renders at full quality." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
             <CheckBox Content="Use proxies for large videos" IsChecked="{Binding UseProxies}" Margin="0,12,0,0" />
             <TextBlock Text="Makes small copies of videos taller than 540 pixels in the background, so scrubbing and playback stay smooth. Export uses the originals." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            </StackPanel>
         </StackPanel>
 
         <StackPanel Grid.Column="2">
@@ -179,8 +181,31 @@
                     <ComboBox ItemsSource="{StaticResource RateControls}" SelectedItem="{Binding RateControl}" AutomationProperties.Name="Rate control" />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding RateControl}" Value="Constant quality">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
                     <TextBlock Text="Quality (lower is better)" Style="{StaticResource Label}" />
-                    <TextBox Text="{Binding Quality, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Quality" ToolTip="Used by constant quality. Around 18 to 23 looks good for most footage." />
+                    <TextBox Text="{Binding Quality, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Quality" ToolTip="Around 18 to 23 looks good for most footage." />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding RateControl}" Value="Constant quality">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="Video bitrate (kbps)" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding VideoBitrateKbps, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Video bitrate" />
                 </StackPanel>
             </Grid>
             <Grid>
@@ -204,22 +229,35 @@
                     </ComboBox>
                 </StackPanel>
             </Grid>
-            <TextBlock Text="Audio codec" Style="{StaticResource Label}" />
-            <ComboBox ItemsSource="{StaticResource AudioCodecs}" SelectedItem="{Binding AudioCodec}" AutomationProperties.Name="Audio codec" ToolTip="PCM is uncompressed and needs a MOV or MKV file" />
-            <CheckBox Content="Keep transparency" IsChecked="{Binding ExportAlpha}" Margin="0,10,0,0" ToolTip="For ProRes 4444, VP9 WebM, and PNG or TIFF image sequences" />
-            <TextBlock Text="Video bitrate (kbps)" Style="{StaticResource Label}" />
-            <TextBox Text="{Binding VideoBitrateKbps, UpdateSourceTrigger=LostFocus}" />
-            <TextBlock Text="Audio bitrate (kbps)" Style="{StaticResource Label}" />
-            <TextBox Text="{Binding AudioBitrateKbps, UpdateSourceTrigger=LostFocus}" />
-            <TextBlock Text="Encoder" Style="{StaticResource Label}" />
-            <ComboBox ItemsSource="{StaticResource Encoders}" SelectedItem="{Binding EncoderPreference}" />
-            <TextBlock Text="Auto uses CPU for smaller frames and tests available GPU encoders for larger renders. CPU is always available as the compatibility fallback." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
-            <TextBlock Text="Render threads" Style="{StaticResource Label}" />
-            <TextBox Text="{Binding RenderThreads, UpdateSourceTrigger=LostFocus}" />
-            <TextBlock Text="0 lets FFmpeg use every core." Style="{StaticResource Hint}" Margin="0,6,0,0" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Audio codec" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{StaticResource AudioCodecs}" SelectedItem="{Binding AudioCodec}" AutomationProperties.Name="Audio codec" ToolTip="PCM is uncompressed and needs a MOV or MKV file" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Audio bitrate (kbps)" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding AudioBitrateKbps, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Audio bitrate" />
+                </StackPanel>
+            </Grid>
+            <CheckBox Content="Keep transparency" IsChecked="{Binding ExportAlpha}" Margin="0,12,0,0" ToolTip="For ProRes 4444, VP9 WebM, and PNG or TIFF image sequences" />
             <TextBlock Text="Captions" Style="{StaticResource Label}" />
             <ComboBox ItemsSource="{StaticResource CaptionModes}" SelectedItem="{Binding CaptionExport}" AutomationProperties.Name="Captions" />
             <TextBlock Text="Caption tracks can be drawn into the picture, saved next to the video as an .srt file, or left out." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            <Expander Header="Encoder and threads" Margin="0,16,0,0" AutomationProperties.Name="Encoder and threads">
+                <StackPanel>
+                    <TextBlock Text="Encoder" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{StaticResource Encoders}" SelectedItem="{Binding EncoderPreference}" AutomationProperties.Name="Encoder" />
+                    <TextBlock Text="Auto uses CPU for smaller frames and tests available GPU encoders for larger renders. CPU is always available as the compatibility fallback." Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="Render threads" Style="{StaticResource Label}" />
+                    <TextBox Text="{Binding RenderThreads, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Render threads" />
+                    <TextBlock Text="0 lets FFmpeg use every core." Style="{StaticResource Hint}" Margin="0,6,0,0" />
+                </StackPanel>
+            </Expander>
 
             <TextBlock Text="Memory, hardware decoding and other choices for this computer are under Settings, the gear at the top left." Style="{StaticResource Hint}" Margin="0,22,0,0" TextWrapping="Wrap" />
         </StackPanel>
