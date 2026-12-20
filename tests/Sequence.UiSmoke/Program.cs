@@ -130,6 +130,13 @@ public static partial class Program
             Pump(500);
             Render(Window, Path.ChangeExtension(Arguments[0], ".audio.png"));
             RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".audio-inspector.png"));
+            Check(Editor.HasStyleTab && Editor.StyleTabLabel == "Mix", "Audio clips should keep their EQ and cleanup on a Mix tab");
+            Tab(Inspector, "StyleTab");
+            Unfold(Inspector);
+            RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".mix.png"));
+            Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+            Pump(200);
+            Check(((RadioButton)Inspector.FindName("ClipTab")).IsChecked == true, "Selecting a clip without a Mix or Style tab should go back to the first tab");
             Editor.SelectedClip = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Text);
             Editor.SelectedClip.Animation.Add(new PropertyKeyframe("Opacity", 0, 0));
             Editor.SelectedClip.Animation.Add(new PropertyKeyframe("Opacity", 1.5, 1, KeyEasing.Bezier, 0.5, 0, 0.5, 0));
@@ -139,6 +146,9 @@ public static partial class Program
             Editor.SelectedClip = Titled;
             Unfold(Inspector);
             RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".text.png"));
+            Tab(Inspector, "StyleTab");
+            Unfold(Inspector);
+            RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".style.png"));
             Tab(Inspector, "AnimateTab");
             RenderInspector(Inspector, Path.ChangeExtension(Arguments[0], ".animate.png"));
             Tab(Inspector, "ClipTab");

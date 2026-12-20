@@ -154,6 +154,9 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(IsTextSelected));
             OnPropertyChanged(nameof(SelectionKindLabel));
             OnPropertyChanged(nameof(SelectionTabLabel));
+            OnPropertyChanged(nameof(HasStyleTab));
+            OnPropertyChanged(nameof(StyleTabLabel));
+            OnPropertyChanged(nameof(StyleTabHint));
             OnPropertyChanged(nameof(IsSelectionEditable));
             OnPropertyChanged(nameof(SelectedAnimation));
             OnPropertyChanged(nameof(IsTimedSelected));

@@ -150,6 +150,12 @@ public sealed partial class MainViewModel : ObservableObject
         _ => "Timeline"
     };
 
+    public bool HasStyleTab => IsTextSelected || IsAudioSelected;
+
+    public string StyleTabLabel => IsAudioSelected ? "Mix" : "Style";
+
+    public string StyleTabHint => IsAudioSelected ? "EQ, cleanup, compressor, limiter and room" : "Outline, fill, spacing, shadow, background and karaoke";
+
     public string SelectionTabLabel => SelectedClip?.Kind switch
     {
         MediaKind.Video => "Video",

@@ -16,6 +16,14 @@ public partial class InspectorPanel : UserControl
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;
 
+    private void StyleTabVisibleChanged(object Sender, DependencyPropertyChangedEventArgs Event)
+    {
+        if (!ViewModel.HasStyleTab && StyleTab.IsChecked == true)
+        {
+            ClipTab.IsChecked = true;
+        }
+    }
+
     private void AddKeyframeClick(object Sender, RoutedEventArgs Event) => ViewModel.AddKeyframe();
 
     private void RemoveKeyframeClick(object Sender, RoutedEventArgs Event) => ViewModel.RemoveKeyframe();
