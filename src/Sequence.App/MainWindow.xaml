@@ -160,6 +160,7 @@
                             <Separator />
                             <MenuItem Tag="snapping" Header="Snapping" IsCheckable="True" IsChecked="{Binding SnapEnabled}" />
                             <MenuItem Tag="magnetic" Header="Magnetic timeline" IsCheckable="True" IsChecked="{Binding Magnetic}" />
+                            <MenuItem Tag="scrub-sound" Header="Hear sound while scrubbing" IsCheckable="True" IsChecked="{Binding ScrubSound}" />
                             <MenuItem Tag="zoom-fit" Header="Zoom to fit" Click="ZoomFitClick" />
                         </MenuItem>
                         <MenuItem Header="_View" SubmenuOpened="ViewMenuOpened">

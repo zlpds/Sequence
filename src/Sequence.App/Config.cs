@@ -114,6 +114,8 @@ public static class Config
     public const double SyncSeconds = 180;
     public const int BackupCount = 20;
     public const int IdleTickMilliseconds = 33;
+    public const double ScrubPreviewSeconds = 10;
+    public const int ScrubSoundMilliseconds = 90;
     public const int AutoCpuMaxPixels = 1280 * 720;
     public static readonly int ImportWorkers = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 

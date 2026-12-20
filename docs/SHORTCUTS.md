@@ -28,6 +28,8 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | Y, Alt+Y, Shift+Y | Select everything from the playhead on, up to the playhead, or from the playhead on this track |
 | Alt+W, Alt+Shift+W | Dynamic trim: J and L move the nearest cut, K sets it (roll or ripple) |
 | Ctrl+/, Ctrl+Shift+F | Loop playback, full-screen viewer |
+| Shift+S | Hear sound while scrubbing on or off |
+| Drag the ruler, Alt+drag the ruler | Scrub, snapping to cuts and markers; Alt scrubs freely |
 | Shift+4, 1 to 9, Alt+1 to 9 | Multicam angles in the viewer, cut to an angle, switch the shot without cutting |
 | Ctrl+Shift+G | Grab a still for the gallery |
 | ; and ' | Lift or extract the marked range |

@@ -112,7 +112,8 @@
                 Cursor="IBeam"
                 MouseLeftButtonDown="RulerMouseDown"
                 MouseMove="RulerMouseMove"
-                MouseLeftButtonUp="RulerMouseUp">
+                MouseLeftButtonUp="RulerMouseUp"
+                LostMouseCapture="RulerLostCapture">
             <Canvas>
                 <Canvas.RenderTransform>
                     <TranslateTransform x:Name="RulerShift" />
@@ -148,6 +149,10 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Path Canvas.Left="{Binding PlayheadX}" Canvas.Top="12" Data="M -6,0 L 6,0 L 6,6 L 0,13 L -6,6 Z" Fill="{DynamicResource PlayheadBrush}" IsHitTestVisible="False" />
+                <Border Canvas.Left="{Binding PlayheadX}" Canvas.Top="1" Margin="9,0,0,0" Padding="4,0" CornerRadius="2" Background="{DynamicResource PlayheadBrush}" IsHitTestVisible="False"
+                        Visibility="{Binding Scrubbing, Converter={StaticResource BooleanToVisibility}}">
+                    <TextBlock Text="{Binding PlayheadLabel}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="White" />
+                </Border>
             </Canvas>
         </Border>
 

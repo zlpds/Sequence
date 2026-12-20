@@ -1177,6 +1177,7 @@ public partial class MainWindow : Window
             Make("dynamic-trim", "Dynamic trim: roll the nearest cut with J, K and L", "Trim", () => ViewModel.ToggleDynamicTrim(false), ["Alt+W"], ["Alt+W"], ["W"]),
             Make("dynamic-ripple", "Dynamic trim: ripple the nearest cut with J, K and L", "Trim", () => ViewModel.ToggleDynamicTrim(true), ["Alt+Shift+W"], ["Alt+Shift+W"], ["Shift+W"]),
             Make("loop", "Loop playback", "Playback", () => ViewModel.Loop = !ViewModel.Loop, ["Ctrl+/"]),
+            Make("scrub-sound", "Hear sound while scrubbing on or off", "Playback", () => ViewModel.ScrubSound = !ViewModel.ScrubSound, ["Shift+S"]),
             Make("full-screen", "Full-screen viewer", "View", ShowFullScreen, ["Ctrl+Shift+F"]),
             Make("make-multicam", "Make a multicam clip from the selected angles", "Timeline", () => _ = ViewModel.MakeMulticamAsync(true), []),
             Make("detect-scenes", "Cut the selected clips at their scene changes", "Timeline", () => _ = ViewModel.DetectScenesAsync(), []),

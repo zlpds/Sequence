@@ -176,6 +176,26 @@ public sealed partial class MainViewModel : ObservableObject
         _ => "Layer"
     };
 
+    public bool ScrubSound
+    {
+        get => Engine.EngineSettings.Current.ScrubSound;
+        set
+        {
+            Engine.EngineSettings.Current.ScrubSound = value;
+            Engine.EngineSettings.Current.Save();
+            OnPropertyChanged();
+            Status = value ? "You'll hear the sound while scrubbing" : "Scrubbing is silent";
+        }
+    }
+
+    private bool ScrubbingValue;
+
+    public bool Scrubbing
+    {
+        get => ScrubbingValue;
+        set => SetField(ref ScrubbingValue, value);
+    }
+
     public double PlayheadSeconds
     {
         get => PlayheadValue;
@@ -863,7 +883,7 @@ public sealed partial class MainViewModel : ObservableObject
         });
     }
 
-    public double Snap(double Seconds, IReadOnlyCollection<TimelineClip> Ignore, Track? Lane = null)
+    public double Snap(double Seconds, IReadOnlyCollection<TimelineClip> Ignore, Track? Lane = null, bool Playhead = true)
     {
         if (!SnapEnabled)
         {
@@ -878,7 +898,7 @@ public sealed partial class MainViewModel : ObservableObject
             .Concat(Project.Markers.Select(Marker => (Marker.Time, 1.0)))
             .Concat(new[] { Project.RangeIn, Project.RangeOut }.OfType<double>().Select(Time => (Time, 1.0)))
             .Append((0, Pull))
-            .Append((PlayheadSeconds, 1.0));
+            .Append((Playhead ? PlayheadSeconds : 0, 1.0));
         double Best = Seconds;
         double BestDistance = Config.SnapPixels / PixelsPerSecond;
         foreach ((double Time, double Weight) in Targets)

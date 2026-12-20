@@ -60,6 +60,37 @@ internal sealed class FrameServer : IDisposable
         }
     }
 
+    public GpuFrame? Nearest(string FilePath, double Time, double Within)
+    {
+        lock (Sync)
+        {
+            if (!Cache.TryGetValue(FilePath, out SortedList<long, GpuFrame>? Frames) || Frames.Count == 0)
+            {
+                return null;
+            }
+
+            int Index = FloorIndex(Frames.Keys, Key(Time));
+            GpuFrame? Best = null;
+            for (int Near = Math.Max(0, Index); Near <= Math.Min(Frames.Count - 1, Index + 1); Near++)
+            {
+                GpuFrame Frame = Frames.Values[Near];
+                if (Math.Abs(Frame.Time - Time) <= Within && (Best is null || Math.Abs(Frame.Time - Time) < Math.Abs(Best.Time - Time)))
+                {
+                    Best = Frame;
+                }
+            }
+
+            if (Best is not null)
+            {
+                Best.LastUsed = ++Clock;
+            }
+
+            return Best;
+        }
+    }
+
+    public volatile bool Scrubbing;
+
     public bool HasFailed(string FilePath)
     {
         lock (Sync)
@@ -383,6 +414,7 @@ internal sealed class FrameServer : IDisposable
 
         SourceDecoder Decoder = Lane.Decoder;
         bool Ahead = Decoder.Position <= Missing + GpuFrame.Tolerance && Missing - Decoder.Position < SeekCost && !Decoder.Ended;
+        bool Landed = !Ahead;
         if (!Ahead)
         {
             Decoder.Seek(Missing);
@@ -391,7 +423,9 @@ internal sealed class FrameServer : IDisposable
 
         while (true)
         {
-            GpuFrame? Frame = Decoder.Read(Horizon > Missing + GpuFrame.Tolerance ? Missing : double.NegativeInfinity);
+            bool Skip = Scrubbing ? !Landed : Horizon > Missing + GpuFrame.Tolerance;
+            Landed = false;
+            GpuFrame? Frame = Decoder.Read(Skip ? Missing : double.NegativeInfinity);
             lock (Sync)
             {
                 if (Frame is null)

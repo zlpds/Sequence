@@ -45,6 +45,19 @@ public sealed class PlaybackEngine : IDisposable
         this.ViewModel = ViewModel;
         this.Screen = Screen;
         IdleTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(Config.IdleTickMilliseconds), DispatcherPriority.Render, (_, _) => Tick(), Dispatcher.CurrentDispatcher);
+        ViewModel.PropertyChanged += (_, Event) =>
+        {
+            if (Event.PropertyName == nameof(MainViewModel.Scrubbing))
+            {
+                if (Frames is not null)
+                {
+                    Frames.Scrubbing = ViewModel.Scrubbing;
+                }
+
+                UseFrameClock(ViewModel.IsPlaying || ViewModel.Scrubbing);
+                Refresh();
+            }
+        };
         Vst3Bridge.Failure += Reason => Ui.BeginInvoke(() => ViewModel.Status = Reason);
     }
 
@@ -58,6 +71,9 @@ public sealed class PlaybackEngine : IDisposable
 
     internal List<double> GpuTimes { get; } = [];
 
+    private bool Approximate;
+    private long ScrubSoundUntil;
+    private int RoughSignature;
     private double PlanMilliseconds;
     private double ComposeMilliseconds;
     private double FetchMilliseconds;
@@ -392,6 +408,11 @@ public sealed class PlaybackEngine : IDisposable
         if (Math.Abs(ViewModel.ViewerTime - LastPlayhead) > 1e-6)
         {
             AudioSeekPending = true;
+            if (ViewModel.Scrubbing)
+            {
+                ScrubSoundUntil = Stopwatch.GetTimestamp() + Stopwatch.Frequency * Config.ScrubSoundMilliseconds / 1000;
+            }
+
             Clock.Seek(ViewModel.ViewerTime);
             if (ViewModel.IsPlaying)
             {
@@ -523,7 +544,7 @@ public sealed class PlaybackEngine : IDisposable
 
         PlanMilliseconds = Stopwatch.GetElapsedTime(PlanStarted).TotalMilliseconds;
         int Current = Signature(Layers, Width, Height);
-        if (Current == LastSignature && !FrameWaiting)
+        if ((Current == LastSignature || Current == RoughSignature) && !FrameWaiting)
         {
             return;
         }
@@ -539,8 +560,9 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         FrameWaiting = false;
+        Approximate = false;
         long Started = Stopwatch.GetTimestamp();
-        bool Complete = Surface.Present(Width, Height, Target => Compositor.Render(Project, Layers, Target, Width, Height, Fetch));
+        bool Complete = Surface.Present(Width, Height, Target => Compositor.Render(Project, Layers, Target, Width, Height, Fetch)) && !Approximate;
         ComposeMilliseconds = Stopwatch.GetElapsedTime(Started).TotalMilliseconds;
         if (Screen is not null && Screen.Source != Surface.Source)
         {
@@ -548,6 +570,7 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         LastComplete = Complete;
+        RoughSignature = Approximate ? Current : 0;
         if (!Complete && Playing && Misses.Count < 512)
         {
             Misses.Add((Time, $"incomplete {string.Join(",", Layers.Where(Layer => Layer.Clip.Kind == MediaKind.Video && Frames.Find(Layer.Clip.FilePath, Layer.SourceTime) is null).Select(Layer => $"{Path.GetFileName(Layer.Clip.FilePath)}@{Layer.SourceTime:F2}"))}"));
@@ -586,6 +609,11 @@ public sealed class PlaybackEngine : IDisposable
     {
         long Started = Stopwatch.GetTimestamp();
         GpuFrame? Frame = Frames!.Find(Clip.FilePath, SourceTime);
+        if (Frame is null && ViewModel.Scrubbing && Frames.Nearest(Clip.FilePath, SourceTime, Config.ScrubPreviewSeconds) is { } Near)
+        {
+            (Frame, Approximate) = (Near, true);
+        }
+
         FetchMilliseconds += Stopwatch.GetElapsedTime(Started).TotalMilliseconds;
         return Frame;
     }
@@ -707,7 +735,8 @@ public sealed class PlaybackEngine : IDisposable
     private void SyncAudio()
     {
         ProjectState Project = AudioProject;
-        if (!ViewModel.IsPlaying || EnsureSound() is not { } Player)
+        bool Scrubbing = !ViewModel.IsPlaying && EngineSettings.Current.ScrubSound && Stopwatch.GetTimestamp() < ScrubSoundUntil;
+        if (!ViewModel.IsPlaying && !Scrubbing || EnsureSound() is not { } Player)
         {
             Sound?.Stop();
             foreach (Track Track in ViewModel.Project.Tracks)
@@ -734,7 +763,7 @@ public sealed class PlaybackEngine : IDisposable
                 SceneBuilding = Task.Run(() => ProjectService.Relink(ProjectService.Deserialize(Snapshot)));
             }
 
-            if (!SceneBuilding.IsCompleted && Player.Mixer.Project.Tracks.Count > 0 && SoundSource == Project)
+            if (!SceneBuilding.IsCompleted && (Scrubbing || Player.Mixer.Project.Tracks.Count > 0 && SoundSource == Project))
             {
                 return;
             }
@@ -756,9 +785,10 @@ public sealed class PlaybackEngine : IDisposable
         }
 
         double Time = ViewModel.ViewerTime;
-        if (!Player.Playing || AudioSeekPending || Math.Abs(Player.Time - Time) > Config.PlaybackAudioDriftSeconds)
+        if (!Player.Playing || AudioSeekPending || !Scrubbing && Math.Abs(Player.Time - Time) > Config.PlaybackAudioDriftSeconds)
         {
-            Player.Play(Time, Clock.Rate);
+            Player.Play(Time, Scrubbing ? 1 : Clock.Rate);
+            AudioSeekPending &= !Scrubbing;
         }
 
         Dictionary<Track, double> Peaks = Player.Peaks;

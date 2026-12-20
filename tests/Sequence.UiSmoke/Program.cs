@@ -74,6 +74,7 @@ public static class Program
 
             CheckEditing(Editor);
             CheckLivePreview(Window);
+            CheckScrub(Window);
             CheckDropsWhilePlaying(Window, Arguments.Skip(3).ToArray());
             CheckRenderQueue(Editor);
             int Preset = int.Parse(Arguments[2]);
@@ -260,6 +261,7 @@ public static class Program
         foreach ((double Pixels, double Into, bool Magnetic) in new[] { (Zoom, 3.0, false), (Zoom, -4.0, false), (200.0, 14.0, false), (Zoom, 3.0, true), (200.0, 14.0, true) })
         {
             (TimelineClip First, TimelineClip Second, Track Lane) = TwoTitles(Editor, Pixels, Magnetic);
+            Settled(Window, Lane, Second);
             double Gap = (Second.Start - First.End) * Pixels + Into;
             Point Grab = Spot(Timeline, Window, Lane, Second.Start + Second.Duration / 2);
             Pointer(Timeline, "SurfaceMouseDown", Grab);
@@ -274,6 +276,7 @@ public static class Program
         foreach (double Pixels in new[] { Zoom, 200.0 })
         {
             (TimelineClip First, TimelineClip Second, Track Lane) = TwoTitles(Editor, Pixels, false);
+            Settled(Window, Lane, Second);
             Point Edge = Spot(Timeline, Window, Lane, First.End) - new Vector(2, 0);
             double Reach = (Second.Start - First.End) * Pixels + 15;
             Pointer(Timeline, "SurfaceMouseDown", Edge);
@@ -319,6 +322,20 @@ public static class Program
         Editor.NotifyTimelineChanged();
         Pump(250);
         return (First, Second, Lane);
+    }
+
+    private static void Settled(MainWindow Window, Track Lane, TimelineClip Clip)
+    {
+        for (int Tries = 0; Tries < 100; Tries++)
+        {
+            if (Visuals(Window).OfType<Sequence.App.Controls.ClipLane>().FirstOrDefault(Item => Item.Track == Lane) is { } Row
+                && Row.ClipAt((Clip.Start + Clip.Duration / 2) * Window.Editor.PixelsPerSecond) == Clip)
+            {
+                return;
+            }
+
+            Pump(20);
+        }
     }
 
     private static Point Spot(Sequence.App.Controls.TimelineView Timeline, MainWindow Window, Track Lane, double Time)
@@ -852,6 +869,46 @@ public static class Program
         Engine.Pause();
         Check(Engine.PresentedFrames - Before >= 20, $"Playback should keep presenting frames, it presented {Engine.PresentedFrames - Before} in a second");
         Check(Gpu.IsSoftware || Gpu.Readbacks == Readbacks, "Preview should never copy frames back to the CPU");
+    }
+
+    private static void CheckScrub(MainWindow Window)
+    {
+        PlaybackEngine Engine = (PlaybackEngine)typeof(MainWindow).GetField("Engine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Window)!;
+        MainViewModel Editor = Window.Editor;
+        TimelineClip Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        foreach ((double From, double To, string Way) in new[] { (Video.Start + 7.5, Video.Start + 0.5, "backwards"), (Video.Start + 0.5, Video.Start + 7.5, "forwards") })
+        {
+            Editor.PlayheadSeconds = From;
+            ((Sequence.App.Engine.FrameServer)typeof(PlaybackEngine).GetField("Frames", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Engine)!).Reset();
+            Pump(800);
+            long Before = Engine.PresentedFrames;
+            Editor.Scrubbing = true;
+            const int Steps = 60;
+            int Exact = 0;
+            int Heard = 0;
+            FieldInfo SoundField = typeof(PlaybackEngine).GetField("Sound", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            for (int Step = 1; Step <= Steps; Step++)
+            {
+                Editor.PlayheadSeconds = Math.Round((From + (To - From) * Step / Steps) * 30) / 30;
+                Pump(25);
+                Exact += Math.Abs(Engine.ShownSeconds - (Video.InPoint + Editor.PlayheadSeconds - Video.Start)) < 0.02 ? 1 : 0;
+                Heard += SoundField.GetValue(Engine) is Sequence.App.Engine.AudioPlayer { Playing: true } ? 1 : 0;
+            }
+
+            long During = Engine.PresentedFrames - Before;
+            Editor.Scrubbing = false;
+            Pump(300);
+            Sequence.App.Engine.AudioPlayer? Player = SoundField.GetValue(Engine) as Sequence.App.Engine.AudioPlayer;
+            Check(Player is null || Heard > Steps / 2 && !Player.Playing, $"Scrubbing should play bursts of sound while dragging and stop after, heard it on {Heard} of {Steps} steps");
+            System.Diagnostics.Stopwatch Settle = System.Diagnostics.Stopwatch.StartNew();
+            while (Math.Abs(Engine.ShownSeconds - (Video.InPoint + To - Video.Start)) > 0.05 && Settle.ElapsedMilliseconds < 5000)
+            {
+                Pump(20);
+            }
+
+            Console.WriteLine($"Scrubbing {Way}: {During} pictures, exact frame shown on {Exact} of {Steps} steps, sound on {Heard}, {Settle.ElapsedMilliseconds} ms to the exact frame after letting go");
+            Check(During >= Steps / 2 && Settle.ElapsedMilliseconds < 1000, $"Scrubbing {Way} through a long-GOP clip should keep the viewer moving and land on the exact frame quickly");
+        }
     }
 
     private static void CheckDropsWhilePlaying(MainWindow Window, string[] Files)

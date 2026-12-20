@@ -164,6 +164,7 @@ public partial class TimelineView : UserControl
     private void RulerMouseDown(object Sender, MouseButtonEventArgs Event)
     {
         Ruler.CaptureMouse();
+        ViewModel.Scrubbing = true;
         ScrubTo(Event.GetPosition(Ruler).X + TrackScroll.HorizontalOffset);
     }
 
@@ -175,14 +176,19 @@ public partial class TimelineView : UserControl
         }
     }
 
-    private void RulerMouseUp(object Sender, MouseButtonEventArgs Event)
-    {
-        Ruler.ReleaseMouseCapture();
-    }
+    private void RulerMouseUp(object Sender, MouseButtonEventArgs Event) => Ruler.ReleaseMouseCapture();
+
+    private void RulerLostCapture(object Sender, MouseEventArgs Event) => ViewModel.Scrubbing = false;
 
     private void ScrubTo(double X)
     {
-        ViewModel.PlayheadSeconds = Math.Max(0, X / ViewModel.PixelsPerSecond);
+        double Time = Math.Max(0, X / ViewModel.PixelsPerSecond);
+        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+        {
+            Time = ViewModel.Snap(Time, [], Playhead: false);
+        }
+
+        ViewModel.PlayheadSeconds = Math.Round(Time / ViewModel.FrameSeconds) * ViewModel.FrameSeconds;
     }
 
     private void SurfaceMouseDown(object Sender, MouseButtonEventArgs Event)
