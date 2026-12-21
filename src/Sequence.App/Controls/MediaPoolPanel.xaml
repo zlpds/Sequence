@@ -113,13 +113,13 @@
         <StackPanel Grid.Row="1" Margin="10,10,10,6">
             <Border Style="{StaticResource SegmentGroup}">
                 <DockPanel>
-                    <RadioButton DockPanel.Dock="Right" Content="★" Width="30" Style="{StaticResource Segment}" GroupName="Filter" ToolTip="Favourites only" AutomationProperties.Name="Favourites"
+                    <RadioButton DockPanel.Dock="Right" Content="★" Width="30" Style="{StaticResource Segment}" ToolTip="Favourites only" AutomationProperties.Name="Favourites"
                                  IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Favorites}" />
                     <UniformGrid Rows="1">
-                        <RadioButton Content="All" Style="{StaticResource Segment}" GroupName="Filter" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=All}" />
-                        <RadioButton Content="Video" Style="{StaticResource Segment}" GroupName="Filter" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Video}" />
-                        <RadioButton Content="Audio" Style="{StaticResource Segment}" GroupName="Filter" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Audio}" />
-                        <RadioButton Content="Stills" Style="{StaticResource Segment}" GroupName="Filter" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Image}" />
+                        <RadioButton Content="All" Style="{StaticResource Segment}" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=All}" />
+                        <RadioButton Content="Video" Style="{StaticResource Segment}" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Video}" />
+                        <RadioButton Content="Audio" Style="{StaticResource Segment}" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Audio}" />
+                        <RadioButton Content="Stills" Style="{StaticResource Segment}" IsChecked="{Binding AssetFilter, Converter={StaticResource Equals}, ConverterParameter=Image}" />
                     </UniformGrid>
                 </DockPanel>
             </Border>
