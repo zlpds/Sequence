@@ -1380,12 +1380,12 @@ public sealed partial class MainViewModel : ObservableObject
 
         string Before = GestureState;
         GestureState = null;
-        NotifyTimelineChanged();
         if (Before == ProjectService.Snapshot(Project))
         {
             return;
         }
 
+        NotifyTimelineChanged();
         UndoStack.Add(Before);
         if (UndoStack.Count > Config.UndoLimit)
         {
