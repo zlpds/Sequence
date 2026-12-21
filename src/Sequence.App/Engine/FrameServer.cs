@@ -244,11 +244,12 @@ internal sealed class FrameServer : IDisposable
             Monitor.PulseAll(Sync);
         }
 
+        long Deadline = Environment.TickCount64 + 2000;
         foreach (Lane Lane in Closing)
         {
             if ((Lane.Worker.ThreadState & ThreadState.Unstarted) == 0)
             {
-                Lane.Worker.Join(2000);
+                Lane.Worker.Join((int)Math.Max(0, Deadline - Environment.TickCount64));
             }
         }
 
