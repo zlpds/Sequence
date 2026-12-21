@@ -22,11 +22,11 @@
                 <TextBlock Text="Scopes" Style="{StaticResource PanelTitle}" Margin="16,0" />
                 <Border Style="{StaticResource SegmentGroup}" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="Waveform" Style="{StaticResource Segment}" GroupName="Scope" IsChecked="True" Tag="Waveform" Click="KindClick" Padding="10,0" />
-                        <RadioButton Content="Parade" Style="{StaticResource Segment}" GroupName="Scope" Tag="Parade" Click="KindClick" Padding="10,0" />
-                        <RadioButton Content="Vectorscope" Style="{StaticResource Segment}" GroupName="Scope" Tag="Vectorscope" Click="KindClick" Padding="10,0" />
-                        <RadioButton Content="Histogram" Style="{StaticResource Segment}" GroupName="Scope" Tag="Histogram" Click="KindClick" Padding="10,0" />
-                        <RadioButton Content="Spectrum" Style="{StaticResource Segment}" GroupName="Scope" Tag="Spectrum" Click="KindClick" Padding="10,0" ToolTip="The sound that's playing, from 20 Hz to 20 kHz" />
+                        <RadioButton Content="Waveform" Style="{StaticResource Segment}" IsChecked="True" Tag="Waveform" Click="KindClick" Padding="10,0" />
+                        <RadioButton Content="Parade" Style="{StaticResource Segment}" Tag="Parade" Click="KindClick" Padding="10,0" />
+                        <RadioButton Content="Vectorscope" Style="{StaticResource Segment}" Tag="Vectorscope" Click="KindClick" Padding="10,0" />
+                        <RadioButton Content="Histogram" Style="{StaticResource Segment}" Tag="Histogram" Click="KindClick" Padding="10,0" />
+                        <RadioButton Content="Spectrum" Style="{StaticResource Segment}" Tag="Spectrum" Click="KindClick" Padding="10,0" ToolTip="The sound that's playing, from 20 Hz to 20 kHz" />
                     </StackPanel>
                 </Border>
                 <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CloseButton}" Height="40" Click="CloseClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />

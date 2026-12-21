@@ -82,11 +82,11 @@
                     </TextBlock>
                 <Border Style="{StaticResource SegmentGroup}" HorizontalAlignment="Stretch" Margin="0,10,0,0">
                     <UniformGrid Rows="1">
-                        <RadioButton x:Name="ClipTab" Style="{StaticResource Segment}" GroupName="InspectorTab" IsChecked="True" ToolTip="Settings for this clip"><TextBlock Text="{Binding SelectionTabLabel}" /></RadioButton>
-                        <RadioButton x:Name="StyleTab" Style="{StaticResource Segment}" GroupName="InspectorTab" ToolTip="{Binding StyleTabHint}" Visibility="{Binding HasStyleTab, Converter={StaticResource BooleanToVisibility}}"
+                        <RadioButton x:Name="ClipTab" Style="{StaticResource Segment}" IsChecked="True" ToolTip="Settings for this clip"><TextBlock Text="{Binding SelectionTabLabel}" /></RadioButton>
+                        <RadioButton x:Name="StyleTab" Style="{StaticResource Segment}" ToolTip="{Binding StyleTabHint}" Visibility="{Binding HasStyleTab, Converter={StaticResource BooleanToVisibility}}"
                                      IsVisibleChanged="StyleTabVisibleChanged"><TextBlock Text="{Binding StyleTabLabel}" /></RadioButton>
-                        <RadioButton x:Name="EffectsTab" Style="{StaticResource Segment}" GroupName="InspectorTab" ToolTip="Effects and masks"><StackPanel Orientation="Horizontal"><TextBlock Text="Effects" /><TextBlock Text="{Binding EffectViews.Count}" Style="{StaticResource Count}" /></StackPanel></RadioButton>
-                        <RadioButton x:Name="AnimateTab" Style="{StaticResource Segment}" GroupName="InspectorTab" ToolTip="Keyframes, presets and expressions"><StackPanel Orientation="Horizontal"><TextBlock Text="Animate" /><TextBlock Text="{Binding SelectedAnimation.Count, Mode=OneWay}" Style="{StaticResource Count}" /></StackPanel></RadioButton>
+                        <RadioButton x:Name="EffectsTab" Style="{StaticResource Segment}" ToolTip="Effects and masks"><StackPanel Orientation="Horizontal"><TextBlock Text="Effects" /><TextBlock Text="{Binding EffectViews.Count}" Style="{StaticResource Count}" /></StackPanel></RadioButton>
+                        <RadioButton x:Name="AnimateTab" Style="{StaticResource Segment}" ToolTip="Keyframes, presets and expressions"><StackPanel Orientation="Horizontal"><TextBlock Text="Animate" /><TextBlock Text="{Binding SelectedAnimation.Count, Mode=OneWay}" Style="{StaticResource Count}" /></StackPanel></RadioButton>
                     </UniformGrid>
                 </Border>
             </StackPanel>
@@ -100,11 +100,11 @@
 <StackPanel>
                             <Border Style="{StaticResource SegmentGroup}" HorizontalAlignment="Stretch">
                                 <UniformGrid Rows="1">
-                                    <RadioButton Content="Fit" Style="{StaticResource Segment}" GroupName="Fit" ToolTip="Show the whole picture, with bars if the shape differs"
+                                    <RadioButton Content="Fit" Style="{StaticResource Segment}" ToolTip="Show the whole picture, with bars if the shape differs"
                                                  IsChecked="{Binding SelectedClip.Fit, Converter={StaticResource Equals}, ConverterParameter=Fit}" />
-                                    <RadioButton Content="Fill" Style="{StaticResource Segment}" GroupName="Fit" ToolTip="Crop to fill the frame. Drag in the viewer to choose what stays in shot."
+                                    <RadioButton Content="Fill" Style="{StaticResource Segment}" ToolTip="Crop to fill the frame. Drag in the viewer to choose what stays in shot."
                                                  IsChecked="{Binding SelectedClip.Fit, Converter={StaticResource Equals}, ConverterParameter=Fill}" />
-                                    <RadioButton Content="Blur fill" Style="{StaticResource Segment}" GroupName="Fit" ToolTip="Fit the picture over a blurred, cropped copy of itself"
+                                    <RadioButton Content="Blur fill" Style="{StaticResource Segment}" ToolTip="Fit the picture over a blurred, cropped copy of itself"
                                                  IsChecked="{Binding SelectedClip.Fit, Converter={StaticResource Equals}, ConverterParameter=Blur}" />
                                 </UniformGrid>
                             </Border>
@@ -258,9 +258,9 @@
                             <TextBlock Text="Align" Style="{StaticResource FieldLabel}" />
                             <Border Grid.Column="1" Style="{StaticResource SegmentGroup}" HorizontalAlignment="Stretch">
                                 <UniformGrid Rows="1">
-                                    <RadioButton Content="Left" Style="{StaticResource Segment}" GroupName="TextAlign" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Left}" />
-                                    <RadioButton Content="Center" Style="{StaticResource Segment}" GroupName="TextAlign" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Center}" />
-                                    <RadioButton Content="Right" Style="{StaticResource Segment}" GroupName="TextAlign" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Right}" />
+                                    <RadioButton Content="Left" Style="{StaticResource Segment}" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Left}" />
+                                    <RadioButton Content="Center" Style="{StaticResource Segment}" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Center}" />
+                                    <RadioButton Content="Right" Style="{StaticResource Segment}" IsChecked="{Binding SelectedClip.TextAlignment, Converter={StaticResource Equals}, ConverterParameter=Right}" />
                                 </UniformGrid>
                             </Border>
                         </Grid>

@@ -363,9 +363,9 @@
                             <DockPanel Margin="12,0,4,0" LastChildFill="False">
                                 <TextBlock Text="Viewer" Style="{StaticResource PanelTitle}" />
                                 <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
-                                    <RadioButton Content="Timeline" Style="{StaticResource Segment}" GroupName="ViewerMode" IsChecked="True" x:Name="TimelineViewerButton" Click="ViewerModeClick" Tag="Timeline" ToolTip="Show the timeline (Shift+3)" />
-                                    <RadioButton Content="Source" Style="{StaticResource Segment}" GroupName="ViewerMode" x:Name="SourceViewerButton" Click="ViewerModeClick" Tag="Source" ToolTip="Show the clip picked in the media pool, to mark in and out before editing it in (Shift+2)" />
-                                    <RadioButton Content="Multicam" Style="{StaticResource Segment}" GroupName="ViewerMode" x:Name="MulticamViewerButton" Click="ViewerModeClick" Tag="Multicam"
+                                    <RadioButton Content="Timeline" Style="{StaticResource Segment}" IsChecked="True" x:Name="TimelineViewerButton" Click="ViewerModeClick" Tag="Timeline" ToolTip="Show the timeline (Shift+3)" />
+                                    <RadioButton Content="Source" Style="{StaticResource Segment}" x:Name="SourceViewerButton" Click="ViewerModeClick" Tag="Source" ToolTip="Show the clip picked in the media pool, to mark in and out before editing it in (Shift+2)" />
+                                    <RadioButton Content="Multicam" Style="{StaticResource Segment}" x:Name="MulticamViewerButton" Click="ViewerModeClick" Tag="Multicam"
                                                  Visibility="{Binding HasMulticam, Converter={StaticResource BooleanToVisibility}}"
                                                  ToolTip="Show every angle of the multicam clip under the playhead. Click an angle, or press 1 to 9, to cut to it (Shift+4)" />
                                 </StackPanel>

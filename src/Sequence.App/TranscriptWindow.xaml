@@ -52,17 +52,17 @@
             <DockPanel DockPanel.Dock="Top" Margin="12,0,12,6" LastChildFill="False">
                 <Border Style="{StaticResource SegmentGroup}">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="LinesTab" Content="Lines" Style="{StaticResource Segment}" GroupName="View" Padding="14,0" IsChecked="True" Checked="ViewChanged"
+                        <RadioButton x:Name="LinesTab" Content="Lines" Style="{StaticResource Segment}" Padding="14,0" IsChecked="True" Checked="ViewChanged"
                                      ToolTip="Each caption line with its time. Edit the words, then add them to the video." />
-                        <RadioButton x:Name="TextTab" Content="Edit by text" Style="{StaticResource Segment}" GroupName="View" Padding="14,0" Checked="ViewChanged"
+                        <RadioButton x:Name="TextTab" Content="Edit by text" Style="{StaticResource Segment}" Padding="14,0" Checked="ViewChanged"
                                      ToolTip="The whole transcript as text. Select words and press Delete to cut them out of the video." />
                     </StackPanel>
                 </Border>
                 <Border DockPanel.Dock="Right" Style="{StaticResource SegmentGroup}">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="ScopeClips" Content="These clips" Style="{StaticResource Segment}" GroupName="Scope" Padding="12,0" Checked="ScopeChanged"
+                        <RadioButton x:Name="ScopeClips" Content="These clips" Style="{StaticResource Segment}" Padding="12,0" Checked="ScopeChanged"
                                      ToolTip="Only the clips you transcribed last" />
-                        <RadioButton x:Name="ScopeAll" Content="Whole timeline" Style="{StaticResource Segment}" GroupName="Scope" Padding="12,0" Checked="ScopeChanged" />
+                        <RadioButton x:Name="ScopeAll" Content="Whole timeline" Style="{StaticResource Segment}" Padding="12,0" Checked="ScopeChanged" />
                     </StackPanel>
                 </Border>
                 <TextBlock DockPanel.Dock="Right" Text="Show" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />

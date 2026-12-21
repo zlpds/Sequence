@@ -51,16 +51,16 @@
                 </ListBox>
 
                 <TextBlock Text="Clips that don't match the new shape" Style="{StaticResource FieldLabel}" Margin="0,18,0,8" />
-                <RadioButton x:Name="FillOption" GroupName="Mode" IsChecked="True" Margin="0,3">
+                <RadioButton x:Name="FillOption" IsChecked="True" Margin="0,3">
                     <TextBlock><Run Text="Crop to fill" FontWeight="SemiBold" /><Run Text="  Best for shorts. Drag a clip in the viewer to keep the subject in shot." Foreground="{DynamicResource TextMutedBrush}" /></TextBlock>
                 </RadioButton>
-                <RadioButton x:Name="BlurOption" GroupName="Mode" Margin="0,3">
+                <RadioButton x:Name="BlurOption" Margin="0,3">
                     <TextBlock><Run Text="Fit over a blurred copy" FontWeight="SemiBold" /><Run Text="  Keeps the whole shot and fills the gaps." Foreground="{DynamicResource TextMutedBrush}" /></TextBlock>
                 </RadioButton>
-                <RadioButton x:Name="FitOption" GroupName="Mode" Margin="0,3">
+                <RadioButton x:Name="FitOption" Margin="0,3">
                     <TextBlock><Run Text="Fit with black bars" FontWeight="SemiBold" /></TextBlock>
                 </RadioButton>
-                <RadioButton x:Name="KeepOption" GroupName="Mode" Margin="0,3">
+                <RadioButton x:Name="KeepOption" Margin="0,3">
                     <TextBlock><Run Text="Leave each clip as it is" FontWeight="SemiBold" /></TextBlock>
                 </RadioButton>
             </StackPanel>

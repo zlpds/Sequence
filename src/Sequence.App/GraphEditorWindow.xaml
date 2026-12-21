@@ -26,8 +26,8 @@
             <DockPanel DockPanel.Dock="Top" Margin="12,8" LastChildFill="False">
                 <Border Style="{StaticResource SegmentGroup}">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="Value" Style="{StaticResource Segment}" GroupName="GraphMode" IsChecked="True" Click="ModeClick" Tag="Value" Padding="12,0" ToolTip="The value over time. Drag keys and handles to change it." />
-                        <RadioButton Content="Speed" Style="{StaticResource Segment}" GroupName="GraphMode" Click="ModeClick" Tag="Velocity" Padding="12,0" ToolTip="How fast the value changes. Read only: shape it in the value graph." />
+                        <RadioButton Content="Value" Style="{StaticResource Segment}" IsChecked="True" Click="ModeClick" Tag="Value" Padding="12,0" ToolTip="The value over time. Drag keys and handles to change it." />
+                        <RadioButton Content="Speed" Style="{StaticResource Segment}" Click="ModeClick" Tag="Velocity" Padding="12,0" ToolTip="How fast the value changes. Read only: shape it in the value graph." />
                     </StackPanel>
                 </Border>
                 <TextBlock Text="Easing" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="16,0,6,0" />
