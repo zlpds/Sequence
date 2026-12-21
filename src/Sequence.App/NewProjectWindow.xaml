@@ -4,7 +4,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="New project"
         Style="{StaticResource AppWindow}"
-        Width="640"
+        Width="760"
         SizeToContent="Height"
         WindowStyle="None"
         ResizeMode="NoResize"
@@ -45,7 +45,7 @@
                                 </Viewbox>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Category}" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    <TextBlock Text="{Binding Category}" ToolTip="{Binding Category}" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                     <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextDimBrush}" Margin="0,2,0,0">
                                         <TextBlock.Text>
                                             <MultiBinding StringFormat="{}{0} · {1:0.##} fps">
