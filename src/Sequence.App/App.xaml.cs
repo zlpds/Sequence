@@ -83,6 +83,7 @@ public partial class App : Application
         Place(Main);
         MainWindow.Show();
         _ = SingleInstance.ListenAsync(Main.Bring);
+        ProjectLibrary.ShowInJumpList();
         _ = WelcomeAsync();
     }
 

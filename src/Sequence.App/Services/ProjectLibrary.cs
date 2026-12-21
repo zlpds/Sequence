@@ -132,6 +132,37 @@ public static class ProjectLibrary
     {
         Directory.CreateDirectory(Path.GetDirectoryName(IndexPath)!);
         File.WriteAllLines(IndexPath, FilePaths);
+        ShowInJumpList();
+    }
+
+    public static void ShowInJumpList()
+    {
+        if (Environment.ProcessPath is not { } Program || Path.GetFileNameWithoutExtension(Program) != Config.AppName || Environment.GetEnvironmentVariable("SEQUENCE_DATA_FOLDER") is not null)
+        {
+            return;
+        }
+
+        System.Windows.Shell.JumpList List = new();
+        foreach (string FilePath in Recent().Take(8))
+        {
+            List.JumpItems.Add(new System.Windows.Shell.JumpTask
+            {
+                Title = Path.GetFileNameWithoutExtension(FilePath),
+                Description = FilePath,
+                ApplicationPath = Program,
+                IconResourcePath = Program,
+                Arguments = $"\"{FilePath}\"",
+                CustomCategory = "Recent projects"
+            });
+        }
+
+        try
+        {
+            List.Apply();
+        }
+        catch (Exception Error) when (Error is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static bool Same(string Left, string Right) => string.Equals(Left, Right, StringComparison.OrdinalIgnoreCase);
