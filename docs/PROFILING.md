@@ -166,3 +166,21 @@ The first full run put idle CPU at 0% against 1.25% and undo about 7% slower. Th
 The CPU export is the only line where the medians differ, and it's the one most exposed to the other program: FFmpeg encodes below normal priority, so it gets whatever CPU is left. Single runs ranged from 5.95 to 9.97 s on 0.11.0 and 5.64 to 9.59 s on 0.12.0, and the last three rounds put 0.12.0 ahead (6.67, 6.55 and 5.64 s against 9.97, 6.44 and 5.97 s). A build from midway through the release measured the same. The code that runs during those exports, rendering each frame and mixing the sound, measured level or faster on its own in the rows above.
 
 The new features cost nothing until they're used. Optical flow, multicam, object masks, ducking and voice isolation only run on clips and tracks that turn them on, and the render cache returns at once when it's empty. New clip settings left at their defaults aren't written to the project, so undo snapshots stay the size they were.
+
+
+### Startup and close for 0.19.0
+
+Timed from launch to a visible window with a stopwatch script, a self-contained ReadyToRun build, warm disk cache, medians of four runs on the dev machine.
+
+| Measure | 0.18.1 | 0.19.0 |
+|---|---|---|
+| Launch to the projects screen | 2.2 s | 1.6 s |
+| Launch with a 600-clip project to ready | 2.3 s | 1.5 s |
+| Close, nothing to save | 160 ms | 150 ms |
+| Close with the 600-clip project open | 180 ms | 180 ms |
+
+The editor used to be laid out for the first frame and then hidden behind the projects screen, and every project in the library was parsed on the UI thread before the window could paint. Now the editor starts collapsed and the library loads in the background.
+
+Two ideas measured no better and were left out: a composite ReadyToRun build (same time, 46 MB bigger) and starting the video engine after the first frame. What's left is about 250 ms for the runtime, 600 ms to load the main window's XAML and 400 ms for Windows to create and paint it.
+
+An autosave of a 600-clip project takes about 15 ms on the UI thread. It no longer runs while playing, and the undo history reuses the autosave's snapshot instead of taking a second one.
