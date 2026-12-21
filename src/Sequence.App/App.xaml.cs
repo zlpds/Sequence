@@ -80,9 +80,37 @@ public partial class App : Application
         _ = Task.Run(() => Engine.ProxyService.Trim(Engine.EngineSettings.Current.CacheDiskBytes));
         MainWindow Main = new();
         MainWindow = Main;
+        Place(Main);
         MainWindow.Show();
         _ = SingleInstance.ListenAsync(Main.Bring);
         _ = WelcomeAsync();
+    }
+
+    private static void Place(Window Main)
+    {
+        Engine.EngineSettings Settings = Engine.EngineSettings.Current;
+        Rect Screens = new(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        if (Settings.WindowBounds is [double Left, double Top, double Width, double Height] && Screens.Contains(new Point(Left + Width / 2, Top + 20)))
+        {
+            Main.WindowStartupLocation = WindowStartupLocation.Manual;
+            (Main.Left, Main.Top, Main.Width, Main.Height) = (Left, Top, Width, Height);
+        }
+
+        if (Settings.WindowMaximized)
+        {
+            Main.WindowState = WindowState.Maximized;
+        }
+
+        Main.Closing += (_, Closing) =>
+        {
+            if (!Closing.Cancel && Main.WindowState != WindowState.Minimized)
+            {
+                Rect Bounds = Main.RestoreBounds;
+                Settings.WindowBounds = [Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height];
+                Settings.WindowMaximized = Main.WindowState == WindowState.Maximized;
+                Settings.Save();
+            }
+        };
     }
 
     private async Task WelcomeAsync()
