@@ -86,15 +86,15 @@
 
                 <Button DockPanel.Dock="Right" Content="&#xE9A6;" Style="{StaticResource IconButton}" ToolTip="Zoom to fit (Shift+Z)" Click="ZoomFitClick" />
                 <Button DockPanel.Dock="Right" Content="&#xE8A3;" Style="{StaticResource IconButton}" ToolTip="Zoom in (+)" Click="ZoomInClick" />
-                <Slider DockPanel.Dock="Right" Width="120" VerticalAlignment="Center" Margin="4,0" AutomationProperties.Name="Timeline zoom"
+                <Slider DockPanel.Dock="Right" Width="90" VerticalAlignment="Center" Margin="4,0" AutomationProperties.Name="Timeline zoom"
                         Minimum="{Binding MinimumZoomLevel, Mode=OneTime}" Maximum="{Binding MaximumZoomLevel, Mode=OneTime}" Value="{Binding ZoomLevel}" />
                 <Button DockPanel.Dock="Right" Content="&#xE71F;" Style="{StaticResource IconButton}" ToolTip="Zoom out (-)" Click="ZoomOutClick" />
                 <Border DockPanel.Dock="Right" Width="1" Height="16" Background="{DynamicResource LineStrongBrush}" Margin="6,0" />
                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="Auto" Padding="8,0" ToolTip="Add an audio track" Click="AddAudioTrackClick">
-                    <TextBlock Text="+ Audio track" FontFamily="{StaticResource UiFont}" FontSize="11" />
+                    <TextBlock Text="+ Audio" FontFamily="{StaticResource UiFont}" FontSize="11" />
                 </Button>
                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="Auto" Padding="8,0" ToolTip="Add a video track" Click="AddVideoTrackClick">
-                    <TextBlock Text="+ Video track" FontFamily="{StaticResource UiFont}" FontSize="11" />
+                    <TextBlock Text="+ Video" FontFamily="{StaticResource UiFont}" FontSize="11" />
                 </Button>
                 <Grid MinWidth="80" MaxWidth="180" Height="24" Margin="8,0" HorizontalAlignment="Right">
                     <TextBox x:Name="Search" Padding="24,0,6,0" VerticalContentAlignment="Center"
