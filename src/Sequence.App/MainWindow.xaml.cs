@@ -167,6 +167,7 @@ public partial class MainWindow : Window
     {
         Library.Visibility = Visibility.Collapsed;
         EditorArea.Visibility = StatusBar.Visibility = EditorMenu.Visibility = ProjectTitle.Visibility = ExportButton.Visibility = HomeButton.Visibility = Visibility.Visible;
+        SetBinding(TitleProperty, new System.Windows.Data.Binding("Project.ProjectName") { StringFormat = $"{{0}} - {Config.AppName}" });
     }
 
     private void ShowLibrary()
@@ -176,6 +177,7 @@ public partial class MainWindow : Window
         ViewModel.LoadProject(new ProjectState());
         EditorArea.Visibility = StatusBar.Visibility = EditorMenu.Visibility = ProjectTitle.Visibility = ExportButton.Visibility = HomeButton.Visibility = Visibility.Collapsed;
         Library.Visibility = Visibility.Visible;
+        Title = Config.AppName;
         Library.Refresh(ProjectService);
     }
 
