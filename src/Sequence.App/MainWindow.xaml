@@ -100,11 +100,18 @@
                             <Separator />
                             <MenuItem Tag="delete" Header="Delete" Click="DeleteClick" />
                             <MenuItem Tag="ripple-delete" Header="Ripple delete" Click="RippleDeleteClick" />
+                            <MenuItem Tag="lift" Header="Lift" Click="CommandClick" />
+                            <MenuItem Tag="extract" Header="Extract" Click="CommandClick" />
                             <Separator />
                             <MenuItem Header="Select">
+                                <MenuItem Tag="select-all" Header="All clips" Click="CommandClick" />
+                                <MenuItem Tag="select-track" Header="Everything on this track" Click="CommandClick" />
+                                <Separator />
                                 <MenuItem Tag="select-forward" Header="Everything from the playhead on" Click="CommandClick" />
                                 <MenuItem Tag="select-backward" Header="Everything up to the playhead" Click="CommandClick" />
                                 <MenuItem Tag="select-forward-track" Header="This track from the playhead on" Click="CommandClick" />
+                                <Separator />
+                                <MenuItem Tag="deselect" Header="Nothing" Click="CommandClick" />
                             </MenuItem>
                             <Separator />
                             <MenuItem Tag="palette" Header="Command palette…" Click="CommandClick" />
@@ -209,7 +216,7 @@
                             </MenuItem>
                         </MenuItem>
                         <MenuItem Header="_Plugins">
-                            <MenuItem Header="Commands" ItemsSource="{Binding PluginCommands}">
+                            <MenuItem Header="Commands" ItemsSource="{Binding PluginCommands}" IsEnabled="{Binding HasItems, RelativeSource={RelativeSource Self}}">
                                 <MenuItem.ItemContainerStyle>
                                     <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
                                         <Setter Property="Header" Value="{Binding DisplayName}" />
@@ -218,7 +225,7 @@
                                     </Style>
                                 </MenuItem.ItemContainerStyle>
                             </MenuItem>
-                            <MenuItem Header="Exporters" ItemsSource="{Binding PluginExporters}">
+                            <MenuItem Header="Exporters" ItemsSource="{Binding PluginExporters}" IsEnabled="{Binding HasItems, RelativeSource={RelativeSource Self}}">
                                 <MenuItem.ItemContainerStyle>
                                     <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
                                         <Setter Property="Header" Value="{Binding DisplayName}" />
