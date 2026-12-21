@@ -108,6 +108,7 @@ public static class Config
     public const int SmartRenderParallelSpans = 3;
     public const double PreviewRenderBudgetMilliseconds = 12;
     public const double ExportLookaheadSeconds = 0.5;
+    public const int LightDecodePixels = 1920 * 1088;
     public const string VideoLibraryFolder = "FFmpeg";
     public const double PlaybackAudioDriftSeconds = 0.25;
     public const double PlaybackAudioSettleSeconds = 1;

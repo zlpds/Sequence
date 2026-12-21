@@ -19,7 +19,7 @@ internal sealed class OffscreenRenderer : IDisposable
     private readonly ID3D11RenderTargetView? ChromaTarget;
     private readonly ID3D11Texture2D[][] Staging = new ID3D11Texture2D[Ring][];
 
-    public OffscreenRenderer(ProjectState Project, IReadOnlyDictionary<TimelineClip, GpuFrame?> Texts, bool AllowHardware = true, bool Nv12 = false, bool Deep = false, bool Alpha = false)
+    public OffscreenRenderer(ProjectState Project, IReadOnlyDictionary<TimelineClip, GpuFrame?> Texts, bool AllowHardware = true, bool Nv12 = false, bool Deep = false, bool Alpha = false, bool GpuEncoder = false)
     {
         if (!Gpu.Start())
         {
@@ -32,7 +32,7 @@ internal sealed class OffscreenRenderer : IDisposable
         Nv12 = this.Nv12;
         Width = Project.CanvasWidth + (Project.CanvasWidth & 1);
         Height = Project.CanvasHeight + (Project.CanvasHeight & 1);
-        Frames = new FrameServer(Config.ExportCacheMegabytes * 1024L * 1024, ThreadPriority.BelowNormal) { AllowHardware = AllowHardware };
+        Frames = new FrameServer(Config.ExportCacheMegabytes * 1024L * 1024, ThreadPriority.BelowNormal) { AllowHardware = AllowHardware, PreferSoftware = GpuEncoder ? Light : null };
         Compositor = new Compositor(Frames) { TextImage = Clip => Texts.GetValueOrDefault(Clip), Transparent = Alpha };
         ID3D11Device Device = Gpu.Device;
         Canvas = Device.CreateTexture2D(new Texture2DDescription(this.Deep ? Format.R16G16B16A16_Float : Format.B8G8R8A8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
@@ -56,6 +56,10 @@ internal sealed class OffscreenRenderer : IDisposable
             }).ToArray();
         }
     }
+
+    // A graphics card decodes one stream at a fixed pace, so while it also encodes, light H.264 goes faster on the idle processor.
+    private bool Light(string FilePath) => Project.Assets.FirstOrDefault(Asset => Asset.FilePath == FilePath) is { VideoCodec: "h264" } Asset
+        && Asset.Width * Asset.Height <= Config.LightDecodePixels && Environment.ProcessorCount >= 8;
 
     public int Width { get; }
     public int Height { get; }

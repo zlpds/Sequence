@@ -82,6 +82,7 @@ public sealed partial class FfmpegExportService
         NamedPipeServerStream? MixPipe = null;
         bool AudioCopySeparately = false;
         bool Video = false;
+        bool GpuEncoder = false;
         if (AudioCopyPath is not null && AudioExtensions.Contains(Extension))
         {
             throw new InvalidOperationException("An audio export already is the sound. Pick a video format to save a WAV alongside it.");
@@ -120,6 +121,7 @@ public sealed partial class FfmpegExportService
                 && FfmpegExportService.Candidates(Plan).Skip(1).Select(Codec => ProbeFailures.GetValueOrDefault(Codec)).OfType<string>().FirstOrDefault() is { } Why
                 ? $"{Encoder.DisplayName} (no graphics card encoder worked: {Why})"
                 : Encoder.DisplayName;
+            GpuEncoder = OnGraphicsCard(Encoder);
             MixPath = Path.Combine(Path.GetTempPath(), $"SequenceMix-{Guid.NewGuid():N}.wav");
             if (!AudioExtensions.Contains(Extension) && !Plan.Sequence && AudioCopyPath is null && Project.LoudnessTarget >= 0)
             {
@@ -188,7 +190,7 @@ public sealed partial class FfmpegExportService
         {
             if (Video)
             {
-                await RenderFramesAsync(Project, Process, Plan, Progress, Control, CancellationToken);
+                await RenderFramesAsync(Project, Process, Plan, Progress, Control, GpuEncoder, CancellationToken);
             }
 
             await Process.WaitForExitAsync(CancellationToken);
@@ -615,6 +617,8 @@ public sealed partial class FfmpegExportService
         }
     }
 
+    internal static bool OnGraphicsCard(VideoEncoder Encoder) => Encoder.Codec.EndsWith("_nvenc", StringComparison.Ordinal) || Encoder.Codec.EndsWith("_qsv", StringComparison.Ordinal) || Encoder.Codec.EndsWith("_amf", StringComparison.Ordinal);
+
     private static VideoEncoder ResolveConfiguredEncoder(ProjectState Project, DeliveryPlan Plan)
     {
         if (Plan.Sequence)
@@ -674,14 +678,14 @@ public sealed partial class FfmpegExportService
         return Number(FramesPerSecond);
     }
 
-    private static async Task RenderFramesAsync(ProjectState Project, Process Encoder, DeliveryPlan Plan, IProgress<double> Progress, ExportControl? Control, CancellationToken CancellationToken)
+    private static async Task RenderFramesAsync(ProjectState Project, Process Encoder, DeliveryPlan Plan, IProgress<double> Progress, ExportControl? Control, bool GpuEncoder, CancellationToken CancellationToken)
     {
         Dictionary<TimelineClip, GpuFrame?> Texts = await TextImagesAsync(Project);
         try
         {
             await Task.Run(() =>
             {
-                using OffscreenRenderer Renderer = new(Project, Texts, Nv12: Plan.InputFormat != "bgra", Deep: Plan.Deep, Alpha: Plan.Alpha);
+                using OffscreenRenderer Renderer = new(Project, Texts, Nv12: Plan.InputFormat != "bgra", Deep: Plan.Deep, Alpha: Plan.Alpha, GpuEncoder: GpuEncoder);
                 IReadOnlyList<double> Times = FrameTimes(Project);
                 Stream Input = Encoder.StandardInput.BaseStream;
                 try

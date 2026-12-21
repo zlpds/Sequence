@@ -38,6 +38,7 @@ internal sealed class FrameServer : IDisposable
 
     public long Budget { get; set; }
     public bool AllowHardware { get; set; } = true;
+    public Func<string, bool>? PreferSoftware { get; init; }
     public bool Separate { get; init; }
     public long Decoded { get; private set; }
     public long Seeks { get; private set; }
@@ -398,7 +399,7 @@ internal sealed class FrameServer : IDisposable
     {
         try
         {
-            Lane.Decoder ??= SourceDecoder.Open(MapPath?.Invoke(Lane.FilePath) ?? Lane.FilePath, AllowHardware && !Lane.Software, Separate);
+            Lane.Decoder ??= SourceDecoder.Open(MapPath?.Invoke(Lane.FilePath) ?? Lane.FilePath, AllowHardware && !Lane.Software && PreferSoftware?.Invoke(Lane.FilePath) != true, Separate);
         }
         catch (Exception Error)
         {

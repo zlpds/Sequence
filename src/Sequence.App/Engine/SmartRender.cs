@@ -136,7 +136,7 @@ internal static class SmartRender
                 }
                 else
                 {
-                    using OffscreenRenderer Renderer = new(Project, Texts, Nv12: true);
+                    using OffscreenRenderer Renderer = new(Project, Texts, Nv12: true, GpuEncoder: FfmpegExportService.OnGraphicsCard(Encoder));
                     IReadOnlyList<double> Times = Enumerable.Range(0, Span.Frames).Select(Frame => Span.Start + Frame / Project.FramesPerSecond).ToList();
                     await RunAsync(Ffmpeg, ["-f", "rawvideo", "-pix_fmt", "nv12", "-s", $"{Renderer.Width}x{Renderer.Height}", "-framerate", Rate, "-i", "pipe:0",
                         "-vf", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709", "-pix_fmt", "yuv420p", .. Stitching(Encoder, Profile),
