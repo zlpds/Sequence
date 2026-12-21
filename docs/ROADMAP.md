@@ -131,7 +131,7 @@ Stage 6 status:
 |---|---|
 | P11.1 Wider SDK | Done. Snapshots and edit sessions over tracks, clips, text, keyframes on any property, effects, markers, range and playhead, sound effects through `IAudioEffect` that run in the mixer (API 1.5), and your own mask and voice models through `IMaskModel` and `IAudioModel` (API 1.6). An AI app connector (MCP) lets ChatGPT, Claude, Codex and others use the same API, over HTTP on this computer or through `Sequence.exe --mcp`. The installer and Plugins > Manage plugins add or remove it, voice isolation and speech to text |
 | P11.2 Shader effects | Done. `IShaderEffect` takes HLSL source and parameters; compile errors are shown on the clip instead of crashing |
-| P11.3 Scripting and batch | Done. `Sequence.exe --script file.csx` and File > Run a C# script. The smoke test runs a script that exports every project in a folder |
+| P11.3 Scripting and batch | Done. `Sequence.exe --script file.csx` and Plugins > Run a C# script. The smoke test runs a script that exports every project in a folder |
 | P11.4 Plugin management | Done. Each plugin loads in a collectible context, so turning it off unloads it and turning it on loads it again without a restart |
 | P11.5 Docs and compatibility | Done: PROJECT_FORMAT.md, PLUGIN_API.md and a pre-version project fixture checked on every run |
 | P10.3 Full configuration | Done. Codec, profile, rate control, quality, bit depth, frame rate, audio codec and loudness target, all listed before rendering |

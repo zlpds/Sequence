@@ -219,7 +219,7 @@ foreach (string ProjectPath in ProjectsIn(Args[0]))
 }
 ```
 
-Scripts get `Args`, `Print`, `ProjectsIn(folder)`, `Open(path)`, `SaveAsync(project, path)`, `ExportAsync(project, path, preset)` and `Presets`, with `Sequence.App.Models` and `Sequence.App.Services` already imported. File > Run a C# script runs one inside the editor, where `Editor` is the open project's view model. Compile errors are printed with their line numbers and the exit code is 1.
+Scripts get `Args`, `Print`, `ProjectsIn(folder)`, `Open(path)`, `SaveAsync(project, path)`, `ExportAsync(project, path, preset)` and `Presets`, with `Sequence.App.Models` and `Sequence.App.Services` already imported. Plugins > Run a C# script runs one inside the editor, where `Editor` is the open project's view model. Compile errors are printed with their line numbers and the exit code is 1.
 
 ## Compatibility
 

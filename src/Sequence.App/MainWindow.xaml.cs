@@ -1232,7 +1232,7 @@ public partial class MainWindow : Window
             Make("import-timeline", "Import a timeline from Premiere, Resolve or Final Cut (XML, FCPXML, EDL, OTIO)", "File", ImportTimelineFromDialog, []),
             Make("export-timeline", "Export the timeline as XML, EDL or OTIO", "File", ExportTimelineToDialog, []),
             Make("save-project-preset", "Save project settings as a preset", "File", SaveProjectPreset, []),
-            Make("run-script", "Run a C# script", "File", () => _ = RunScriptFromDialogAsync(), []),
+            Make("run-script", "Run a C# script", "Plugins", () => _ = RunScriptFromDialogAsync(), []),
             Make("quick-open", "Quick open a video", "File", () => _ = QuickOpenFromDialog(), ["Ctrl+Shift+O"], Anywhere: true),
             Make("insert-template", "Insert a template", "Timeline", InsertTemplate, []),
             Make("save-template", "Save selection as a template", "Timeline", SaveTemplate, []),

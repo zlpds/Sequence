@@ -54,24 +54,20 @@
                                ToolTip="The version of Sequence you're running" />
                     <Menu x:Name="EditorMenu" Visibility="Collapsed" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <MenuItem Header="_File">
-                            <MenuItem Tag="home" Header="All projects" Click="HomeClick" />
                             <MenuItem Tag="new" Header="New project…" Click="NewClick" />
                             <MenuItem Tag="open" Header="Open…" Click="OpenClick" />
+                            <MenuItem Tag="home" Header="All projects" Click="HomeClick" />
+                            <Separator />
                             <MenuItem Tag="save" Header="Save" Click="SaveClick" />
                             <MenuItem Tag="save-as" Header="Save as…" Click="SaveAsClick" />
                             <MenuItem Tag="save-version" Header="Save a numbered version" Click="CommandClick" />
                             <MenuItem Tag="versions" Header="Versions and backups…" Click="CommandClick" />
                             <Separator />
-                            <MenuItem Tag="quick-open" Header="Quick open a video…" Click="CommandClick" />
                             <MenuItem Tag="import" Header="Import media…" Click="ImportClick" />
+                            <MenuItem Tag="quick-open" Header="Quick open a video…" Click="CommandClick" />
                             <MenuItem Tag="import-captions" Header="Import captions…" Click="CommandClick" />
                             <MenuItem Tag="import-project" Header="Import from another project…" Click="CommandClick" />
                             <MenuItem Tag="import-timeline" Header="Import a timeline from Premiere, Resolve or Final Cut…" Click="CommandClick" />
-                            <Separator />
-                            <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />
-                            <MenuItem Tag="relink-folder" Header="Relink missing media from a folder…" Click="CommandClick" />
-                            <MenuItem Tag="remove-unused" Header="Remove unused media" Click="RemoveUnusedMediaClick" />
-                            <MenuItem Tag="collect" Header="Collect project and media…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="export" Header="Export…" Click="ExportClick" />
                             <MenuItem Tag="export-range" Header="Export marked range…" Click="ExportRangeClick" IsEnabled="{Binding HasRange}" />
@@ -80,10 +76,14 @@
                             <MenuItem Tag="export-timeline" Header="Export the timeline for Premiere, Resolve or Final Cut…" Click="CommandClick" />
                             <MenuItem Tag="render-queue" Header="Render queue…" Click="RenderQueueClick" />
                             <Separator />
+                            <MenuItem Tag="relink" Header="Relink selected media…" Click="RelinkMediaClick" />
+                            <MenuItem Tag="relink-folder" Header="Relink missing media from a folder…" Click="CommandClick" />
+                            <MenuItem Tag="remove-unused" Header="Remove unused media" Click="RemoveUnusedMediaClick" />
+                            <MenuItem Tag="collect" Header="Collect project and media…" Click="CommandClick" />
+                            <Separator />
                             <MenuItem Tag="project-settings" Header="Project settings…" Click="ProjectSettingsClick" />
-                            <MenuItem Tag="save-project-preset" Header="Save settings as a preset…" Click="CommandClick" />
+                            <MenuItem Tag="save-project-preset" Header="Save project settings as a preset…" Click="CommandClick" />
                             <MenuItem Tag="settings" Header="Settings…" Click="CommandClick" />
-                            <MenuItem Tag="run-script" Header="Run a C# script…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="exit" Header="Exit" Click="CloseWindowClick" />
                         </MenuItem>
@@ -91,13 +91,31 @@
                             <MenuItem Tag="undo" Header="Undo" Click="UndoClick" IsEnabled="{Binding CanUndo}" />
                             <MenuItem Tag="redo" Header="Redo" Click="RedoClick" IsEnabled="{Binding CanRedo}" />
                             <Separator />
-                            <MenuItem Tag="split" Header="Split at playhead" Click="SplitClick" />
                             <MenuItem Tag="cut" Header="Cut" Click="CommandClick" />
                             <MenuItem Tag="copy" Header="Copy" Click="CommandClick" />
                             <MenuItem Tag="paste" Header="Paste" Click="CommandClick" />
                             <MenuItem Tag="paste-insert" Header="Paste insert" Click="CommandClick" />
                             <MenuItem Tag="paste-attributes" Header="Paste attributes…" Click="CommandClick" />
+                            <MenuItem Tag="duplicate" Header="Duplicate" Click="DuplicateClick" />
+                            <Separator />
+                            <MenuItem Tag="delete" Header="Delete" Click="DeleteClick" />
+                            <MenuItem Tag="ripple-delete" Header="Ripple delete" Click="RippleDeleteClick" />
+                            <Separator />
+                            <MenuItem Header="Select">
+                                <MenuItem Tag="select-forward" Header="Everything from the playhead on" Click="CommandClick" />
+                                <MenuItem Tag="select-backward" Header="Everything up to the playhead" Click="CommandClick" />
+                                <MenuItem Tag="select-forward-track" Header="This track from the playhead on" Click="CommandClick" />
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Tag="palette" Header="Command palette…" Click="CommandClick" />
+                            <MenuItem Tag="shortcuts" Header="Keyboard shortcuts…" Click="CommandClick" />
+                        </MenuItem>
+                        <MenuItem Header="_Clip">
+                            <MenuItem Tag="split" Header="Split at playhead" Click="SplitClick" />
+                            <MenuItem Tag="dynamic-trim" Header="Dynamic trim" Click="CommandClick" />
                             <MenuItem Tag="match-frame" Header="Match frame" Click="CommandClick" />
+                            <MenuItem Tag="unlink" Header="Unlink audio and video" Click="UnlinkClick" />
+                            <Separator />
                             <MenuItem Header="Source edits">
                                 <MenuItem Tag="insert" Header="Insert" Click="CommandClick" />
                                 <MenuItem Tag="overwrite" Header="Overwrite" Click="CommandClick" />
@@ -107,23 +125,10 @@
                                 <MenuItem Tag="append" Header="Append at end" Click="CommandClick" />
                                 <MenuItem Tag="ripple-overwrite" Header="Ripple overwrite" Click="CommandClick" />
                             </MenuItem>
-                            <MenuItem Header="Select">
-                                <MenuItem Tag="select-forward" Header="Everything from the playhead on" Click="CommandClick" />
-                                <MenuItem Tag="select-backward" Header="Everything up to the playhead" Click="CommandClick" />
-                                <MenuItem Tag="select-forward-track" Header="This track from the playhead on" Click="CommandClick" />
-                            </MenuItem>
-                            <MenuItem Tag="dynamic-trim" Header="Dynamic trim" Click="CommandClick" />
-                            <MenuItem Tag="duplicate" Header="Duplicate" Click="DuplicateClick" />
+                            <Separator />
                             <MenuItem Tag="dissolve" Header="Apply dissolve" Click="ApplyTransitionClick" />
                             <MenuItem Tag="crossfade" Header="Apply audio crossfade" Click="ApplyAudioCrossfadeClick" />
-                            <MenuItem Tag="delete" Header="Delete" Click="DeleteClick" />
-                            <MenuItem Tag="ripple-delete" Header="Ripple delete" Click="RippleDeleteClick" />
-                            <MenuItem Tag="unlink" Header="Unlink audio and video" Click="UnlinkClick" />
                             <Separator />
-                            <MenuItem Tag="palette" Header="Command palette…" Click="CommandClick" />
-                            <MenuItem Tag="shortcuts" Header="Keyboard shortcuts…" Click="CommandClick" />
-                        </MenuItem>
-                        <MenuItem Header="_Clip">
                             <MenuItem Tag="speed-half" Header="Half speed" Click="CommandClick" />
                             <MenuItem Tag="speed-normal" Header="Normal speed" Click="CommandClick" />
                             <MenuItem Tag="speed-double" Header="Double speed" Click="CommandClick" />
@@ -146,6 +151,7 @@
                             <MenuItem Tag="save-template" Header="Save selection as a template…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="new-timeline" Header="New timeline" Click="CommandClick" />
+                            <MenuItem Tag="format" Header="Change format…" Click="FormatClick" />
                             <MenuItem Tag="nest" Header="Nest selection into a compound clip" Click="CommandClick" />
                             <MenuItem Tag="open-compound" Header="Open compound clip" Click="CommandClick" />
                             <MenuItem Tag="break-apart" Header="Break compound clip apart" Click="CommandClick" />
@@ -153,7 +159,6 @@
                             <Separator />
                             <MenuItem Tag="add-video-track" Header="Add video track" Click="AddVideoTrackClick" />
                             <MenuItem Tag="add-audio-track" Header="Add audio track" Click="AddAudioTrackClick" />
-                            <MenuItem Tag="format" Header="Change format…" Click="FormatClick" />
                             <Separator />
                             <MenuItem Tag="add-marker" Header="Add marker" Click="AddMarkerClick" />
                             <MenuItem Tag="previous-marker" Header="Previous marker" Click="PreviousMarkerClick" />
@@ -166,7 +171,6 @@
                             <Separator />
                             <MenuItem Tag="snapping" Header="Snapping" IsCheckable="True" IsChecked="{Binding SnapEnabled}" />
                             <MenuItem Tag="magnetic" Header="Magnetic timeline" IsCheckable="True" IsChecked="{Binding Magnetic}" />
-                            <MenuItem Tag="zoom-fit" Header="Zoom to fit" Click="ZoomFitClick" />
                         </MenuItem>
                         <MenuItem Header="_Audio">
                             <MenuItem Tag="voiceover" Header="Record a voiceover" Click="CommandClick" />
@@ -185,12 +189,14 @@
                             <MenuItem Tag="scrub-sound" Header="Hear sound while scrubbing" IsCheckable="True" IsChecked="{Binding ScrubSound}" />
                         </MenuItem>
                         <MenuItem Header="_View" SubmenuOpened="ViewMenuOpened">
+                            <MenuItem Tag="zoom-fit" Header="Zoom to fit" Click="ZoomFitClick" />
+                            <Separator />
                             <MenuItem Tag="mixer" Header="Mixer" IsCheckable="True" IsChecked="{Binding ShowMixer}" />
-                            <MenuItem Tag="safe-zones" Header="Safe zones" IsCheckable="True" IsChecked="{Binding Project.ShowSafeAreas}" />
                             <MenuItem Tag="graph-editor" Header="Graph editor" Click="CommandClick" />
                             <MenuItem Tag="scopes" Header="Scopes" Click="CommandClick" />
-                            <MenuItem Tag="full-screen" Header="Full-screen viewer" Click="CommandClick" />
                             <MenuItem Tag="multicam-viewer" Header="Multicam angles" Click="CommandClick" />
+                            <MenuItem Tag="full-screen" Header="Full-screen viewer" Click="CommandClick" />
+                            <MenuItem Tag="safe-zones" Header="Safe zones" IsCheckable="True" IsChecked="{Binding Project.ShowSafeAreas}" />
                             <Separator />
                             <MenuItem Tag="smart-cache" Header="Smart render cache" IsCheckable="True" IsChecked="{Binding SmartCache, Mode=OneWay}" Click="CommandClick" />
                             <MenuItem Tag="cache-range" Header="Render the marked range into the cache" Click="CommandClick" />
@@ -222,16 +228,18 @@
                                 </MenuItem.ItemContainerStyle>
                             </MenuItem>
                             <Separator />
+                            <MenuItem Tag="run-script" Header="Run a C# script…" Click="CommandClick" />
                             <MenuItem Tag="plugins" Header="Manage plugins…" Click="ManagePluginsClick" />
                         </MenuItem>
                         <MenuItem Header="_Help" SubmenuOpened="HelpMenuOpened">
+                            <MenuItem Tag="shortcut-sheet" Header="Keyboard shortcut sheet…" Click="CommandClick" />
+                            <MenuItem Tag="setup" Header="Set up playback and shortcuts…" Click="SetupClick" />
+                            <Separator />
                             <MenuItem Tag="updates" Header="Check for updates…" Click="CheckUpdatesClick" />
                             <MenuItem x:Name="AutomaticUpdatesMenu" Header="Check automatically" IsCheckable="True" Click="AutomaticUpdatesClick" />
-                            <Separator />
                             <MenuItem Tag="releases" Header="View releases on GitHub" Click="ViewReleasesClick" />
+                            <Separator />
                             <MenuItem Tag="report" Header="Report a crash or problem…" Click="ReportClick" />
-                            <MenuItem Tag="setup" Header="Set up playback and shortcuts…" Click="SetupClick" />
-                            <MenuItem Tag="shortcut-sheet" Header="Keyboard shortcut sheet…" Click="CommandClick" />
                             <MenuItem x:Name="VersionMenu" IsEnabled="False" />
                         </MenuItem>
                     </Menu>
