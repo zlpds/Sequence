@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Sequence.App.Controls">
     <UserControl.Resources>
-        <local:ThumbnailConverter x:Key="Thumbnail" />
         <ContextMenu x:Key="CardMenu">
             <MenuItem Header="Open" Click="OpenMenuClick" />
             <MenuItem Header="Project settings…" Click="SettingsMenuClick" />
@@ -72,7 +71,7 @@
                                                 <BlurEffect Radius="18" />
                                             </Image.Effect>
                                         </Image>
-                                        <Image x:Name="Cover" Source="{Binding Thumbnail, Converter={StaticResource Thumbnail}}" Stretch="Uniform" />
+                                        <Image x:Name="Cover" Source="{Binding Picture}" Stretch="Uniform" />
                                         <Viewbox Width="44" Height="44" Stretch="Uniform">
                                             <Viewbox.Style>
                                                 <Style TargetType="Viewbox">

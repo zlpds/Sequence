@@ -375,9 +375,11 @@ public sealed class SumConverter : IMultiValueConverter
 
 public sealed class ThumbnailConverter : IValueConverter
 {
-    public object? Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture)
+    public object? Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Value is string FilePath ? Load(FilePath) : null;
+
+    public static BitmapImage? Load(string FilePath)
     {
-        if (Value is not string FilePath || !File.Exists(FilePath))
+        if (!File.Exists(FilePath))
         {
             return null;
         }

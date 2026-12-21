@@ -16,6 +16,7 @@ public sealed record LibraryEntry(
     public DateTime LastTouched => AutosavedAt > Edited ? AutosavedAt.Value : Edited;
     public string EditedLabel => $"Edited {Friendly(LastTouched)}";
     public string AutosaveLabel => AutosavedAt is { } When ? $"Unsaved changes · {Friendly(When)}" : "";
+    public System.Windows.Media.ImageSource? Picture { get; init; }
 
     private static string Friendly(DateTime When)
     {
@@ -60,15 +61,16 @@ public static class ProjectLibrary
             try
             {
                 ProjectState Project = ProjectService.Deserialize(File.ReadAllText(FilePath));
+                string? Thumbnail = ThumbnailOf(Project);
                 Entries.Add(new LibraryEntry(
                     FilePath,
                     Project.ProjectName,
                     File.GetLastWriteTime(FilePath),
                     Projects.AutosaveTime(FilePath),
                     $"{Timecode.Short(Project.Duration)} · {Project.AspectRatio}",
-                    ThumbnailOf(Project),
+                    Thumbnail,
                     Project.CanvasWidth,
-                    Project.CanvasHeight));
+                    Project.CanvasHeight) { Picture = Thumbnail is null ? null : Controls.ThumbnailConverter.Load(Thumbnail) });
             }
             catch (Exception Exception) when (Exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
             {
