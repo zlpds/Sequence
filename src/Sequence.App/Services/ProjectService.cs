@@ -46,21 +46,54 @@ public sealed class ProjectService
         string Target = HistoryPath(CurrentPath);
         Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
         HistoryFile History = new(LastRecoveryState ?? LastSavedState ?? Snapshot(Project), [.. Undo], [.. Redo]);
+        // Each step is gzipped on its own core; GZipStream reads the members back as one JSON document.
+        List<(string Before, string? Step)> Pieces = [($"{{\"Head\":{JsonSerializer.Serialize(Fingerprint(History.Head))},\"Undo\":[", null)];
+        Pieces.AddRange(History.Undo.Select((Step, Index) => (Index > 0 ? "," : "", (string?)Step)));
+        Pieces.Add(("],\"Redo\":[", null));
+        Pieces.AddRange(History.Redo.Select((Step, Index) => (Index > 0 ? "," : "", (string?)Step)));
+        Pieces.Add(("]}", null));
         await Task.Run(() =>
         {
+            byte[][] Packed = new byte[Pieces.Count][];
+            Parallel.For(0, Pieces.Count, Index => Packed[Index] = Pack(Pieces[Index].Before, Pieces[Index].Step));
             using (FileStream Output = new(Target + ".part", FileMode.Create))
-            using (GZipStream Zip = new(Output, CompressionLevel.Fastest))
             {
-                JsonSerializer.Serialize(Zip, History with { Head = Fingerprint(History.Head) });
+                foreach (byte[] Member in Packed)
+                {
+                    Output.Write(Member);
+                }
             }
 
             File.Move(Target + ".part", Target, true);
         });
     }
 
-    public (List<string> Undo, List<string> Redo)? LoadHistory(ProjectState Project)
+    private static byte[] Pack(string Before, string? Step)
+    {
+        using MemoryStream Output = new((Step?.Length ?? 0) / 8 + 64);
+        using (GZipStream Zip = new(Output, CompressionLevel.Fastest))
+        {
+            Zip.Write(Encoding.UTF8.GetBytes(Before));
+            if (Step is not null)
+            {
+                JsonSerializer.Serialize(Zip, Step);
+            }
+        }
+
+        return Output.ToArray();
+    }
+
+    public (List<string> Undo, List<string> Redo)? LoadHistory(ProjectState Project) => LoadHistoryAsync(Project).GetAwaiter().GetResult();
+
+    public Task<(List<string> Undo, List<string> Redo)?> LoadHistoryAsync(ProjectState Project)
     {
         string Source = HistoryPath(CurrentPath);
+        string[] Heads = [Fingerprint(Snapshot(Project)), Fingerprint(Serialize(Project))];
+        return Task.Run(() => ReadHistory(Source, Heads));
+    }
+
+    private static (List<string> Undo, List<string> Redo)? ReadHistory(string Source, string[] Heads)
+    {
         try
         {
             if (!File.Exists(Source))
@@ -71,7 +104,7 @@ public sealed class ProjectService
             using FileStream Input = new(Source, FileMode.Open, FileAccess.Read);
             using GZipStream Zip = new(Input, CompressionMode.Decompress);
             HistoryFile? History = JsonSerializer.Deserialize<HistoryFile>(Zip);
-            return History is not null && (History.Head == Fingerprint(Snapshot(Project)) || History.Head == Fingerprint(Serialize(Project))) ? (History.Undo, History.Redo) : null;
+            return History is not null && Heads.Contains(History.Head) ? (History.Undo, History.Redo) : null;
         }
         catch (Exception Error) when (Error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
         {

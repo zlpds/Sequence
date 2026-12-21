@@ -140,15 +140,21 @@ public partial class MainWindow : Window
             ProjectState Project = await ProjectService.OpenPathAsync(FilePath, FromAutosave);
             Engine.Pause();
             ViewModel.LoadProject(Project);
-            if (ProjectService.LoadHistory(Project) is { } History)
-            {
-                ViewModel.ResumeHistory(History.Undo, History.Redo);
-            }
+            Task<(List<string> Undo, List<string> Redo)?> History = ProjectService.LoadHistoryAsync(Project);
             ProjectLibrary.Add(FilePath);
             ShowEditor();
             if (FromAutosave)
             {
-                ViewModel.Status = ViewModel.CanUndo ? "Restored the autosave and its undo history. Save to keep it." : "Restored the autosave. Save to keep it.";
+                ViewModel.Status = "Restored the autosave. Save to keep it.";
+            }
+
+            if (await History is { } Steps && ViewModel.Project == Project && !ViewModel.CanUndo && !ViewModel.CanRedo)
+            {
+                ViewModel.ResumeHistory(Steps.Undo, Steps.Redo);
+                if (FromAutosave)
+                {
+                    ViewModel.Status = "Restored the autosave and its undo history. Save to keep it.";
+                }
             }
         }
         catch (Exception Exception)
