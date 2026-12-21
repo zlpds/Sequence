@@ -42,4 +42,6 @@ jobs:
         run: |
           $Tag = "${{ github.ref_name }}"
           $Version = $Tag.TrimStart("v")
-          gh release create $Tag builds\SequenceSetup.exe "builds\Sequence-$Version-win-x64.zip" --verify-tag --generate-notes --title "Sequence $Version"
+          git fetch --force origin "refs/tags/${Tag}:refs/tags/${Tag}"
+          $Notes = (git tag -l --format="%(contents)" $Tag) -join "`n"
+          gh release create $Tag builds\SequenceSetup.exe "builds\Sequence-$Version-win-x64.zip" --verify-tag --notes $Notes --generate-notes --title "Sequence $Version"
