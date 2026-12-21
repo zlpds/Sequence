@@ -8,11 +8,11 @@ namespace Sequence.App.Services;
 public static class SingleInstance
 {
     private static readonly string Name = $"Sequence-{Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(Config.DataFolder).ToLowerInvariant())))[..16]}";
-    private static Mutex? Owner;
+    private static Mutex? Held;
 
     public static bool TryClaim()
     {
-        Owner = new Mutex(true, Name, out bool Created);
+        Held = new Mutex(true, Name, out bool Created);
         return Created;
     }
 
@@ -44,7 +44,7 @@ public static class SingleInstance
                 using StreamReader Reader = new(Pipe);
                 Received((await Reader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries));
             }
-            catch (IOException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
             {
                 await Task.Delay(1000);
             }
