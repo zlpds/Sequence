@@ -83,6 +83,10 @@ public partial class MainWindow : Window
             Presence.Dispose();
             Voiceover?.Stop();
             Engine.Dispose();
+            if (Sequence.App.Engine.Gpu.IsReady)
+            {
+                Sequence.App.Engine.Gpu.Confirm();
+            }
         };
         SourceInitialized += (_, _) => MaximizedBounds.Attach(this);
         StateChanged += (_, _) => MaximizeButton.Content = WindowState == WindowState.Maximized ? "" : "";
