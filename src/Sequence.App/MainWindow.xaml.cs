@@ -375,27 +375,38 @@ public partial class MainWindow : Window
         PluginService.LoadFrom(Path.Combine(AppContext.BaseDirectory, Config.PluginFolderName));
         RefreshPlugins();
 
-        string? ProjectPath = Environment.GetCommandLineArgs()
-            .Skip(1)
-            .FirstOrDefault(Argument => Path.GetExtension(Argument).Equals(Config.ProjectExtension, StringComparison.OrdinalIgnoreCase));
-        string? VideoPath = Environment.GetCommandLineArgs()
-            .Skip(1)
-            .FirstOrDefault(Argument => QuickTrim.Extensions.Contains(Path.GetExtension(Argument)) && File.Exists(Argument));
         AutosaveTimer.Start();
         UpdateService.DeleteDownloads();
         ShowLibrary();
-        if (ProjectPath is not null && File.Exists(ProjectPath))
-        {
-            await OpenProjectAsync(ProjectPath);
-        }
-        else if (VideoPath is not null)
-        {
-            await QuickOpenAsync(VideoPath);
-        }
+        await OpenArgumentsAsync(Environment.GetCommandLineArgs().Skip(1));
 
         if (ShowInTaskbar && UpdateService.CheckAutomatically)
         {
             await CheckForUpdatesAsync(false);
+        }
+    }
+
+    internal async void Bring(string[] Arguments)
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        await OpenArgumentsAsync(Arguments);
+    }
+
+    private async Task OpenArgumentsAsync(IEnumerable<string> Arguments)
+    {
+        string[] Files = Arguments.Where(File.Exists).ToArray();
+        if (Files.FirstOrDefault(Argument => Path.GetExtension(Argument).Equals(Config.ProjectExtension, StringComparison.OrdinalIgnoreCase)) is { } ProjectPath)
+        {
+            await OpenProjectAsync(ProjectPath);
+        }
+        else if (Files.FirstOrDefault(Argument => QuickTrim.Extensions.Contains(Path.GetExtension(Argument))) is { } VideoPath)
+        {
+            await QuickOpenAsync(VideoPath);
         }
     }
 

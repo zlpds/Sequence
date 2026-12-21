@@ -68,12 +68,20 @@ public partial class App : Application
             return;
         }
 
+        if (!SingleInstance.TryClaim() && SingleInstance.Forward(Event.Args))
+        {
+            Shutdown();
+            return;
+        }
+
         CrashReporter.Install(this);
         _ = Task.Run(Engine.Gpu.Start);
         ThemeService.LoadSaved();
         _ = Task.Run(() => Engine.ProxyService.Trim(Engine.EngineSettings.Current.CacheDiskBytes));
-        MainWindow = new MainWindow();
+        MainWindow Main = new();
+        MainWindow = Main;
         MainWindow.Show();
+        _ = SingleInstance.ListenAsync(Main.Bring);
         _ = WelcomeAsync();
     }
 
