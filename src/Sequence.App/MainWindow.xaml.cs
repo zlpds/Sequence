@@ -402,7 +402,10 @@ public partial class MainWindow : Window
         }
 
         Activate();
-        await OpenArgumentsAsync(Arguments);
+        if (!System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+        {
+            await OpenArgumentsAsync(Arguments);
+        }
     }
 
     private async Task OpenArgumentsAsync(IEnumerable<string> Arguments)
