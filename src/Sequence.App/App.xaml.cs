@@ -8,6 +8,11 @@ public partial class App : Application
 {
     static App()
     {
+        if (Environment.ProcessPath is { } Program && System.IO.Path.GetFileNameWithoutExtension(Program) == "Sequence" && Environment.GetEnvironmentVariable("SEQUENCE_DATA_FOLDER") is null)
+        {
+            Engine.Gpu.PickCard(Program, Engine.EngineSettings.Current.GraphicsCard);
+        }
+
         foreach (Type Field in new[] { typeof(System.Windows.Controls.Slider), typeof(System.Windows.Controls.TextBox), typeof(System.Windows.Controls.ComboBox) })
         {
             EventManager.RegisterClassHandler(Field, FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(NameFromRow));

@@ -129,6 +129,7 @@ public static class Config
     public static readonly int ImportWorkers = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
     public static readonly IReadOnlyList<string> Themes = ["Dark", "Midnight", "Light"];
+    public static readonly IReadOnlyList<string> GraphicsCards = ["Fastest", "Power saving", "Let Windows decide"];
 
     public static readonly IReadOnlyDictionary<string, string> Fonts = new Dictionary<string, string>
     {

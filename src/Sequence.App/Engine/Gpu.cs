@@ -134,6 +134,43 @@ internal static unsafe class Gpu
 
     public static void CountReadback() => Interlocked.Increment(ref ReadbackCount);
 
+    // Windows reads this when the first device is made, and it moves Direct3D 9 and 11 to the same card.
+    internal static void PickCard(string Program, string Choice)
+    {
+        string? Wanted = Choice switch
+        {
+            "Fastest" => "GpuPreference=2;",
+            "Power saving" => "GpuPreference=1;",
+            _ => null
+        };
+        if (Wanted is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using Microsoft.Win32.RegistryKey Key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences");
+            if (Key.GetValue(Program) as string != Wanted)
+            {
+                Key.SetValue(Program, Wanted);
+            }
+        }
+        catch (Exception Error) when (Error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+        }
+    }
+
+    public static string AdapterName
+    {
+        get
+        {
+            using Vortice.DXGI.IDXGIDevice Graphics = Device.QueryInterface<Vortice.DXGI.IDXGIDevice>();
+            using Vortice.DXGI.IDXGIAdapter Adapter = Graphics.GetAdapter();
+            return Adapter.Description.Description;
+        }
+    }
+
     private static bool? P010Value;
 
     public static bool SupportsP010 => P010Value ??= Device.CheckFormatSupport(Vortice.DXGI.Format.P010) is var Support

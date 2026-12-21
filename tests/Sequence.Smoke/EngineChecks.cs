@@ -118,6 +118,18 @@ internal static class EngineChecks
     {
         Check(Gpu.Candidates(true).All(Candidate => Candidate.Driver == DriverType.Warp), "Compatibility mode should only use the software renderer");
         Check(Gpu.Candidates(false).Last().Driver == DriverType.Warp, "The software renderer should be the last fallback");
+        using (Microsoft.Win32.RegistryKey Cards = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences"))
+        {
+            const string Program = @"C:\SequenceSmoke\Sequence.exe";
+            Gpu.PickCard(Program, "Let Windows decide");
+            Check(Cards.GetValue(Program) is null, "Letting Windows decide should leave its graphics card choice alone");
+            Gpu.PickCard(Program, "Fastest");
+            Check(Cards.GetValue(Program) as string == "GpuPreference=2;", "Fastest should ask Windows for the high performance graphics card");
+            Gpu.PickCard(Program, "Power saving");
+            Check(Cards.GetValue(Program) as string == "GpuPreference=1;", "Power saving should ask Windows for the power saving graphics card");
+            Cards.DeleteValue(Program);
+        }
+
         D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device? Warp).CheckError();
         using ID3D11Device Device = Warp!;
         using ID3D11DeviceContext Context = Device.ImmediateContext;

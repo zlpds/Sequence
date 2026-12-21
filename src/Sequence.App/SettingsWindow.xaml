@@ -55,6 +55,9 @@
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="This computer" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
                     <CheckBox Content="Hardware video decoding" IsChecked="{Binding HardwareDecoding, Source={x:Static engine:EngineSettings.Current}}" Margin="0,10,0,0" />
+                    <TextBlock Text="Graphics card" Style="{StaticResource Label}" />
+                    <ComboBox ItemsSource="{x:Static app:Config.GraphicsCards}" SelectedItem="{Binding GraphicsCard, Source={x:Static engine:EngineSettings.Current}}" />
+                    <TextBlock x:Name="CardHint" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
                     <TextBlock Text="Frame memory (MB)" Style="{StaticResource Label}" />
                     <TextBox Text="{Binding FrameMemoryMegabytes, Source={x:Static engine:EngineSettings.Current}, UpdateSourceTrigger=LostFocus}" />
                     <TextBlock Text="Disk space for proxies and audio copies (GB)" Style="{StaticResource Label}" />

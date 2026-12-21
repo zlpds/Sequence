@@ -10,6 +10,7 @@ public sealed class EngineSettings
 
     public bool HardwareDecoding { get; set; } = true;
     public bool CompatibilityMode { get; set; }
+    public string GraphicsCard { get; set; } = "Fastest";
     public int FrameMemoryMegabytes { get; set; } = Config.FrameCacheMegabytes;
     public int CacheDiskGigabytes { get; set; } = Config.CacheDiskGigabytes;
     public bool DiscordPresence { get; set; } = true;

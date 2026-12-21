@@ -16,6 +16,7 @@ public partial class SettingsWindow : Window
         this.Commands = Commands;
         Theme.SelectedItem = ThemeService.Current;
         AutomaticUpdates.IsChecked = Updates.CheckAutomatically;
+        CardHint.Text = $"For computers with two, such as most gaming laptops. {(Engine.Gpu.IsReady ? $"Sequence is on {Engine.Gpu.AdapterName} now. " : "")}Takes effect when Sequence restarts.";
         Closed += (_, _) => Engine.EngineSettings.Current.Save();
     }
 

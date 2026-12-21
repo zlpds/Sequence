@@ -53,6 +53,7 @@ public static class Program
         Dictionary<string, double> Results = [];
         string Player = Engine.HasVideo ? "Compositor" : "None";
         Pump(2000);
+        Console.WriteLine($"gpu {Gpu.AdapterName}");
         switch (Value(Arguments, "--only"))
         {
             case "transitions":
