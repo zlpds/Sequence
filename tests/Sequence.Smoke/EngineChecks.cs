@@ -127,7 +127,10 @@ internal static class EngineChecks
             Check(Cards.GetValue(Program) as string == "GpuPreference=2;", "Fastest should ask Windows for the high performance graphics card");
             Gpu.PickCard(Program, "Power saving");
             Check(Cards.GetValue(Program) as string == "GpuPreference=1;", "Power saving should ask Windows for the power saving graphics card");
-            Cards.DeleteValue(Program);
+            Gpu.PickCard(Program, "Let Windows decide");
+            Check(Cards.GetValue(Program) as string == "GpuPreference=1;", "Letting Windows decide should keep a choice made in Windows settings");
+            Gpu.PickCard(Program, "Let Windows decide", Changed: true);
+            Check(Cards.GetValue(Program) is null, "Switching to letting Windows decide should drop the earlier choice");
         }
 
         D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device? Warp).CheckError();

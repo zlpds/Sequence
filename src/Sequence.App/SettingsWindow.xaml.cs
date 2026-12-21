@@ -17,7 +17,15 @@ public partial class SettingsWindow : Window
         Theme.SelectedItem = ThemeService.Current;
         AutomaticUpdates.IsChecked = Updates.CheckAutomatically;
         CardHint.Text = $"For computers with two, such as most gaming laptops. {(Engine.Gpu.IsReady ? $"Sequence is on {Engine.Gpu.AdapterName} now. " : "")}Takes effect when Sequence restarts.";
-        Closed += (_, _) => Engine.EngineSettings.Current.Save();
+        string Card = Engine.EngineSettings.Current.GraphicsCard;
+        Closed += (_, _) =>
+        {
+            Engine.EngineSettings.Current.Save();
+            if (Engine.EngineSettings.Current.GraphicsCard != Card && Environment.ProcessPath is { } Program)
+            {
+                Engine.Gpu.PickCard(Program, Engine.EngineSettings.Current.GraphicsCard, Changed: true);
+            }
+        };
     }
 
     private void ThemeChanged(object Sender, SelectionChangedEventArgs Event)

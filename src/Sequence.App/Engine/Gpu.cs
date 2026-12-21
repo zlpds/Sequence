@@ -135,7 +135,7 @@ internal static unsafe class Gpu
     public static void CountReadback() => Interlocked.Increment(ref ReadbackCount);
 
     // Windows reads this when the first device is made, and it moves Direct3D 9 and 11 to the same card.
-    internal static void PickCard(string Program, string Choice)
+    internal static void PickCard(string Program, string Choice, bool Changed = false)
     {
         string? Wanted = Choice switch
         {
@@ -143,7 +143,7 @@ internal static unsafe class Gpu
             "Power saving" => "GpuPreference=1;",
             _ => null
         };
-        if (Wanted is null)
+        if (Wanted is null && !Changed)
         {
             return;
         }
@@ -151,7 +151,11 @@ internal static unsafe class Gpu
         try
         {
             using Microsoft.Win32.RegistryKey Key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences");
-            if (Key.GetValue(Program) as string != Wanted)
+            if (Wanted is null)
+            {
+                Key.DeleteValue(Program, false);
+            }
+            else if (Key.GetValue(Program) as string != Wanted)
             {
                 Key.SetValue(Program, Wanted);
             }
