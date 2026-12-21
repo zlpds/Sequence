@@ -45,7 +45,7 @@ public sealed class ProjectService
     {
         string Target = HistoryPath(CurrentPath);
         Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
-        HistoryFile History = new(Snapshot(Project), [.. Undo], [.. Redo]);
+        HistoryFile History = new(LastRecoveryState ?? LastSavedState ?? Snapshot(Project), [.. Undo], [.. Redo]);
         await Task.Run(() =>
         {
             using (FileStream Output = new(Target + ".part", FileMode.Create))

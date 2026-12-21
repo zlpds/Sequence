@@ -1780,7 +1780,7 @@ public partial class MainWindow : Window
 
     private async void AutosaveTick(object? Sender, EventArgs Event)
     {
-        if (!IsEditing)
+        if (!IsEditing || ViewModel.IsPlaying)
         {
             return;
         }
