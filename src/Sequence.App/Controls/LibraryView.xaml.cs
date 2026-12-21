@@ -16,6 +16,7 @@ public partial class LibraryView : UserControl
     private readonly ObservableCollection<LibraryEntry> Entries = [];
     private readonly ICollectionView View;
     private ProjectService Projects = new();
+    private int Refreshes;
 
     public LibraryView()
     {
@@ -29,11 +30,18 @@ public partial class LibraryView : UserControl
     public event Action? NewRequested;
     public event Action? BrowseRequested;
 
-    public void Refresh(ProjectService Projects)
+    public async void Refresh(ProjectService Projects)
     {
         this.Projects = Projects;
+        int Generation = ++Refreshes;
+        List<LibraryEntry> Loaded = await Task.Run(() => ProjectLibrary.Load(Projects));
+        if (Generation != Refreshes)
+        {
+            return;
+        }
+
         Entries.Clear();
-        foreach (LibraryEntry Entry in ProjectLibrary.Load(Projects))
+        foreach (LibraryEntry Entry in Loaded)
         {
             Entries.Add(Entry);
         }

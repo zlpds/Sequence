@@ -44,7 +44,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                     <Path Data="M 0,9 C 0,3 4,0 9,0 L 16,0 L 16,5 L 9,5 C 7,5 5,6.5 5,9 C 5,11.5 7,13 9,13 L 11,13 C 15,13 18,15.5 18,19.5 C 18,24 14.5,27 10,27 L 2,27 L 2,22 L 10,22 C 11.6,22 13,21 13,19.5 C 13,18 11.6,17 10,17 L 9,17 C 4,17 0,14 0,9 Z"
                           Fill="{DynamicResource AccentBrush}" Height="15" Stretch="Uniform" Margin="0,0,10,0" />
-                    <Button x:Name="HomeButton" Content="&#xE80F;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="All projects" AutomationProperties.Name="All projects"
+                    <Button x:Name="HomeButton" Visibility="Collapsed" Content="&#xE80F;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="All projects" AutomationProperties.Name="All projects"
                             Click="HomeClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <Button Content="&#xE713;" Style="{StaticResource IconButton}" Margin="0,0,4,0" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings"
                             Tag="settings" Click="CommandClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
@@ -52,7 +52,7 @@
                             Click="CheckUpdatesClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <TextBlock Text="{Binding Source={x:Static services:UpdateService.CurrentVersionText}, StringFormat=v{0}, Mode=OneTime}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="2,0,10,0"
                                ToolTip="The version of Sequence you're running" />
-                    <Menu x:Name="EditorMenu" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Menu x:Name="EditorMenu" Visibility="Collapsed" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <MenuItem Header="_File">
                             <MenuItem Tag="home" Header="All projects" Click="HomeClick" />
                             <MenuItem Tag="new" Header="New project…" Click="NewClick" />
@@ -237,7 +237,7 @@
                     </Menu>
                 </StackPanel>
 
-                <StackPanel x:Name="ProjectTitle" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel x:Name="ProjectTitle" Visibility="Collapsed" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBox Text="{Binding Project.ProjectName, UpdateSourceTrigger=PropertyChanged}"
                              Style="{StaticResource BareTextBox}"
                              MinWidth="80"
@@ -252,6 +252,7 @@
                 </StackPanel>
 
                 <Button x:Name="ExportButton"
+                        Visibility="Collapsed"
                         Grid.Column="2"
                         Content="Export"
                         Style="{StaticResource AccentButton}"
@@ -269,7 +270,7 @@
                 </StackPanel>
             </Grid>
 
-            <Grid x:Name="EditorArea" Grid.Row="1" Margin="4,0,4,0">
+            <Grid x:Name="EditorArea" Visibility="Collapsed" Grid.Row="1" Margin="4,0,4,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" MinHeight="220" />
                     <RowDefinition Height="4" />
@@ -541,7 +542,7 @@
                 </Grid>
             </Grid>
 
-            <Grid x:Name="StatusBar" Grid.Row="2" Margin="12,0">
+            <Grid x:Name="StatusBar" Visibility="Collapsed" Grid.Row="2" Margin="12,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -556,7 +557,7 @@
                 </StackPanel>
             </Grid>
 
-            <controls:LibraryView x:Name="Library" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed" />
+            <controls:LibraryView x:Name="Library" Grid.Row="1" Grid.RowSpan="2" />
         </Grid>
     </Border>
 </Window>
