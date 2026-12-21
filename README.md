@@ -89,6 +89,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 - Errors are caught where possible so you keep working, and a crash report (with your hardware, if you want) goes to GitHub issues in one click, no account needed
 - A ten-second playback test on first launch that tunes preview quality to your computer
 - A backup of the previous file on every save
+- Recent projects in File > Open recent and the taskbar jump list, and a project double-clicked in Explorer opens in the window you already have
 - Relink missing media, and collect a project with everything it uses into a folder or zip
 
 ### Open to extend
