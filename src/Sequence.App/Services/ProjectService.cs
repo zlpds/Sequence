@@ -46,7 +46,7 @@ public sealed class ProjectService
         string Target = HistoryPath(CurrentPath);
         Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
         HistoryFile History = new(LastRecoveryState ?? LastSavedState ?? Snapshot(Project), [.. Undo], [.. Redo]);
-        // Each step is gzipped on its own core; GZipStream reads the members back as one JSON document.
+        // Half the cores gzip the steps side by side, leaving the rest for decoding; GZipStream reads the members back as one document.
         List<(string Before, string? Step)> Pieces = [($"{{\"Head\":{JsonSerializer.Serialize(Fingerprint(History.Head))},\"Undo\":[", null)];
         Pieces.AddRange(History.Undo.Select((Step, Index) => (Index > 0 ? "," : "", (string?)Step)));
         Pieces.Add(("],\"Redo\":[", null));
@@ -55,7 +55,7 @@ public sealed class ProjectService
         await Task.Run(() =>
         {
             byte[][] Packed = new byte[Pieces.Count][];
-            Parallel.For(0, Pieces.Count, Index => Packed[Index] = Pack(Pieces[Index].Before, Pieces[Index].Step));
+            Parallel.For(0, Pieces.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, Index => Packed[Index] = Pack(Pieces[Index].Before, Pieces[Index].Step));
             using (FileStream Output = new(Target + ".part", FileMode.Create))
             {
                 foreach (byte[] Member in Packed)
