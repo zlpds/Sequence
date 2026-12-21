@@ -113,13 +113,21 @@
                                 <Separator />
                                 <MenuItem Tag="deselect" Header="Nothing" Click="CommandClick" />
                             </MenuItem>
+                            <MenuItem Tag="find" Header="Find in timeline…" Click="CommandClick" />
                             <Separator />
                             <MenuItem Tag="palette" Header="Command palette…" Click="CommandClick" />
                             <MenuItem Tag="shortcuts" Header="Keyboard shortcuts…" Click="CommandClick" />
                         </MenuItem>
                         <MenuItem Header="_Clip">
                             <MenuItem Tag="split" Header="Split at playhead" Click="SplitClick" />
-                            <MenuItem Tag="dynamic-trim" Header="Dynamic trim" Click="CommandClick" />
+                            <MenuItem Header="Trim">
+                                <MenuItem Tag="ripple-trim-start" Header="Ripple trim start to playhead" Click="CommandClick" />
+                                <MenuItem Tag="ripple-trim-end" Header="Ripple trim end to playhead" Click="CommandClick" />
+                                <MenuItem Tag="extend-edit" Header="Roll the nearest cut to the playhead" Click="CommandClick" />
+                                <Separator />
+                                <MenuItem Tag="dynamic-trim" Header="Dynamic trim" Click="CommandClick" />
+                                <MenuItem Tag="dynamic-ripple" Header="Dynamic ripple trim" Click="CommandClick" />
+                            </MenuItem>
                             <MenuItem Tag="match-frame" Header="Match frame" Click="CommandClick" />
                             <MenuItem Tag="unlink" Header="Unlink audio and video" Click="UnlinkClick" />
                             <Separator />
@@ -135,6 +143,21 @@
                             <Separator />
                             <MenuItem Tag="dissolve" Header="Apply dissolve" Click="ApplyTransitionClick" />
                             <MenuItem Tag="crossfade" Header="Apply audio crossfade" Click="ApplyAudioCrossfadeClick" />
+                            <Separator />
+                            <MenuItem Header="Add a mask">
+                                <MenuItem Tag="mask-rectangle" Header="Rectangle" Click="CommandClick" />
+                                <MenuItem Tag="mask-ellipse" Header="Ellipse" Click="CommandClick" />
+                                <MenuItem Tag="mask-object" Header="Object, by clicking the subject" Click="CommandClick" />
+                            </MenuItem>
+                            <MenuItem Header="Keyframes">
+                                <MenuItem Tag="previous-keyframe" Header="Previous keyframe" Click="CommandClick" />
+                                <MenuItem Tag="next-keyframe" Header="Next keyframe" Click="CommandClick" />
+                                <Separator />
+                                <MenuItem Tag="copy-keyframes" Header="Copy" Click="CommandClick" />
+                                <MenuItem Tag="paste-keyframes" Header="Paste at the playhead" Click="CommandClick" />
+                                <MenuItem Tag="reverse-keyframes" Header="Reverse" Click="CommandClick" />
+                                <MenuItem Tag="delete-keyframes" Header="Delete selected" Click="CommandClick" />
+                            </MenuItem>
                             <Separator />
                             <MenuItem Tag="speed-half" Header="Half speed" Click="CommandClick" />
                             <MenuItem Tag="speed-normal" Header="Normal speed" Click="CommandClick" />
@@ -179,6 +202,22 @@
                             <MenuItem Tag="snapping" Header="Snapping" IsCheckable="True" IsChecked="{Binding SnapEnabled}" />
                             <MenuItem Tag="magnetic" Header="Magnetic timeline" IsCheckable="True" IsChecked="{Binding Magnetic}" />
                         </MenuItem>
+                        <MenuItem Header="P_layback">
+                            <MenuItem Tag="play" Header="Play or pause" Click="CommandClick" />
+                            <MenuItem Tag="loop" Header="Loop playback" Click="CommandClick" />
+                            <MenuItem Tag="play-forward" Header="Play forwards, faster each press" Click="CommandClick" />
+                            <MenuItem Tag="play-backward" Header="Play backwards, faster each press" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="start" Header="Go to start" Click="CommandClick" />
+                            <MenuItem Tag="end" Header="Go to end" Click="CommandClick" />
+                            <MenuItem Tag="previous-edit" Header="Previous edit point" Click="CommandClick" />
+                            <MenuItem Tag="next-edit" Header="Next edit point" Click="CommandClick" />
+                            <Separator />
+                            <MenuItem Tag="frame-back" Header="One frame back" Click="CommandClick" />
+                            <MenuItem Tag="frame-forward" Header="One frame forward" Click="CommandClick" />
+                            <MenuItem Tag="second-back" Header="One second back" Click="CommandClick" />
+                            <MenuItem Tag="second-forward" Header="One second forward" Click="CommandClick" />
+                        </MenuItem>
                         <MenuItem Header="_Audio">
                             <MenuItem Tag="voiceover" Header="Record a voiceover" Click="CommandClick" />
                             <MenuItem Tag="adr" Header="Record ADR over the marked line" Click="CommandClick" />
@@ -196,6 +235,8 @@
                             <MenuItem Tag="scrub-sound" Header="Hear sound while scrubbing" IsCheckable="True" IsChecked="{Binding ScrubSound}" />
                         </MenuItem>
                         <MenuItem Header="_View" SubmenuOpened="ViewMenuOpened">
+                            <MenuItem Tag="zoom-in" Header="Zoom in" Click="CommandClick" />
+                            <MenuItem Tag="zoom-out" Header="Zoom out" Click="CommandClick" />
                             <MenuItem Tag="zoom-fit" Header="Zoom to fit" Click="ZoomFitClick" />
                             <Separator />
                             <MenuItem Tag="mixer" Header="Mixer" IsCheckable="True" IsChecked="{Binding ShowMixer}" />
