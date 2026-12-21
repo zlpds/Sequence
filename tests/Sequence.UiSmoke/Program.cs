@@ -64,6 +64,7 @@ public static partial class Program
         Render(Window, Path.ChangeExtension(Arguments[0], ".library.png"));
         if (Arguments.Length > 3)
         {
+            CheckReopen(Arguments[3]);
             CheckQuickOpen(Arguments[3], Path.ChangeExtension(Arguments[0], ".quick.png"));
         }
 
@@ -1240,6 +1241,27 @@ public static partial class Program
             {
             }
         }
+    }
+
+    private static void CheckReopen(string Video)
+    {
+        string ProjectPath = Path.Combine(Path.GetTempPath(), $"SequenceReopen-{Guid.NewGuid():N}.sequence");
+        MainViewModel Author = new();
+        Author.LoadProject(new ProjectState { ProjectName = "Reopen" });
+        MediaAsset Asset = MediaImportService.CreateAssets([Video])[0];
+        Wait(Author.ImportAsync([Asset]));
+        Author.AppendAsset(Asset);
+        Wait(new ProjectService(Path.Combine(Path.GetTempPath(), $"SequenceReopenData-{Guid.NewGuid():N}")).CreateAsync(Author.Project, ProjectPath));
+        MainWindow Host = new() { Width = 1400, Height = 900, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10_000, Top = -10_000, ShowInTaskbar = false };
+        Host.Show();
+        Pump(200);
+        Wait(Dispatcher.CurrentDispatcher.InvokeAsync(() => Host.OpenProjectAsync(ProjectPath)).Task.Unwrap());
+        Pump(2000);
+        ProjectService Projects = (ProjectService)typeof(MainWindow).GetField("ProjectService", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Host)!;
+        Check(!Projects.IsDirty(Host.Editor.Project), "Opening a project and changing nothing should leave it saved");
+        typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Host, true);
+        Host.Close();
+        File.Delete(ProjectPath);
     }
 
     private static void CheckQuickOpen(string Video, string Shot)
