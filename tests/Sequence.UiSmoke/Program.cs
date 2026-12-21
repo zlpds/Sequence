@@ -1259,6 +1259,14 @@ public static partial class Program
         Pump(2000);
         ProjectService Projects = (ProjectService)typeof(MainWindow).GetField("ProjectService", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Host)!;
         Check(!Projects.IsDirty(Host.Editor.Project), "Opening a project and changing nothing should leave it saved");
+        string Other = Path.ChangeExtension(ProjectPath, ".other.sequence");
+        File.Copy(ProjectPath, Other);
+        ProjectLibrary.Add(Other);
+        MenuItem FileMenu = Host.EditorMenu.Items.OfType<MenuItem>().First();
+        FileMenu.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, FileMenu));
+        List<string> Recent = Host.RecentMenu.Items.OfType<RecentProject>().Select(Item => Item.FilePath).ToList();
+        Check(Recent.Contains(Other) && !Recent.Contains(ProjectPath), "Open recent should list other projects but not the open one");
+        File.Delete(Other);
         typeof(MainWindow).GetField("CloseConfirmed", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Host, true);
         Host.Close();
         File.Delete(ProjectPath);

@@ -29,6 +29,11 @@ public sealed record LibraryEntry(
     }
 }
 
+public sealed record RecentProject(string FilePath)
+{
+    public string Name => Path.GetFileNameWithoutExtension(FilePath).Replace("_", "__");
+}
+
 public static class ProjectLibrary
 {
     private static readonly string IndexPath = Path.Combine(Config.DataFolder, "Library.txt");
@@ -42,12 +47,12 @@ public static class ProjectLibrary
     public static void Add(string FilePath)
     {
         string Full = Path.GetFullPath(FilePath);
-        Save(Paths().Where(Item => !Same(Item, Full)).Prepend(Full));
+        Save(Recent().Where(Item => !Same(Item, Full)).Prepend(Full));
     }
 
     public static void Remove(string FilePath)
     {
-        Save(Paths().Where(Item => !Same(Item, FilePath)));
+        Save(Recent().Where(Item => !Same(Item, FilePath)));
     }
 
     public static List<LibraryEntry> Load(ProjectService Projects)
@@ -56,7 +61,7 @@ public static class ProjectLibrary
             ? Directory.EnumerateFiles(DefaultFolder, $"*{Config.ProjectExtension}")
             : [];
         List<LibraryEntry> Entries = [];
-        foreach (string FilePath in Paths().Concat(Found).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string FilePath in Recent().Concat(Found).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try
             {
@@ -116,7 +121,7 @@ public static class ProjectLibrary
         return Picture is not null && File.Exists(Picture) ? Picture : null;
     }
 
-    private static List<string> Paths()
+    public static List<string> Recent()
     {
         return File.Exists(IndexPath)
             ? File.ReadAllLines(IndexPath).Where(Line => Line.Length > 0 && File.Exists(Line)).ToList()

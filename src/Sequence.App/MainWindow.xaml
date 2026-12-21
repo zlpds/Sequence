@@ -53,9 +53,18 @@
                     <TextBlock Text="{Binding Source={x:Static services:UpdateService.CurrentVersionText}, StringFormat=v{0}, Mode=OneTime}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="2,0,10,0"
                                ToolTip="The version of Sequence you're running" />
                     <Menu x:Name="EditorMenu" Visibility="Collapsed" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <MenuItem Header="_File">
+                        <MenuItem Header="_File" SubmenuOpened="FileMenuOpened">
                             <MenuItem Tag="new" Header="New project…" Click="NewClick" />
                             <MenuItem Tag="open" Header="Open…" Click="OpenClick" />
+                            <MenuItem x:Name="RecentMenu" Header="Open recent">
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="Header" Value="{Binding Name}" />
+                                        <Setter Property="ToolTip" Value="{Binding FilePath}" />
+                                        <EventSetter Event="Click" Handler="RecentClick" />
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
                             <MenuItem Tag="home" Header="All projects" Click="HomeClick" />
                             <Separator />
                             <MenuItem Tag="save" Header="Save" Click="SaveClick" />

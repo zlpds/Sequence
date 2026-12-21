@@ -804,6 +804,17 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo(Url) { UseShellExecute = true });
     }
 
+    private void FileMenuOpened(object Sender, RoutedEventArgs Event)
+    {
+        if (Event.OriginalSource == Sender)
+        {
+            RecentMenu.ItemsSource = ProjectLibrary.Recent().Where(FilePath => !string.Equals(FilePath, ProjectService.CurrentPath, StringComparison.OrdinalIgnoreCase)).Take(10).Select(FilePath => new RecentProject(FilePath)).ToList();
+            RecentMenu.IsEnabled = RecentMenu.HasItems;
+        }
+    }
+
+    private void RecentClick(object Sender, RoutedEventArgs Event) => _ = OpenProjectAsync(((RecentProject)((FrameworkElement)Sender).DataContext).FilePath);
+
     private void ViewMenuOpened(object Sender, RoutedEventArgs Event)
     {
         foreach (MenuItem Item in ThemeMenu.Items.OfType<MenuItem>())
