@@ -1789,16 +1789,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        string? Project = FilePaths.FirstOrDefault(FilePath => Path.GetExtension(FilePath).Equals(Config.ProjectExtension, StringComparison.OrdinalIgnoreCase));
-        if (Project is not null)
-        {
-            await OpenProjectAsync(Project);
-            return;
-        }
-
-        if (IsEditing)
+        if (IsEditing && !FilePaths.Any(FilePath => Path.GetExtension(FilePath).Equals(Config.ProjectExtension, StringComparison.OrdinalIgnoreCase)))
         {
             await ImportPathsAsync(FilePaths);
+        }
+        else
+        {
+            await OpenArgumentsAsync(FilePaths);
         }
     }
 
