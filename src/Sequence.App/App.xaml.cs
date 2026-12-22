@@ -104,7 +104,7 @@ public partial class App : Application
 
         Main.Closing += (_, Closing) =>
         {
-            if (!Closing.Cancel && Main.WindowState != WindowState.Minimized)
+            if (!Closing.Cancel && Main.WindowState != WindowState.Minimized && !Main.RestoreBounds.IsEmpty)
             {
                 Rect Bounds = Main.RestoreBounds;
                 Settings.WindowBounds = [Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height];

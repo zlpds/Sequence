@@ -32,7 +32,8 @@ public sealed class EngineSettings
         try
         {
             Directory.CreateDirectory(Config.DataFolder);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
+            File.WriteAllText(FilePath + ".part", JsonSerializer.Serialize(this));
+            File.Move(FilePath + ".part", FilePath, true);
         }
         catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
         {
