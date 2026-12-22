@@ -278,7 +278,14 @@ public sealed class ViewerOverlay : FrameworkElement
 
         (double X, double Y) = Unmap(Layer, Area, At);
         bool Inside = X is >= 0 and <= 1 && Y is >= 0 and <= 1;
-        return Inside && (Clip.Kind is MediaKind.Shape or MediaKind.Null || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) ? (Grip.Body, 0, 0) : (Grip.None, 0, 0);
+        return Inside && (Clip.Kind is MediaKind.Shape or MediaKind.Null || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) || !Fills(Layer, Area)) ? (Grip.Body, 0, 0) : (Grip.None, 0, 0);
+    }
+
+    // A layer smaller than the canvas, like a logo, moves when dragged; footage that fills it reframes instead.
+    private bool Fills(Layer Layer, Rect Area)
+    {
+        double Width = Owner?.Project.CanvasWidth ?? 0, Height = Owner?.Project.CanvasHeight ?? 0;
+        return new Point[] { new(0, 0), new(Width, 0), new(0, Height), new(Width, Height) }.All(Corner => Unmap(Layer, Area, Corner) is ( >= -0.01 and <= 1.01, >= -0.01 and <= 1.01));
     }
 
     protected override HitTestResult? HitTestCore(PointHitTestParameters Parameters) =>

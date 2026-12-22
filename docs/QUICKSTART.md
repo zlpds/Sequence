@@ -43,7 +43,7 @@ Select a clip and the inspector on the right shows its settings in three tabs: t
 
 The **Effects** tab next to Media lists every effect, transition and text animation, such as a typewriter that types a title out letter by letter. Drag one onto a clip, or select clips and double-click it. Clips snap to the edges of their neighbours on the same track from further away than to anything else, and a clip dropped a frame or two over its neighbour lines up against it instead of cutting into it.
 
-You can also resize and rotate things right in the viewer: select an image, video or title, drag a corner of its box to resize it, or drag the round handle above the box to rotate it. Hold **Shift** to rotate in 15° steps. On a title, resizing changes its text size, so to grow a title over time, click the ◇ next to **Size**, move the playhead and drag a corner again.
+You can also resize and rotate things right in the viewer: select an image, video or title, drag a corner of its box to resize it, or drag the round handle above the box to rotate it. Drag inside a logo or picture that is smaller than the frame to move it; on footage that fills the frame, dragging reframes the shot instead, and Shift-drag moves it. Hold **Shift** to rotate in 15° steps. On a title, resizing changes its text size, so to grow a title over time, click the ◇ next to **Size**, move the playhead and drag a corner again.
 
 Coming from another editor? **File > Import a timeline from Premiere, Resolve or Final Cut** reads FCP7 XML, FCPXML, EDL and OpenTimelineIO. For spoken pieces, **Alt+T** opens the transcript: select the clips, press Transcribe, then delete words to cut them.
 

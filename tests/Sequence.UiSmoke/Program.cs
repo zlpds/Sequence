@@ -117,6 +117,7 @@ public static partial class Program
             CheckTitlesMeet(Window, Editor);
             CheckResize(Window, Editor);
             CheckRotate(Window, Editor);
+            CheckMoveLayer(Window, Editor);
             CheckEffectsLibrary(Window, Editor, Path.ChangeExtension(Arguments[0], ".effects-library.png"));
             CheckCrashWindow(Window, Path.ChangeExtension(Arguments[0], ".crash.png"));
             CheckWelcome(Window, Path.ChangeExtension(Arguments[0], ".welcome.png"));
@@ -402,6 +403,35 @@ public static partial class Program
             $"Resizing an animated title should key its size at the playhead, got {Title.KeysFor("FontSize").Length} keys and {Title.ValueAt("FontSize", 0.5, Size)}");
         Title.Animation.Clear();
         Editor.NotifyAnimation();
+    }
+
+    private static void CheckMoveLayer(MainWindow Window, MainViewModel Editor)
+    {
+        Sequence.App.Controls.ViewerOverlay Overlay = Visuals(Window).OfType<Sequence.App.Controls.ViewerOverlay>().First();
+        TimelineClip Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Editor.Select([Video], Video);
+        Editor.PlayheadSeconds = Video.Start + 0.5;
+        Pump(300);
+        (Layer Layer, Rect Area) = ((Layer, Rect))Call(Overlay, "Current")!;
+        Point[] Box = Sequence.App.Controls.ViewerOverlay.Corners(Layer, Area);
+        Point Centre = new((Box[0].X + Box[2].X) / 2, (Box[0].Y + Box[2].Y) / 2);
+        Check(!(bool)Call(Overlay, "Press", Centre + (Box[0] - Centre) / 2)!, "Dragging inside footage that fills the frame should still reframe it");
+
+        TimelineClip Logo = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Image);
+        Logo.Zoom = 0.5;
+        Editor.Select([Logo], Logo);
+        Editor.PlayheadSeconds = Logo.Start + 0.5;
+        Pump(300);
+        (Layer, Area) = ((Layer, Rect))Call(Overlay, "Current")!;
+        Box = Sequence.App.Controls.ViewerOverlay.Corners(Layer, Area);
+        Centre = new((Box[0].X + Box[2].X) / 2, (Box[0].Y + Box[2].Y) / 2);
+        Point Grab = Centre + (Box[0] - Centre) / 2;
+        (double FocusX, double OffsetX) = (Logo.FocalX, Logo.OffsetX);
+        Check((bool)Call(Overlay, "Press", Grab)!, "Pressing inside an image smaller than the frame should grab it");
+        Call(Overlay, "DragTo", Grab + new Vector(Editor.Project.CanvasWidth / 7.0, 0));
+        Call(Overlay, "Release");
+        Check(Logo.OffsetX > OffsetX + 0.1 && Logo.FocalX == FocusX, $"Dragging an image smaller than the frame should move it, offset went from {OffsetX} to {Logo.OffsetX}");
+        (Logo.Zoom, Logo.OffsetX, Logo.OffsetY) = (1, 0, 0);
     }
 
     private static void CheckRotate(MainWindow Window, MainViewModel Editor)
