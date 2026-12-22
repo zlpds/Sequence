@@ -6,6 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using Microsoft.VisualBasic.FileIO;
+using Microsoft.Win32;
+using Sequence.App.Engine;
 using Sequence.App.Models;
 using Sequence.App.Services;
 
@@ -52,7 +54,19 @@ public partial class LibraryView : UserControl
             1 => "1 project",
             _ => $"{Entries.Count} projects"
         };
+        ChangeFolder.Visibility = Entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateEmptyState();
+    }
+
+    private void ChangeFolderClick(object Sender, RoutedEventArgs Event)
+    {
+        OpenFolderDialog Dialog = new() { Title = "Choose where to keep new projects", InitialDirectory = ProjectLibrary.DefaultFolder };
+        if (Dialog.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            EngineSettings.Current.ProjectsFolder = Dialog.FolderName;
+            EngineSettings.Current.Save();
+            Refresh(Projects);
+        }
     }
 
     private void UpdateEmptyState()

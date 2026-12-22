@@ -200,6 +200,15 @@ try
     ProjectService Recovery = new(Path.Combine(TestPath, "Recovery"));
     await Recovery.CreateAsync(new ProjectState(), ProjectPath);
     Check(ProjectLibrary.UniquePath(TestPath, "Smoke: test?").EndsWith("Smoke_ test_ 2.sequence"), "New projects should not overwrite an existing file");
+    string? KeptIn = Environment.GetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER");
+    Environment.SetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER", null);
+    string Usual = ProjectLibrary.DefaultFolder;
+    Sequence.App.Engine.EngineSettings.Current.ProjectsFolder = TestPath;
+    Check(ProjectLibrary.DefaultFolder == TestPath, "New projects should go in the folder that was chosen");
+    Sequence.App.Engine.EngineSettings.Current.ProjectsFolder = Path.Combine(TestPath, "Unplugged");
+    Check(ProjectLibrary.DefaultFolder == Usual, "New projects should go in the usual folder when the chosen one is gone");
+    Sequence.App.Engine.EngineSettings.Current.ProjectsFolder = "";
+    Environment.SetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER", KeptIn);
     Check(await Recovery.SaveRecoveryAsync(Project), "Changed projects should create a recovery copy");
     Check(!await Recovery.SaveRecoveryAsync(Project), "Unchanged projects should not rewrite the recovery copy");
     Check(Recovery.AutosaveTime(ProjectPath) is not null, "The library should see an autosave newer than the project file");

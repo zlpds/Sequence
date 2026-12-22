@@ -19,6 +19,7 @@ public sealed class EngineSettings
     public bool UseProxies { get; set; }
     public bool ScrubSound { get; set; } = true;
     public bool Welcomed { get; set; }
+    public string ProjectsFolder { get; set; } = "";
     public double[]? WindowBounds { get; set; }
     public bool WindowMaximized { get; set; }
 

@@ -40,6 +40,7 @@ public static class ProjectLibrary
 
     public static string DefaultFolder => Environment.GetEnvironmentVariable("SEQUENCE_PROJECTS_FOLDER") is { Length: > 0 } Override
         ? Override
+        : Directory.Exists(Engine.EngineSettings.Current.ProjectsFolder) ? Engine.EngineSettings.Current.ProjectsFolder
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sequence Projects");
 
     public static string CoverFolder => Path.Combine(Config.DataFolder, "Covers");
