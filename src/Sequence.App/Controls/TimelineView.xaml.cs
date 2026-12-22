@@ -463,7 +463,7 @@ public partial class TimelineView : UserControl
         double Target = Grabbed.Time + (Position.X - Origin.X) / ViewModel.PixelsPerSecond;
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
         {
-            Target = Math.Round((ViewModel.Snap(Clip.Start + Target, []) - Clip.Start) / ViewModel.FrameSeconds) * ViewModel.FrameSeconds;
+            Target = Math.Round((ViewModel.Snap(Clip.Start + Target, [], Held: Moving.Values.ToHashSet()) - Clip.Start) / ViewModel.FrameSeconds) * ViewModel.FrameSeconds;
         }
 
         double Seconds = Clip.ClampShift(Moving, Target - Grabbed.Time, ViewModel.FrameSeconds, Clip.Duration);

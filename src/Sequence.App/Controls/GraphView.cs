@@ -574,7 +574,7 @@ public sealed class GraphView : FrameworkElement
         else if (Event.ClickCount == 2 && !Velocity)
         {
             Property = Nearest(At);
-            AddKey(Property, Snap(Math.Max(0, TimeOf(At.X)), true), ValueOf(Property, At.Y));
+            AddKey(Property, Snap(Math.Max(0, TimeOf(At.X)), KeyTimes(Key => Key.Property != Property).Append(PlayheadTime)), ValueOf(Property, At.Y));
             Event.Handled = true;
             return;
         }
@@ -646,7 +646,9 @@ public sealed class GraphView : FrameworkElement
             case Grip.Keys when Drag.Key is { } Grabbed:
             {
                 bool Lock = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-                double Seconds = Lock && Math.Abs(Moved.Y) > Math.Abs(Moved.X) ? 0 : Snap(Grabbed.Time + TimeOf(At.X) - TimeOf(Drag.Start.X), !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) - Grabbed.Time;
+                double Target = Grabbed.Time + TimeOf(At.X) - TimeOf(Drag.Start.X);
+                double Seconds = Lock && Math.Abs(Moved.Y) > Math.Abs(Moved.X) ? 0
+                    : (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) ? Target : Snap(Target, KeyTimes(Key => !Selected.Contains(Key)).Append(PlayheadTime))) - Grabbed.Time;
                 double Height = Lock && Math.Abs(Moved.X) >= Math.Abs(Moved.Y) ? 0 : NormOf(At.Y) - NormOf(Drag.Start.Y);
                 Apply(View, Drag.Moving, Seconds, Height);
                 break;
@@ -696,26 +698,21 @@ public sealed class GraphView : FrameworkElement
         return Key;
     }
 
-    private double Snap(double Time, bool Snapping)
+    private double PlayheadTime => (Owner?.PlayheadSeconds ?? 0) - (Subject?.Start ?? 0);
+
+    private IEnumerable<double> KeyTimes(Func<PropertyKeyframe, bool> Wanted) => Channels.SelectMany(Channel => Keys(Channel.Property)).Where(Wanted).Select(Key => Key.Time);
+
+    private double Snap(double Time, IEnumerable<double> Marks)
     {
-        if (!Snapping)
-        {
-            return Time;
-        }
-
-        if (Owner is { } View && Subject is { } Clip && Math.Abs(X(Time) - X(View.PlayheadSeconds - Clip.Start)) < 6)
-        {
-            return View.PlayheadSeconds - Clip.Start;
-        }
-
-        return Math.Round(Time / Frame) * Frame;
+        double Mark = Marks.DefaultIfEmpty(double.PositiveInfinity).MinBy(Mark => Math.Abs(Mark - Time));
+        return Math.Abs(X(Mark) - X(Time)) < 6 ? Mark : Math.Round(Time / Frame) * Frame;
     }
 
     private void Scrub(double At)
     {
         if (Owner is { } View && Subject is { } Clip)
         {
-            View.PlayheadSeconds = Math.Max(0, Clip.Start + Snap(Math.Clamp(TimeOf(At), 0, Duration), true));
+            View.PlayheadSeconds = Math.Max(0, Clip.Start + Snap(Math.Clamp(TimeOf(At), 0, Duration), Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) ? [] : KeyTimes(_ => true)));
         }
     }
 
@@ -816,7 +813,7 @@ public sealed class GraphView : FrameworkElement
             Menu.Items.Add(Item("Add a keyframe here", () =>
             {
                 string Property = Nearest(At);
-                AddKey(Property, Snap(Math.Max(0, TimeOf(At.X)), true), ValueOf(Property, At.Y));
+                AddKey(Property, Snap(Math.Max(0, TimeOf(At.X)), KeyTimes(Key => Key.Property != Property).Append(PlayheadTime)), ValueOf(Property, At.Y));
             }));
             Menu.Items.Add(Item("Add keyframes at the playhead", AddAtPlayhead));
             Menu.Items.Add(Item("Select all", SelectAll));

@@ -55,7 +55,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 
 ### Motion and titles
 
-- Keyframe anything with a number. Each setting shows whether it's animated and whether the playhead sits on a key, and [ and ] jump between keys
+- Keyframe anything with a number, with snapping to keyframes on the timeline and in the graph. Each setting shows whether it's animated and whether the playhead sits on a key, and [ and ] jump between keys
 - Drag, retime and re-ease keyframes right on the timeline, with a row for each animated setting
 - A graph editor that shows several curves at once, with Bézier handles, box select, frame snapping and nine kinds of easing including overshoot, elastic and bounce
 - Resize and rotate images, video and titles by dragging handles in the viewer

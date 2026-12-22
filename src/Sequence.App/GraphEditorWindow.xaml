@@ -41,7 +41,7 @@
                 <Button DockPanel.Dock="Right" Content="Key at playhead" Click="KeyHereClick" Padding="12,0" Margin="0,0,6,0" ToolTip="Add a keyframe at the playhead on every curve shown" />
             </DockPanel>
             <TextBlock DockPanel.Dock="Bottom" Margin="12,0,12,8" Style="{StaticResource Hint}"
-                       Text="Double-click to add a key. Drag keys to move them: Shift keeps one direction, Alt turns off frame snapping. Drag empty space to select several. Alt-drag a handle to break it from its twin. Wheel scrolls, Ctrl+wheel zooms time, Alt+wheel zooms values, middle-drag pans, F fits. Right-click for more." />
+                       Text="Double-click to add a key. Drag keys to move them: Shift keeps one direction, Alt turns off snapping. Drag empty space to select several. Alt-drag a handle to break it from its twin. Wheel scrolls, Ctrl+wheel zooms time, Alt+wheel zooms values, middle-drag pans, F fits. Right-click for more." />
             <DockPanel DockPanel.Dock="Bottom" Margin="12,0,12,6" LastChildFill="False">
                 <TextBlock Text="Time" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
                 <TextBox x:Name="KeyTime" Width="80" IsEnabled="False" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Keyframe time in seconds"

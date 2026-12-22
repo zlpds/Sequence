@@ -358,6 +358,21 @@ internal static class EditChecks
         TimelineClip Second = Video(Editor)[1];
         Check(Near(Editor.Snap(2.2, [Second], Lane), 2) && Near(Editor.Snap(2.2, [Second]), 2.2) && Near(Editor.Snap(2.1, [Second]), 2),
             "Edges on the same track should pull from twice as far as other snap points");
+        TimelineClip Keyed = Video(Editor)[0];
+        Editor.SelectedClip = Keyed;
+        PropertyKeyframe Dragged = new("Opacity", 0.75, 1);
+        Keyed.Animation.Add(Dragged);
+        Keyed.InPoint = 5;
+        Keyed.OutPoint = 7;
+        Keyed.Keyframes.Add(new FocalKeyframe(6.25, 0.5, 0.5));
+        Check(Near(Editor.Snap(0.8, []), 0.75) && Near(Editor.Snap(1.2, []), 1.25) && Near(Editor.Snap(0.8, [Keyed]), 0.8), "The playhead and other clips should snap to keyframes, framing ones too");
+        Check(Near(Editor.Snap(0.8, [], Held: new HashSet<PropertyKeyframe> { Dragged }), 0.8), "A keyframe being dragged shouldn't stick to where it was");
+        foreach (int Frame in Enumerable.Range(0, 60))
+        {
+            Keyed.Animation.Add(new PropertyKeyframe("OffsetX", Frame / 30.0, 0));
+        }
+
+        Check(Near(Editor.Snap(1.93, []), 2) && Near(Editor.Snap(0.42, []), 0.42), "Keyframes on every frame shouldn't pull clips away from the cuts");
         Second.Start = 1.9;
         Check(Near(Editor.Abut([Second]), 0.1), "Dropping a clip a few frames over its neighbour should butt it up instead");
         Second.Start = 1;

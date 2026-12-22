@@ -29,7 +29,7 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 | Alt+W, Alt+Shift+W | Dynamic trim: J and L move the nearest cut, K sets it (roll or ripple) |
 | Ctrl+/, Ctrl+Shift+F | Loop playback, full-screen viewer |
 | Shift+S | Hear sound while scrubbing on or off |
-| Drag the ruler, Alt+drag the ruler | Scrub, snapping to cuts and markers; Alt scrubs freely |
+| Drag the ruler, Alt+drag the ruler | Scrub, snapping to cuts, keyframes and markers; Alt scrubs freely |
 | Shift+4, 1 to 9, Alt+1 to 9 | Multicam angles in the viewer, cut to an angle, switch the shot without cutting |
 | Ctrl+Shift+G | Grab a still for the gallery |
 | ; and ' | Lift or extract the marked range |
@@ -54,7 +54,7 @@ This is the default Sequence layout. Edit > Keyboard shortcuts (**Ctrl+Alt+K**) 
 
 | Keys | Action |
 |---|---|
-| Drag a keyframe diamond, Alt-drag | Move it, snapped to frames and the playhead; Alt skips snapping |
+| Drag a keyframe diamond, Alt-drag | Move it, snapped to frames, the playhead and other keyframes; Alt skips snapping |
 | Ctrl-click a diamond, Del | Add it to the selection, delete the selected keyframes |
 | Double-click a diamond, double-click an empty part of a keyframe row | Jump to it, add a keyframe there |
 | Right-click a diamond | Easing, delete, open the graph editor |
@@ -78,7 +78,8 @@ Click a track's name (V1, A1) to send insert, overwrite and the other source edi
 | Keys | Action |
 |---|---|
 | Double-click | Add a keyframe, or move the playhead to the keyframe under the pointer |
-| Drag, Shift-drag, Alt-drag | Move keys, keep them on one axis, move them without frame snapping |
+| Drag, Shift-drag, Alt-drag | Move keys, keep them on one axis, move them without snapping |
+| Drag the ruler, Alt+drag the ruler | Scrub, snapping to the keys shown; Alt scrubs by frames |
 | Drag on empty space, Ctrl or Shift to add | Select several keys |
 | Alt-drag a handle | Bend one side of a key without the other |
 | Left / Right, Up / Down | Nudge the selected keys a frame, or a little in value (Shift for ten times as far) |

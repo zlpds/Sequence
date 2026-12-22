@@ -259,6 +259,10 @@ public static partial class Program
             Encoder.Save(Stream);
         }
 
+        double Key = Clip.KeysFor("Opacity")[1].Time;
+        Call(Graph, "Scrub", (double)Call(Graph, "X", Key)! + 4);
+        Check(Math.Abs(Editor.PlayheadSeconds - (Clip.Start + Key)) < 1e-6, "Scrubbing the graph should snap to keyframes");
+
         Graph.Velocity = true;
         Pump(100);
         Check(Graph.ActualWidth > 0 && !((TextBox)Window.FindName("KeyTime")).IsEnabled, "The speed graph should draw and be read only");

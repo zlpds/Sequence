@@ -920,7 +920,30 @@ public sealed partial class MainViewModel : ObservableObject
         });
     }
 
-    public double Snap(double Seconds, IReadOnlyCollection<TimelineClip> Ignore, Track? Lane = null, bool Playhead = true)
+    private IEnumerable<double> KeyTimes(IReadOnlyCollection<TimelineClip> Ignore, IReadOnlySet<PropertyKeyframe>? Held)
+    {
+        foreach (TimelineClip Clip in Project.AllClips.Where(Clip => Clip.Keyframes.Count + Clip.Animation.Count > 0 && !Ignore.Contains(Clip)))
+        {
+            IEnumerable<IEnumerable<double>> Rows = Clip.Animation
+                .Where(Key => Clip != SelectedClip || Held?.Contains(Key) != true)
+                .GroupBy(Key => Key.Property, Key => Key.Time)
+                .Append(Clip.Keyframes.Select(Key => Key.Time - Clip.InPoint));
+            foreach (double[] Times in Rows.Select(Row => Row.Order().ToArray()))
+            {
+                for (int Index = 0; Index < Times.Length; Index++)
+                {
+                    // Stabilize keys every frame, which would pull harder than the cuts around them.
+                    bool EveryFrame = Enumerable.Range(Index - 2, 3).Any(First => First >= 0 && First + 2 < Times.Length && Times[First + 2] - Times[First] < FrameSeconds * 2.5);
+                    if (!EveryFrame && Times[Index] >= 0 && Times[Index] <= Clip.Duration)
+                    {
+                        yield return Clip.Start + Times[Index];
+                    }
+                }
+            }
+        }
+    }
+
+    public double Snap(double Seconds, IReadOnlyCollection<TimelineClip> Ignore, Track? Lane = null, bool Playhead = true, IReadOnlySet<PropertyKeyframe>? Held = null)
     {
         if (!SnapEnabled)
         {
@@ -934,6 +957,7 @@ public sealed partial class MainViewModel : ObservableObject
             .SelectMany(Clip => Near.Contains(Clip) ? new[] { (Clip.Start, Pull), (Clip.End, Pull) } : new[] { (Clip.Start, 1.0), (Clip.End, 1.0) })
             .Concat(Project.Markers.Select(Marker => (Marker.Time, 1.0)))
             .Concat(BeatTimes(Ignore).Select(Time => (Time, 1.0)))
+            .Concat(KeyTimes(Ignore, Held).Select(Time => (Time, 1.0)))
             .Concat(new[] { Project.RangeIn, Project.RangeOut }.OfType<double>().Select(Time => (Time, 1.0)))
             .Append((0, Pull))
             .Append((Playhead ? PlayheadSeconds : 0, 1.0));
