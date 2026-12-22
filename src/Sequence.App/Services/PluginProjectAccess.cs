@@ -346,7 +346,7 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
 
         public string AddClip(ClipRequest Request)
         {
-            Track Target = TrackAt(Request.TrackIndex);
+            Track Target = Unlocked(TrackAt(Request.TrackIndex));
             MediaAsset Asset = Owner.AssetWith(Request.AssetId);
             if ((Asset.Kind == MediaKind.Audio) != (Target.Kind == TrackKind.Audio))
             {
@@ -354,12 +354,18 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
             }
 
             CheckTiming(Request.Start, Request.InPoint, Request.OutPoint, Asset);
+            int Lane = Project.Tracks.Where(Track => Track.Kind == TrackKind.Video).Reverse().ToList().IndexOf(Target);
+            if (Request.WithLinkedAudio && Asset.HasAudio && Lane >= 0 && Editor.AudioTracks.ElementAtOrDefault(Lane) is { } SoundTrack)
+            {
+                Unlocked(SoundTrack);
+            }
+
             return Editor.PlaceClip(Asset, Target, Request.Start, Request.InPoint, Request.OutPoint, Request.WithLinkedAudio).Id.ToString();
         }
 
         public string AddText(int TrackIndex, double Start, double Duration, string Text)
         {
-            Track Target = TrackAt(TrackIndex);
+            Track Target = Unlocked(TrackAt(TrackIndex));
             if (Target.Kind != TrackKind.Video)
             {
                 throw new ArgumentException("Text goes on a video track.");
@@ -391,6 +397,7 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
             CheckTiming(Clip.Start, InPoint, OutPoint, Clip.Kind is MediaKind.Video or MediaKind.Audio ? Clip.Asset : null);
             Clip.InPoint = InPoint;
             Clip.OutPoint = OutPoint;
+            MainViewModel.PlaceOn(Editor.TrackOf(Clip), Clip);
         }
 
         public void SetClipProperty(string ClipId, string Property, double Value)
@@ -538,7 +545,7 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
             }
 
             Guid Link = Guid.NewGuid();
-            TimelineClip[] Pieces = [Clip, .. Editor.Partners(Clip).Where(Piece => Piece.Start < Time && Piece.End > Time)];
+            TimelineClip[] Pieces = [Clip, .. Editor.Partners(Clip).Where(Piece => Piece.Start < Time && Piece.End > Time).Select(Unlocked)];
             List<TimelineClip> Rights = Pieces.Select(Piece =>
             {
                 TimelineClip Right = MainViewModel.SplitClip(Piece, Time);
@@ -553,7 +560,7 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
         {
             TimelineClip Clip = ClipWith(ClipId);
             bool Retimes = Name.Equals(nameof(TimelineClip.Speed), StringComparison.OrdinalIgnoreCase) || Name.Equals(nameof(TimelineClip.Reverse), StringComparison.OrdinalIgnoreCase);
-            foreach (TimelineClip Item in Retimes ? [Clip, .. Editor.Partners(Clip)] : new[] { Clip })
+            foreach (TimelineClip Item in Retimes ? [Clip, .. Editor.Partners(Clip).Select(Unlocked)] : new[] { Clip })
             {
                 Assign(Item, ClipSettings, Name, Value);
                 if (Retimes)
@@ -575,7 +582,15 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
             ? Project.Tracks[Index]
             : throw new ArgumentException($"There's no track {Index}. This project has {Project.Tracks.Count}.");
 
-        private TimelineClip ClipWith(string ClipId) => Owner.ClipWith(ClipId);
+        private TimelineClip ClipWith(string ClipId) => Unlocked(Owner.ClipWith(ClipId));
+
+        private TimelineClip Unlocked(TimelineClip Clip)
+        {
+            Unlocked(Editor.TrackOf(Clip));
+            return Clip;
+        }
+
+        private static Track Unlocked(Track Track) => !Track.Locked ? Track : throw new InvalidOperationException($"{Track.Name} is locked, so nothing on it can change.");
 
         private static void CheckTiming(double Start, double InPoint, double OutPoint, MediaAsset? Asset)
         {

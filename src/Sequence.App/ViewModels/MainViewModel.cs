@@ -18,6 +18,7 @@ public sealed partial class MainViewModel : ObservableObject
     private (double Scale, double Rate, double From, double To) RulerBand;
     private double DurationValue;
     private string? GestureState;
+    private bool Applying;
     private ProjectState ProjectValue = new();
     private ICollectionView AssetViewValue;
     private TimelineClip? SelectedClipValue;
@@ -1381,7 +1382,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void EndGesture()
     {
-        if (GestureState is null)
+        if (GestureState is null || Applying)
         {
             return;
         }
@@ -1489,6 +1490,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         string Before = ProjectService.Snapshot(Project);
         BeginGesture();
+        Applying = true;
         try
         {
             Edit();
@@ -1498,6 +1500,10 @@ public sealed partial class MainViewModel : ObservableObject
             GestureState = null;
             Restore(Before);
             throw;
+        }
+        finally
+        {
+            Applying = false;
         }
 
         EndGesture();
