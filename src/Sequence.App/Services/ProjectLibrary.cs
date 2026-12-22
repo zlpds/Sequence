@@ -51,6 +51,8 @@ public static class ProjectLibrary
         Save(Recent().Where(Item => !Same(Item, Full)).Prepend(Full));
     }
 
+    public static void Keep(IEnumerable<string> FilePaths) => Save(Recent().Concat(FilePaths).Distinct(StringComparer.OrdinalIgnoreCase));
+
     public static void Remove(string FilePath)
     {
         Save(Recent().Where(Item => !Same(Item, FilePath)));

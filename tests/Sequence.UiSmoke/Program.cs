@@ -78,7 +78,7 @@ public static partial class Program
         {
             CheckReopen(Arguments[3]);
             CheckQuickOpen(Arguments[3], Path.ChangeExtension(Arguments[0], ".quick.png"));
-            CheckAiControl(Window, Arguments[3]);
+            CheckAiControl(Window, Arguments[3], Path.ChangeExtension(Arguments[0], ".projects.png"));
         }
 
         Window.ShowEditor();
@@ -1432,7 +1432,7 @@ public static partial class Program
         Check(ProjectService.Serialize(ProjectService.Deserialize(Resaved)) == Resaved, "Saving and reopening an older project should change nothing");
     }
 
-    private static void CheckAiControl(MainWindow Window, string VideoPath)
+    private static void CheckAiControl(MainWindow Window, string VideoPath, string Shot)
     {
         PluginProjectAccess Access = new(Window.Editor, Window);
         static bool Refused(Action Work)
@@ -1478,7 +1478,16 @@ public static partial class Program
         ExportState Finished = Wait(Access.WaitAsync(50, CancellationToken.None)).Exports.Last();
         Check(Finished is { State: "Done", Finished: true } && Finished.FilePath == Exported && !Queue.HasWork, $"Waiting should last until an export has finished and say where it went, got {Finished}");
         Check(Exported != Output && new FileInfo(Exported).Length > 1000 && File.ReadAllText(Output) == "keep me", "Exporting should finish without replacing a file that was there");
+        ProjectLibrary.Remove(FilePath);
+        List<string> Known = ProjectLibrary.Recent();
+        ProjectLibrary.Keep([FilePath, .. Known]);
+        Check(ProjectLibrary.Recent().SequenceEqual([.. Known, FilePath]), "Projects in the old folder should stay listed after choosing another, behind the recent ones");
         typeof(MainWindow).GetMethod("ShowLibrary", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, null);
+        Pump(500);
+        Sequence.App.Controls.LibraryView Library = Visuals(Window).OfType<Sequence.App.Controls.LibraryView>().Single();
+        Check(((Button)Library.FindName("ChangeFolder")).IsVisible && ((TextBlock)Library.FindName("Summary")).Text.EndsWith($"New projects are kept in {ProjectLibrary.DefaultFolder}", StringComparison.Ordinal),
+            "Where new projects are kept should show and be changeable once there are projects");
+        Render(Window, Shot);
     }
 
     private static void CheckUpdates()

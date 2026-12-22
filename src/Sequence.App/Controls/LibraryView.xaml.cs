@@ -48,13 +48,13 @@ public partial class LibraryView : UserControl
             Entries.Add(Entry);
         }
 
-        Summary.Text = Entries.Count switch
+        string Count = Entries.Count switch
         {
-            0 => $"New projects are kept in {ProjectLibrary.DefaultFolder}",
-            1 => "1 project",
-            _ => $"{Entries.Count} projects"
+            0 => "",
+            1 => "1 project · ",
+            _ => $"{Entries.Count} projects · "
         };
-        ChangeFolder.Visibility = Entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Summary.Text = $"{Count}New projects are kept in {ProjectLibrary.DefaultFolder}";
         UpdateEmptyState();
     }
 
@@ -63,6 +63,7 @@ public partial class LibraryView : UserControl
         OpenFolderDialog Dialog = new() { Title = "Choose where to keep new projects", InitialDirectory = ProjectLibrary.DefaultFolder };
         if (Dialog.ShowDialog(Window.GetWindow(this)) == true)
         {
+            ProjectLibrary.Keep(Entries.Select(Entry => Entry.FilePath));
             EngineSettings.Current.ProjectsFolder = Dialog.FolderName;
             EngineSettings.Current.Save();
             Refresh(Projects);
