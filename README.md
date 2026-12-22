@@ -95,7 +95,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 ### Open to extend
 
 - A C# plugin SDK for commands, exporters, importers, HLSL shader effects, audio effects, and your own models for object masks and voice isolation. See [Plugins](docs/PLUGINS.md)
-- An AI app connector (MCP) so ChatGPT, Claude, Codex and other AI apps can work in the open project when you ask them, on this computer only. Nothing AI is built in, and like voice isolation and speech to text it can be left out at install or removed later
+- An AI app connector (MCP) so ChatGPT, Claude, Codex and other AI apps can watch your footage, cut it, title it and check the result when you ask them, on this computer only. Nothing AI is built in, and like voice isolation and speech to text it can be left out at install or removed later
 - Batch export from the command line and C# scripts against the same project and export code. See [Command line](docs/PLUGIN_API.md#batch-export)
 - A documented project format. See [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)
 
@@ -111,7 +111,7 @@ Sequence has a native Rust core and a streaming FFmpeg backend, and it's built t
 3. Drag some footage into the media panel, then onto the timeline.
 4. Press **Ctrl+M** to export.
 
-The [quickstart](docs/QUICKSTART.md) walks through a first edit in more detail, and [docs/SHORTCUTS.md](docs/SHORTCUTS.md) lists the default keys. Press **F1** in Sequence for a one-page [shortcut sheet](docs/images/shortcuts-sequence.png), and see the [wiki](https://github.com/zlpds/Sequence/wiki) for guides with pictures. Installed copies check GitHub Releases for updates when they open.
+The [quickstart](docs/QUICKSTART.md) walks through a first edit in more detail, and [docs/SHORTCUTS.md](docs/SHORTCUTS.md) lists the default keys. Press **F1** in Sequence for a one-page [shortcut sheet](docs/images/shortcuts-sequence.png), and see the [wiki](https://github.com/zlpds/Sequence/wiki) for guides with pictures. Installed copies check GitHub Releases every few minutes and say so next to the version number when a newer one is out.
 
 ## Documentation
 
