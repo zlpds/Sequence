@@ -72,6 +72,62 @@ public static partial class Program
         }
 
         List<EditorCommand> Pool = Window.Commands.Commands.Where(Command => !MonkeySkips.Contains(Command.Id)).ToList();
+        if (Steps == 0)
+        {
+            List<string> Silent = [];
+            int Opened = 0;
+            Closer.Stop();
+            DispatcherTimer Counter = new() { Interval = TimeSpan.FromMilliseconds(60) };
+            Counter.Tick += (_, _) =>
+            {
+                foreach (Window Other in Application.Current.Windows.OfType<Window>().Where(Other => Other != Window && Other.IsLoaded).ToList())
+                {
+                    Opened++;
+                    Other.Close();
+                }
+
+                EnumThreadWindows(Thread, (Handle, _) =>
+                {
+                    if (Handle != Main && IsWindowVisible(Handle))
+                    {
+                        Opened++;
+                        PostMessage(Handle, 0x0010, 0, 0);
+                    }
+
+                    return true;
+                }, 0);
+            };
+            Counter.Start();
+            foreach (EditorCommand Command in Pool.Where(Command => Command.Id is not ("home" or "new" or "open" or "pause")))
+            {
+                Editor.SelectedClip = null;
+                Editor.PlayheadSeconds = 1;
+                Pump(30);
+                int Changes = 0;
+                Opened = 0;
+                Editor.Status = "";
+                System.ComponentModel.PropertyChangedEventHandler Count = (_, Event) => Changes++;
+                Editor.PropertyChanged += Count;
+                bool Allowed = Command.CanRun?.Invoke() != false;
+                if (Allowed)
+                {
+                    Command.Run();
+                }
+
+                Pump(150);
+                Editor.PropertyChanged -= Count;
+                if (Allowed && Changes == 0 && Opened == 0 && Editor.Status.Length == 0)
+                {
+                    Silent.Add($"{Command.Id} ({Command.Name})");
+                }
+
+            }
+
+            Counter.Stop();
+            Console.WriteLine($"Silent with nothing selected: {string.Join(", ", Silent)}");
+            return;
+        }
+
         string Last = "";
         for (int Step = 0; Step < Steps; Step++)
         {

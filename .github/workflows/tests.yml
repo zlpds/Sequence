@@ -58,6 +58,8 @@ jobs:
           & $env:SEQUENCE_FFMPEG -v error -y -f lavfi -i sine=frequency=220:duration=6 "$Media\music.wav"
           $Run = Start-Process tests\Sequence.UiSmoke\bin\Debug\net10.0-windows\Sequence.UiSmoke.exe -ArgumentList "`"$Media\shot.png`" Dark -1 `"$Media\clip.mp4`" `"$Media\still.png`" `"$Media\music.wav`"" -Wait -PassThru
           if ($Run.ExitCode -ne 0) { throw "UI smoke test failed with exit code $($Run.ExitCode)" }
+          $Monkey = Start-Process tests\Sequence.UiSmoke\bin\Debug\net10.0-windows\Sequence.UiSmoke.exe -ArgumentList "--monkey `"$Media\clip.mp4`" 1 300" -Wait -PassThru -NoNewWindow
+          if ($Monkey.ExitCode -ne 0) { throw "The monkey test found failures" }
 
       - uses: actions/upload-artifact@v4
         if: always()

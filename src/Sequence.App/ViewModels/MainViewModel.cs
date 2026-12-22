@@ -897,6 +897,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             PlayheadSeconds = Target.Value;
         }
+        else
+        {
+            Status = Times.Count == 0 ? $"{Clip.Name} has no keyframes" : Direction > 0 ? "No more keyframes after the playhead" : "No more keyframes before the playhead";
+        }
     }
 
     public void ResetFocal()
@@ -1186,6 +1190,10 @@ public sealed partial class MainViewModel : ObservableObject
         if (Target is not null)
         {
             PlayheadSeconds = Target.Value;
+        }
+        else
+        {
+            Status = Project.Markers.Count == 0 ? "No markers yet. Add marker puts one at the playhead." : Direction > 0 ? "No more markers after the playhead" : "No more markers before the playhead";
         }
     }
 

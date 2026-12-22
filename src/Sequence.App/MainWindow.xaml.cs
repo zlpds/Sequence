@@ -1113,7 +1113,7 @@ public partial class MainWindow : Window
     private IEnumerable<EditorCommand> CreateCommands()
     {
         bool Editing() => IsEditing;
-        EditorCommand Make(string Id, string Name, string Category, Action Run, string[] Keys, string[]? Premiere = null, string[]? Resolve = null, bool Anywhere = false)
+        EditorCommand Make(string Id, string Name, string Category, Action Run, string[] Keys, string[]? Premiere = null, string[]? Resolve = null, bool Anywhere = false, bool Clip = false)
         {
             Dictionary<string, string[]> Presets = [];
             if (Premiere is not null)
@@ -1126,7 +1126,17 @@ public partial class MainWindow : Window
                 Presets["DaVinci Resolve"] = Resolve;
             }
 
-            return new EditorCommand { Id = Id, Name = Name, Category = Category, Run = Run, Keys = Keys, Presets = Presets, Anywhere = Anywhere, CanRun = Anywhere ? null : Editing };
+            Action Guarded = !Clip ? Run : () =>
+            {
+                if (ViewModel.SelectionCount == 0 && ViewModel.SelectedKeyframes.Count == 0)
+                {
+                    ViewModel.Status = $"{Name}: select a clip first";
+                    return;
+                }
+
+                Run();
+            };
+            return new EditorCommand { Id = Id, Name = Name, Category = Category, Run = Guarded, Keys = Keys, Presets = Presets, Anywhere = Anywhere, CanRun = Anywhere ? null : Editing };
         }
 
         RoutedEventArgs None = new();
@@ -1153,12 +1163,12 @@ public partial class MainWindow : Window
             Make("undo", "Undo", "Edit", ViewModel.Undo, ["Ctrl+Z"]),
             Make("redo", "Redo", "Edit", ViewModel.Redo, ["Ctrl+Shift+Z", "Ctrl+Y"]),
             Make("split", "Split at playhead", "Edit", () => ViewModel.Split(), ["Ctrl+B", "Ctrl+K"], ["Ctrl+K"], ["Ctrl+B", "Ctrl+\\"]),
-            Make("duplicate", "Duplicate", "Edit", ViewModel.DuplicateSelected, ["Ctrl+D"], [], []),
+            Make("duplicate", "Duplicate", "Edit", ViewModel.DuplicateSelected, ["Ctrl+D"], [], [], Clip: true),
             Make("dissolve", "Apply dissolve", "Edit", ViewModel.ApplyDefaultTransition, ["Shift+D"], ["Ctrl+D"], ["Ctrl+T"]),
             Make("crossfade", "Apply audio crossfade", "Edit", ViewModel.ApplyDefaultAudioCrossfade, ["Ctrl+Shift+D"], ["Ctrl+Shift+D"], ["Ctrl+Shift+T"]),
-            Make("delete", "Delete", "Edit", () => ViewModel.DeleteSelected(false), ["Del", "Backspace"]),
-            Make("ripple-delete", "Ripple delete", "Edit", () => ViewModel.DeleteSelected(true), ["Shift+Del", "Shift+Backspace"], ["Shift+Del"], ["Shift+Backspace", "Shift+Del"]),
-            Make("unlink", "Unlink audio and video", "Edit", ViewModel.Unlink, [], ["Ctrl+L"], ["Ctrl+Alt+L"]),
+            Make("delete", "Delete", "Edit", () => ViewModel.DeleteSelected(false), ["Del", "Backspace"], Clip: true),
+            Make("ripple-delete", "Ripple delete", "Edit", () => ViewModel.DeleteSelected(true), ["Shift+Del", "Shift+Backspace"], ["Shift+Del"], ["Shift+Backspace", "Shift+Del"], Clip: true),
+            Make("unlink", "Unlink audio and video", "Edit", ViewModel.Unlink, [], ["Ctrl+L"], ["Ctrl+Alt+L"], Clip: true),
             Make("deselect", "Clear the selection", "Edit", Deselect, ["Esc"]),
             Make("add-text", "Add text", "Timeline", ViewModel.AddText, ["Ctrl+T"], ["Ctrl+Alt+T"], []),
             Make("add-video-track", "Add video track", "Timeline", () => ViewModel.Checkpoint(() => ViewModel.AddTrack(TrackKind.Video)), []),
@@ -1200,7 +1210,7 @@ public partial class MainWindow : Window
             Make("shortcut-sheet", "Keyboard shortcut sheet", "Help", () => new ShortcutSheetWindow(Commands) { Owner = this }.Show(), ["F1"], Anywhere: true),
             Make("end", "Go to end", "Playback", () => SeekTo(ViewModel.ViewerDuration), ["End"]),
             Make("select-all", "Select all clips", "Edit", ViewModel.SelectAll, ["Ctrl+A"]),
-            Make("select-track", "Select every clip on the selected clip's track", "Edit", ViewModel.SelectSelectedTrack, ["Ctrl+Shift+A"]),
+            Make("select-track", "Select every clip on the selected clip's track", "Edit", ViewModel.SelectSelectedTrack, ["Ctrl+Shift+A"], Clip: true),
             Make("save-version", "Save a numbered version", "File", () => _ = SaveVersionAsync(), ["Ctrl+Alt+S"]),
             Make("collect", "Collect project and media", "File", () => _ = CollectAsync(), []),
             Make("relink-folder", "Relink missing media from a folder", "File", () => _ = RelinkFolderAsync(), []),
@@ -1208,7 +1218,7 @@ public partial class MainWindow : Window
             Make("adjustment", "Add adjustment layer", "Timeline", ViewModel.AddAdjustmentLayer, []),
             Make("new-timeline", "New timeline", "Timeline", ViewModel.NewTimeline, ["Ctrl+Alt+N"]),
             Make("nest", "Nest selection into a compound clip", "Timeline", ViewModel.NestSelection, ["Alt+G"], ["Alt+G"], ["Alt+G"]),
-            Make("open-compound", "Open compound clip", "Timeline", ViewModel.OpenSelectedCompound, ["Ctrl+Enter"]),
+            Make("open-compound", "Open compound clip", "Timeline", ViewModel.OpenSelectedCompound, ["Ctrl+Enter"], Clip: true),
             Make("break-apart", "Break compound clip apart", "Timeline", ViewModel.BreakApart, ["Ctrl+Alt+G"]),
             Make("insert", "Insert from source", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.Insert), [","], [","], ["F9"]),
             Make("overwrite", "Overwrite from source", "Edit", () => ViewModel.PlaceFromSource(SourceEdit.Overwrite), ["."], ["."], ["F10"]),
@@ -1244,28 +1254,28 @@ public partial class MainWindow : Window
             Make("ripple-trim-start", "Ripple trim start to playhead", "Trim", () => ViewModel.RippleTrimToPlayhead(true), ["Q"], ["Q"], ["Ctrl+Shift+["]),
             Make("ripple-trim-end", "Ripple trim end to playhead", "Trim", () => ViewModel.RippleTrimToPlayhead(false), ["W"], ["W"], ["Ctrl+Shift+]"]),
             Make("extend-edit", "Roll the nearest cut to the playhead", "Trim", ViewModel.ExtendEditToPlayhead, ["E"], ["E"], ["E"]),
-            Make("nudge-left", "Move selection one frame earlier", "Trim", () => ViewModel.Nudge(-1), ["Alt+Left"], ["Alt+Left"], [","]),
-            Make("nudge-right", "Move selection one frame later", "Trim", () => ViewModel.Nudge(1), ["Alt+Right"], ["Alt+Right"], ["."]),
+            Make("nudge-left", "Move selection one frame earlier", "Trim", () => ViewModel.Nudge(-1), ["Alt+Left"], ["Alt+Left"], [","], Clip: true),
+            Make("nudge-right", "Move selection one frame later", "Trim", () => ViewModel.Nudge(1), ["Alt+Right"], ["Alt+Right"], ["."], Clip: true),
             Make("slip-left", "Slip selection one frame earlier", "Trim", () => ViewModel.Slip(-1), ["Ctrl+Alt+Left"], ["Ctrl+Alt+Left"], ["Shift+,"]),
             Make("slip-right", "Slip selection one frame later", "Trim", () => ViewModel.Slip(1), ["Ctrl+Alt+Right"], ["Ctrl+Alt+Right"], ["Shift+."]),
-            Make("slide-left", "Slide selection one frame earlier", "Trim", () => ViewModel.Slide(-1), ["Alt+Shift+Left"], ["Alt+Shift+Left"], ["Alt+,"]),
-            Make("slide-right", "Slide selection one frame later", "Trim", () => ViewModel.Slide(1), ["Alt+Shift+Right"], ["Alt+Shift+Right"], ["Alt+."]),
-            Make("trim-end-shorter", "Trim end one frame shorter", "Trim", () => ViewModel.TrimSelection(false, -1), ["Ctrl+Left"]),
-            Make("trim-end-longer", "Trim end one frame longer", "Trim", () => ViewModel.TrimSelection(false, 1), ["Ctrl+Right"]),
-            Make("trim-start-earlier", "Trim start one frame earlier", "Trim", () => ViewModel.TrimSelection(true, 1), ["Ctrl+Shift+Left"]),
-            Make("trim-start-later", "Trim start one frame later", "Trim", () => ViewModel.TrimSelection(true, -1), ["Ctrl+Shift+Right"]),
+            Make("slide-left", "Slide selection one frame earlier", "Trim", () => ViewModel.Slide(-1), ["Alt+Shift+Left"], ["Alt+Shift+Left"], ["Alt+,"], Clip: true),
+            Make("slide-right", "Slide selection one frame later", "Trim", () => ViewModel.Slide(1), ["Alt+Shift+Right"], ["Alt+Shift+Right"], ["Alt+."], Clip: true),
+            Make("trim-end-shorter", "Trim end one frame shorter", "Trim", () => ViewModel.TrimSelection(false, -1), ["Ctrl+Left"], Clip: true),
+            Make("trim-end-longer", "Trim end one frame longer", "Trim", () => ViewModel.TrimSelection(false, 1), ["Ctrl+Right"], Clip: true),
+            Make("trim-start-earlier", "Trim start one frame earlier", "Trim", () => ViewModel.TrimSelection(true, 1), ["Ctrl+Shift+Left"], Clip: true),
+            Make("trim-start-later", "Trim start one frame later", "Trim", () => ViewModel.TrimSelection(true, -1), ["Ctrl+Shift+Right"], Clip: true),
             Make("magnetic", "Magnetic timeline on or off", "Timeline", () => ViewModel.Magnetic = !ViewModel.Magnetic, ["Alt+M"]),
             Make("source-viewer", "Show the source viewer", "View", () => ShowSource(true), ["Shift+2"]),
             Make("timeline-viewer", "Show the timeline in the viewer", "View", () => ShowSource(false), ["Shift+3"]),
             Make("speed-half", "Half speed", "Speed", () => ViewModel.SetSpeed(0.5), []),
             Make("speed-normal", "Normal speed", "Speed", () => ViewModel.SetSpeed(1), []),
             Make("speed-double", "Double speed", "Speed", () => ViewModel.SetSpeed(2), []),
-            Make("reverse", "Play the clip backwards", "Speed", ViewModel.ToggleReverse, ["Ctrl+R"], ["Ctrl+R"], ["Ctrl+R"]),
+            Make("reverse", "Play the clip backwards", "Speed", ViewModel.ToggleReverse, ["Ctrl+R"], ["Ctrl+R"], ["Ctrl+R"], Clip: true),
             Make("freeze", "Add a freeze frame", "Speed", ViewModel.AddFreezeFrame, ["Shift+F"], ["Ctrl+Shift+K"], ["Shift+R"]),
-            Make("copy-keyframes", "Copy keyframes", "Keyframes", ViewModel.CopyKeyframes, ["Ctrl+Alt+C"]),
-            Make("paste-keyframes", "Paste keyframes at the playhead", "Keyframes", () => ViewModel.PasteKeyframes(), ["Ctrl+Alt+V"]),
-            Make("reverse-keyframes", "Reverse keyframes", "Keyframes", () => ViewModel.TransformKeyframes(1, 0, true), []),
-            Make("delete-keyframes", "Delete selected keyframes", "Keyframes", ViewModel.DeleteKeyframes, []),
+            Make("copy-keyframes", "Copy keyframes", "Keyframes", ViewModel.CopyKeyframes, ["Ctrl+Alt+C"], Clip: true),
+            Make("paste-keyframes", "Paste keyframes at the playhead", "Keyframes", () => ViewModel.PasteKeyframes(), ["Ctrl+Alt+V"], Clip: true),
+            Make("reverse-keyframes", "Reverse keyframes", "Keyframes", () => ViewModel.TransformKeyframes(1, 0, true), [], Clip: true),
+            Make("delete-keyframes", "Delete selected keyframes", "Keyframes", ViewModel.DeleteKeyframes, [], Clip: true),
             Make("add-shape", "Add shape", "Timeline", ViewModel.AddShape, []),
             Make("add-null", "Add null object", "Timeline", ViewModel.AddNull, []),
             Make("import-captions", "Import captions", "File", ImportCaptionsFromDialog, []),
@@ -1279,8 +1289,8 @@ public partial class MainWindow : Window
             Make("save-template", "Save selection as a template", "Timeline", SaveTemplate, []),
             Make("export-captions", "Export captions", "File", ExportCaptionsToDialog, []),
             Make("graph-editor", "Graph editor", "Keyframes", ShowGraphEditor, ["Shift+F3"]),
-            Make("previous-keyframe", "Previous keyframe", "Keyframes", () => ViewModel.JumpToKeyframe(-1), ["["]),
-            Make("next-keyframe", "Next keyframe", "Keyframes", () => ViewModel.JumpToKeyframe(1), ["]"]),
+            Make("previous-keyframe", "Previous keyframe", "Keyframes", () => ViewModel.JumpToKeyframe(-1), ["["], Clip: true),
+            Make("next-keyframe", "Next keyframe", "Keyframes", () => ViewModel.JumpToKeyframe(1), ["]"], Clip: true),
             Make("scopes", "Scopes", "View", ShowScopes, ["Ctrl+Shift+W"]),
             Make("voiceover", "Record a voiceover", "Audio", () => _ = ToggleVoiceoverAsync(), ["Ctrl+Shift+R"]),
             Make("adr", "Record ADR over the marked line", "Audio", () => _ = RecordLineAsync(), ["Ctrl+Alt+R"]),
