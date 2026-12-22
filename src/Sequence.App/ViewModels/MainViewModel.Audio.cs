@@ -306,7 +306,7 @@ public sealed partial class MainViewModel
         return [.. Sounding.Where(Clip => Clip.Kind == MediaKind.Audio || !Clip.IsLinked || !Sounded.Contains(Clip.LinkId))];
     }
 
-    private static async Task<T> ReadSound<T>(MediaAsset Asset, Func<PcmSource, T> Read, T Otherwise) =>
+    internal static async Task<T> ReadSound<T>(MediaAsset Asset, Func<PcmSource, T> Read, T Otherwise) =>
         await Task.Run(async () => await AudioCache.EnsureAsync(Asset) is { } Path && AudioCache.Source(Path) is { } Source ? Read(Source) : Otherwise);
 
     public async Task RemoveSilencesAsync(double Shortest = Config.SilenceShortestSeconds)

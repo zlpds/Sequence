@@ -58,7 +58,7 @@ public sealed class PluginService : IPluginHost
     private readonly HashSet<string> Disabled;
     private IProjectAccess? ProjectValue;
 
-    public Version ApiVersion { get; } = new(1, 7);
+    public Version ApiVersion { get; } = new(1, 8);
     public string PluginDataPath { get; }
     public IReadOnlyList<ISequencePlugin> LoadedPlugins => LoadedPluginsValue;
     public IReadOnlyList<PluginRecord> Records => RecordsValue;

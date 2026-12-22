@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly MediaImportService MediaImportService = new();
     private readonly ProjectService ProjectService = new();
     private readonly RenderQueue Queue = new();
+    private readonly List<Task> Working = [];
     private readonly PluginService PluginService = new();
     private readonly UpdateService UpdateService = new();
     internal readonly PlaybackEngine Engine;
@@ -258,6 +259,31 @@ public partial class MainWindow : Window
         }
 
         return ProjectService.CurrentPath!;
+    }
+
+    private async Task Follow(Task Work)
+    {
+        Working.Add(Work);
+        await Work;
+        Working.Remove(Work);
+    }
+
+    internal async Task<WorkState> WaitAsync(double Seconds, CancellationToken Cancellation)
+    {
+        Stopwatch Waited = Stopwatch.StartNew();
+        while ((Working.Any(Work => !Work.IsCompleted) || Queue.HasWork) && Waited.Elapsed.TotalSeconds < Seconds)
+        {
+            await Task.Delay(100, Cancellation);
+        }
+
+        if (Working.Find(Work => Work.IsFaulted) is { } Failed)
+        {
+            Working.Remove(Failed);
+            await Failed;
+        }
+
+        return new WorkState(Working.All(Work => Work.IsCompleted), ViewModel.Status, [.. Queue.Jobs.TakeLast(Config.ExportsReported)
+            .Select(Job => new ExportState(Job.OutputPath, Job.State.ToString(), Math.Round(Job.Progress, 3), Job.Message, Job.IsFinished))]);
     }
 
     internal void QueueExport(ProjectState Project, string FilePath, ExportPreset Preset) => Queue.Add(Project, FilePath, Preset, null, ViewModel.Project.ProjectName);
@@ -1287,12 +1313,12 @@ public partial class MainWindow : Window
             Make("loop", "Loop playback", "Playback", () => ViewModel.Loop = !ViewModel.Loop, ["Ctrl+/"]),
             Make("scrub-sound", "Hear sound while scrubbing on or off", "Playback", () => ViewModel.ScrubSound = !ViewModel.ScrubSound, ["Shift+S"]),
             Make("full-screen", "Full-screen viewer", "View", ShowFullScreen, ["Ctrl+Shift+F"]),
-            Make("make-multicam", "Make a multicam clip from the selected angles", "Timeline", () => _ = ViewModel.MakeMulticamAsync(true), []),
-            Make("detect-scenes", "Cut the selected clips at their scene changes", "Timeline", () => _ = ViewModel.DetectScenesAsync(), []),
-            Make("render-in-place", "Render the selected clips in place", "Timeline", () => _ = ViewModel.RenderInPlaceAsync(RenderedFolder), []),
+            Make("make-multicam", "Make a multicam clip from the selected angles", "Timeline", () => _ = Follow(ViewModel.MakeMulticamAsync(true)), []),
+            Make("detect-scenes", "Cut the selected clips at their scene changes", "Timeline", () => _ = Follow(ViewModel.DetectScenesAsync()), []),
+            Make("render-in-place", "Render the selected clips in place", "Timeline", () => _ = Follow(ViewModel.RenderInPlaceAsync(RenderedFolder)), []),
             Make("restore-original", "Restore clips rendered in place", "Timeline", ViewModel.RestoreOriginal, []),
-            Make("cache-range", "Render the marked range into the cache", "Playback", () => _ = ViewModel.CacheRangeAsync(), []),
-            Make("grab-still", "Grab a still for the gallery", "Color", () => _ = ViewModel.GrabStillAsync(), ["Ctrl+Shift+G"]),
+            Make("cache-range", "Render the marked range into the cache", "Playback", () => _ = Follow(ViewModel.CacheRangeAsync()), []),
+            Make("grab-still", "Grab a still for the gallery", "Color", () => _ = Follow(ViewModel.GrabStillAsync()), ["Ctrl+Shift+G"]),
             Make("mask-object", "Add an object mask", "Effects", () => ViewModel.AddModelMask(MaskStore.BuiltIn.Id), []),
             Make("smart-cache", "Smart render cache on or off", "Playback", () => ViewModel.SmartCache = !ViewModel.SmartCache, []),
             Make("clear-cache", "Clear the render cache", "Playback", ViewModel.ClearCache, []),
@@ -1346,14 +1372,14 @@ public partial class MainWindow : Window
             Make("adr", "Record ADR over the marked line", "Audio", () => _ = RecordLineAsync(), ["Ctrl+Alt+R"]),
             Make("transcript", "Transcript, text editing and captions from speech", "Audio", ShowTranscript, ["Alt+T"]),
             Make("add-bus", "Add a mixer bus", "Audio", ViewModel.AddBus, []),
-            Make("match-loudness", "Level selected clips to -16 LUFS", "Audio", () => _ = ViewModel.MatchLoudnessAsync(), []),
-            Make("sync-audio", "Sync selected clips by sound", "Audio", () => _ = ViewModel.SyncByAudioAsync(), []),
+            Make("match-loudness", "Level selected clips to -16 LUFS", "Audio", () => _ = Follow(ViewModel.MatchLoudnessAsync()), []),
+            Make("sync-audio", "Sync selected clips by sound", "Audio", () => _ = Follow(ViewModel.SyncByAudioAsync()), []),
             Make("text-to-speech", "Text to speech: read titles or typed words aloud", "Audio", ShowTextToSpeech, []),
-            Make("remove-silences", "Remove the silences from the selected clips", "Audio", () => _ = ViewModel.RemoveSilencesAsync(), []),
-            Make("detect-beats", "Find the beats in the selected music", "Audio", () => _ = ViewModel.DetectBeatsAsync(), []),
+            Make("remove-silences", "Remove the silences from the selected clips", "Audio", () => _ = Follow(ViewModel.RemoveSilencesAsync()), []),
+            Make("detect-beats", "Find the beats in the selected music", "Audio", () => _ = Follow(ViewModel.DetectBeatsAsync()), []),
             Make("clear-beats", "Clear the beats from the selected music", "Audio", ViewModel.ClearBeats, []),
-            Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = ViewModel.StabilizeAsync(), []),
-            Make("deflicker", "Deflicker the selected clip", "Effects", () => _ = ViewModel.DeflickerAsync(), []),
+            Make("stabilize", "Stabilize the selected clip", "Effects", () => _ = Follow(ViewModel.StabilizeAsync()), []),
+            Make("deflicker", "Deflicker the selected clip", "Effects", () => _ = Follow(ViewModel.DeflickerAsync()), []),
             Make("mask-rectangle", "Add a rectangle mask", "Effects", () => ViewModel.AddMask(ShapeKind.Rectangle), []),
             Make("mask-ellipse", "Add an ellipse mask", "Effects", () => ViewModel.AddMask(ShapeKind.Ellipse), []),
             .. EffectCatalog.BuiltIn.Select(Definition => Make($"effect-{Definition.Kind.ToLowerInvariant()}", $"Add effect: {Definition.Name}", "Effects", () => ViewModel.AddEffect(Definition.Kind), [])),

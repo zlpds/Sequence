@@ -37,6 +37,9 @@ public interface IProjectAccess
     void Select(IReadOnlyList<string> ClipIds) => throw new NotSupportedException();
     Task<byte[]> PictureAsync(string? AssetId, IReadOnlyList<double> Times, CancellationToken Cancellation) => throw new NotSupportedException();
     Task<IReadOnlyList<Moment>> MomentsAsync(string AssetId, double From, double To, int Count, CancellationToken Cancellation) => throw new NotSupportedException();
+    Task<IReadOnlyList<double>> BeatsAsync(string AssetId, double From, double To, CancellationToken Cancellation) => throw new NotSupportedException();
+    Task<SoundReport> ListenAsync(double From, double To, int Steps, CancellationToken Cancellation) => throw new NotSupportedException();
+    Task<WorkState> WaitAsync(double Seconds, CancellationToken Cancellation) => throw new NotSupportedException();
     Task<IReadOnlyList<SpokenLine>> TranscribeAsync(IReadOnlyList<string> ClipIds, bool AddCaptions, CancellationToken Cancellation) => throw new NotSupportedException();
     Task<IReadOnlyList<AssetSnapshot>> ImportAsync(IReadOnlyList<string> FilePaths) => throw new NotSupportedException();
     Task<string> SaveAsync() => throw new NotSupportedException();
@@ -135,6 +138,17 @@ public sealed record CommandInfo(string Id, string Name, string Category);
 public sealed record Moment(double Time, string Kind, double Strength);
 
 public sealed record SpokenLine(double Start, double End, string Text);
+
+public sealed record SoundReport(double Loudness, double Peak, IReadOnlyList<double> Times, IReadOnlyList<double> Mix, IReadOnlyList<TrackSound> Tracks);
+
+public sealed record TrackSound(int? Index, string Name, IReadOnlyList<double> Levels);
+
+public sealed record WorkState(bool CommandsDone, string Status, IReadOnlyList<ExportState> Exports)
+{
+    public bool Done => CommandsDone && Exports.All(Export => Export.Finished);
+}
+
+public sealed record ExportState(string FilePath, string State, double Progress, string Message, bool Finished);
 
 public interface IMediaImporter
 {

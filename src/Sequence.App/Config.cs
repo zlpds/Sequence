@@ -209,6 +209,8 @@ public static class Config
         new("Japanese", "ja"), new("Korean", "ko"), new("Chinese", "zh")
     ];
 
+    public const int ExportsReported = 10;
+
     public static readonly IReadOnlySet<string> CommandsWithWindows = new HashSet<string>
     {
         "palette", "shortcuts", "new", "open", "home", "save", "save-as", "import", "relink", "export", "export-range", "export-clip", "render-queue", "project-settings", "settings", "updates",

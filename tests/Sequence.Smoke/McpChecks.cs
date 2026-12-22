@@ -172,11 +172,92 @@ internal static class McpChecks
             await Do("remove_clip", $$"""{"clip_id":"{{Second}}"}""");
             await Do("remove_track", """{"track":0}""");
             Check(!Editor.Project.AllClips.Any(Clip => Clip.Start == 4) && Editor.Project.Tracks.Count(Track => Track.Kind == TrackKind.Video) == 1 && (await Call("remove_track", """{"track":0}""")).Failed, "Removing should take linked sound along, and the last video track should stay");
+            await CheckManyAsync(Editor, Recording, Do, Call);
+            await CheckSoundAsync(Editor, Recording, Folder, Do);
         }
         finally
         {
             Directory.Delete(Folder, true);
         }
+    }
+
+    private static async Task CheckManyAsync(MainViewModel Editor, MediaAsset Recording, Func<string, string, Task<string>> Do, Func<string, string, Task<(bool Failed, JsonNode Content)>> Call)
+    {
+        string State() => ProjectService.Snapshot(Editor.Project);
+        string Before = State();
+        string Batch = $$$"""
+            {"steps":[
+                {"tool":"add_track","arguments":{"kind":"Video"}},
+                {"tool":"add_clip","arguments":{"media_id":"{{{Recording.Id}}}","track":"$1","start":20,"in":0,"out":2}},
+                {"tool":"add_track","arguments":{"kind":"Audio"}},
+                {"tool":"remove_track","arguments":{"track":"$3"}},
+                {"tool":"add_effect","arguments":{"clip_id":"$2","effect":"Blur"}},
+                {"tool":"add_keyframe","arguments":{"clip_id":"$2","property":"fx:$5:Radius","time":1,"value":4}},
+                {"tool":"add_text","arguments":{"track":0,"start":30,"duration":1,"text":"$1 deal"}}
+            ]}
+            """;
+        JsonArray Results = JsonNode.Parse(await Do("edit_many", Batch))!.AsArray();
+        TimelineClip Placed = Editor.Project.AllClips.Single(Clip => Clip.Id.ToString() == Results[1]!.GetValue<string>());
+        Check(Results.Count == 7 && Placed.Effects.Count == 1 && Placed.Animation.Single().Property == $"fx:{Results[4]}:Radius" && Editor.Project.AllClips.Any(Clip => Clip.Text == "$1 deal"),
+            "Later steps should be able to use what earlier steps made, and words should be left alone");
+        Editor.Undo();
+        Check(State() == Before, "One undo should take back every step, even after a track was removed on the way");
+
+        (bool Failed, JsonNode Content) = await Call("edit_many", """{"steps":[{"tool":"add_marker","arguments":{"time":1,"name":"Kept?"}},{"tool":"remove_clip","arguments":{"clip_id":"nothing"}}]}""");
+        Check(Failed && Content["text"]!.GetValue<string>().StartsWith("Step 2 (remove_clip)", StringComparison.Ordinal) && State() == Before, $"A failing step should name itself and undo the ones before it, got {Content}");
+        Check((await Call("edit_many", """{"steps":[{"tool":"edit_many","arguments":{"steps":[]}}]}""")).Failed && (await Call("edit_many", """{"steps":[{"tool":"remove_clip","arguments":{"clip_id":"$1"}}]}""")).Failed, "Steps can't nest or point at themselves");
+
+        string Early = await Do("add_clip", $$"""{"media_id":"{{Recording.Id}}","track":0,"start":40,"in":0,"out":2}""");
+        string Late = await Do("add_clip", $$"""{"media_id":"{{Recording.Id}}","track":0,"start":42,"in":0,"out":3}""");
+        await Do("trim_clip", $$"""{"clip_id":"{{Early}}","in":0,"out":3}""");
+        TimelineClip Next = Editor.Project.AllClips.Single(Clip => Clip.Id.ToString() == Late);
+        Check(Next is { Start: 43, End: 45 } && Editor.Partners(Next).Single() is { Start: 43, End: 45 }, $"Lengthening a clip should take the room from the next one instead of overlapping it, got {Next.Start} to {Next.End}");
+
+        Track Picture = Editor.TrackOf(Next);
+        Track Sound = Editor.TrackOf(Editor.Partners(Next).Single());
+        foreach (Track Locked in new[] { Picture, Sound })
+        {
+            int Index = Editor.Project.Tracks.IndexOf(Locked);
+            await Do("set_track", $$"""{"track":{{Index}},"property":"Locked","value":true}""");
+            string Guarded = State();
+            foreach ((string Tool, string Arguments) in new[]
+            {
+                ("move_clip", $$"""{"clip_id":"{{Late}}","start":50}"""), ("trim_clip", $$"""{"clip_id":"{{Late}}","in":1,"out":2}"""), ("remove_clip", $$"""{"clip_id":"{{Late}}"}"""),
+                ("split_clip", $$"""{"clip_id":"{{Late}}","time":44}"""), ("set_clip_property", $$"""{"clip_id":"{{Late}}","property":"Speed","value":2}"""),
+                ("add_clip", $$"""{"media_id":"{{Recording.Id}}","track":{{Editor.Project.Tracks.IndexOf(Picture)}},"start":60,"in":0,"out":1}""")
+            })
+            {
+                (bool Refused, JsonNode Reason) = await Call(Tool, Arguments);
+                Check(Refused && Reason["text"]!.GetValue<string>().Contains("is locked") && State() == Guarded, $"{Tool} shouldn't touch {Locked.Name} while it's locked, got {Reason}");
+            }
+
+            await Do("set_track", $$"""{"track":{{Index}},"property":"Locked","value":false}""");
+        }
+
+        await Do("remove_clip", $$"""{"clip_id":"{{Late}}"}""");
+        await Do("remove_clip", $$"""{"clip_id":"{{Early}}"}""");
+    }
+
+    private static async Task CheckSoundAsync(MainViewModel Editor, MediaAsset Recording, string Folder, Func<string, string, Task<string>> Do)
+    {
+        string Song = Path.Combine(Folder, "Song.wav");
+        await MediaImportService.RunAsync(FfmpegExportService.FindFfmpeg()!, ["-y", "-f", "lavfi", "-i", "aevalsrc='0.8*sin(2*PI*800*t)*lt(mod(t,0.5),0.05)':d=12", Song]);
+        MediaAsset Music = MediaImportService.CreateAssets([Song]).Single();
+        await Editor.ImportAsync([Music]);
+        List<double> Beats = [.. JsonNode.Parse(await Do("find_beats", $$"""{"media_id":"{{Music.Id}}","from":2}"""))!.AsArray().Select(Beat => Beat!.GetValue<double>())];
+        Check(Beats.Count is >= 18 and <= 21 && Beats.All(Beat => Beat >= 2 && Math.Abs(Beat * 2 - Math.Round(Beat * 2)) < 0.1), $"A click every half second should give beats every half second, got {string.Join(", ", Beats)}");
+
+        string Shot = await Do("add_clip", $$"""{"media_id":"{{Recording.Id}}","track":0,"start":100,"in":0,"out":8}""");
+        TimelineClip Voice = Editor.Partners(Editor.Project.AllClips.Single(Clip => Clip.Id.ToString() == Shot)).Single();
+        int Index = Editor.Project.Tracks.IndexOf(Editor.TrackOf(Voice));
+        JsonNode Heard = JsonNode.Parse(await Do("listen", """{"from":100,"to":108,"steps":16}"""))!;
+        double[] Mix = [.. Heard["Mix"]!.AsArray().Select(Level => Level!.GetValue<double>())];
+        JsonNode Lane = Heard["Tracks"]!.AsArray().Single()!;
+        Check(Mix.Length == 16 && Heard["Times"]![10]!.GetValue<double>() == 105 && Mix[10] > Mix[4] + 20 && Lane["Index"]!.GetValue<int>() == Index && Heard["Peak"]!.GetValue<double>() <= 0,
+            $"Listening should show the loud half second at 105 and which track it's on, got {Heard.ToJsonString()}");
+        await Do("set_track", $$"""{"track":{{Index}},"property":"VolumeDb","value":-20}""");
+        double Quieter = JsonNode.Parse(await Do("listen", """{"from":100,"to":108,"steps":16}"""))!["Mix"]![10]!.GetValue<double>();
+        Check(Math.Abs(Mix[10] - 20 - Quieter) < 0.5, $"Turning a track down 20 dB should show in what's heard, got {Mix[10]} then {Quieter}");
     }
 
     private static System.Windows.Media.Color Middle(BitmapSource Picture)

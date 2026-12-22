@@ -1,5 +1,6 @@
 using Sequence.App.Models;
 using Sequence.App.Services;
+using Sequence.PluginSdk;
 
 namespace Sequence.App.Engine;
 
@@ -804,6 +805,56 @@ internal sealed class AudioMixer : IDisposable
         MediaCore.LoudnessFree(Mixer.Loudness);
         Mixer.Loudness = 0;
         return Level;
+    }
+
+    public static async Task<SoundReport> ListenAsync(ProjectState Project, double From, double To, int Steps, CancellationToken Cancellation)
+    {
+        ProjectState Flat = await PrepareAsync(Project);
+        return await Task.Run(() => Listen(Flat, Project.Tracks.Count, From, To, Steps, Cancellation), Cancellation);
+    }
+
+    private static SoundReport Listen(ProjectState Project, int OwnTracks, double From, double To, int Steps, CancellationToken Cancellation)
+    {
+        const int Block = Rate / 20;
+        long First = (long)(From * Rate);
+        int Blocks = Math.Max(1, (int)Math.Ceiling((To - From) * Rate / Block));
+        Steps = Math.Clamp(Steps, 1, Blocks);
+        int[] Counts = new int[Steps];
+        double[] Mix = new double[Steps];
+        Dictionary<Track, double[]> Tracks = Project.Tracks.Where(Track => Track.Kind == TrackKind.Audio).ToDictionary(Track => Track, _ => new double[Steps]);
+        double Loudest = 0;
+        using AudioMixer Mixer = new(Project);
+        nint Meter = MediaCore.LoudnessNew(Rate, Channels);
+        try
+        {
+            Mixer.Loudness = Meter;
+            float[] Buffer = new float[Block * Channels];
+            for (int Index = 0; Index < Blocks; Index++)
+            {
+                Cancellation.ThrowIfCancellationRequested();
+                Mixer.Render((First + (long)Index * Block) / (double)Rate, Buffer, Block);
+                int Step = (int)((long)Index * Steps / Blocks);
+                Counts[Step]++;
+                Mix[Step] += Mixer.MasterPeak * Mixer.MasterPeak;
+                Loudest = Math.Max(Loudest, Mixer.MasterPeak);
+                foreach ((Track Track, double Peak) in Mixer.Peaks)
+                {
+                    Tracks[Track][Step] += Peak * Peak;
+                }
+            }
+
+            double Decibels(double Power) => Math.Round(Math.Max(Config.SilenceDb, 10 * Math.Log10(Math.Max(Power, 1e-12))), 1);
+            List<double> Levels(double[] Sums) => [.. Sums.Select((Sum, Step) => Decibels(Sum / Counts[Step]))];
+            return new SoundReport(Math.Round(Math.Max(-70, MediaCore.LoudnessRead(Meter, 0)), 1), Decibels(Loudest * Loudest),
+                [.. Enumerable.Range(0, Steps).Select(Step => Math.Round(From + Math.Ceiling(Step * (double)Blocks / Steps) * Block / Rate, 2))], Levels(Mix),
+                [.. Project.Tracks.Select((Track, Index) => (Track, Index)).Where(Item => Tracks.TryGetValue(Item.Track, out double[]? Sums) && Sums.Any(Sum => Sum > 0))
+                    .Select(Item => new TrackSound(Item.Index < OwnTracks ? Item.Index : null, Item.Track.Name, Levels(Tracks[Item.Track])))]);
+        }
+        finally
+        {
+            Mixer.Loudness = 0;
+            MediaCore.LoudnessFree(Meter);
+        }
     }
 
     private static unsafe void Normalize(string FilePath, long Total, double Gain)

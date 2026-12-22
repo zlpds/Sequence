@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows.Threading;
+using Sequence.App.Engine;
 using Sequence.App.Models;
 using Sequence.App.ViewModels;
 using Sequence.PluginSdk;
@@ -84,7 +85,7 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
         ProjectState Scene = OnUi(() =>
         {
             NeedProject();
-            return AssetId is null ? ProjectService.Relink(ProjectService.Deserialize(ProjectService.Serialize(Editor.Project))) : MediaScene(AssetWith(AssetId));
+            return AssetId is null ? Copy() : MediaScene(AssetWith(AssetId));
         });
         if (Scene.Duration <= 0 || Times.Count is 0 or > Config.SheetFrames)
         {
@@ -94,6 +95,8 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
         double Last = Math.Max(0, Scene.Duration - 1 / Scene.FramesPerSecond);
         return await Footage.SheetAsync(Scene, Times.Select(Time => Math.Clamp(Time, 0, Last)).ToList(), Cancellation);
     }
+
+    private ProjectState Copy() => ProjectService.Relink(ProjectService.Deserialize(ProjectService.Serialize(Editor.Project)));
 
     private ProjectState MediaScene(MediaAsset Asset)
     {
@@ -112,12 +115,39 @@ internal sealed class PluginProjectAccess(MainViewModel Editor, MainWindow? Wind
         return Scene;
     }
 
+    private static (double From, double To) Within(double From, double To, double Duration, string Name)
+    {
+        (From, To) = (Math.Max(0, From), Math.Min(To, Duration));
+        return To > From ? (From, To) : throw new ArgumentException($"{Name} is only {Duration:0.###} seconds long.");
+    }
+
     public Task<IReadOnlyList<Moment>> MomentsAsync(string AssetId, double From, double To, int Count, CancellationToken Cancellation)
     {
         MediaAsset Asset = OnUi(() => AssetWith(AssetId));
-        (From, To) = (Math.Max(0, From), Math.Min(To, Asset.Duration));
-        return To > From ? Footage.MomentsAsync(Asset, From, To, Count, Cancellation) : throw new ArgumentException($"{Asset.Name} is only {Asset.Duration:0.###} seconds long.");
+        (From, To) = Within(From, To, Asset.Duration, Asset.Name);
+        return Footage.MomentsAsync(Asset, From, To, Count, Cancellation);
     }
+
+    public async Task<IReadOnlyList<double>> BeatsAsync(string AssetId, double From, double To, CancellationToken Cancellation)
+    {
+        MediaAsset Asset = OnUi(() => AssetWith(AssetId));
+        (From, To) = Within(From, To, Asset.Duration, Asset.Name);
+        return await MainViewModel.ReadSound<List<double>?>(Asset, Source => AudioAnalysis.Beats(Source, From, To), null).WaitAsync(Cancellation)
+            ?? throw new ArgumentException($"{Asset.Name} has no sound to listen to.");
+    }
+
+    public Task<SoundReport> ListenAsync(double From, double To, int Steps, CancellationToken Cancellation)
+    {
+        ProjectState Scene = OnUi(() =>
+        {
+            NeedProject();
+            return Copy();
+        });
+        (From, To) = Within(From, To, Scene.Duration, "The timeline");
+        return AudioMixer.ListenAsync(Scene, From, To, Steps, Cancellation);
+    }
+
+    public Task<WorkState> WaitAsync(double Seconds, CancellationToken Cancellation) => OnUiAsync(() => Main.WaitAsync(Seconds, Cancellation));
 
     public Task<IReadOnlyList<SpokenLine>> TranscribeAsync(IReadOnlyList<string> ClipIds, bool AddCaptions, CancellationToken Cancellation) => OnUiAsync<IReadOnlyList<SpokenLine>>(async () =>
     {

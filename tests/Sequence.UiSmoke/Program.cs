@@ -1462,6 +1462,12 @@ public static partial class Program
         Check(Access.Read().Tracks[0].Clips.Count == 1 && Refused(() => Access.RunCommand("export")), "Undo should work from an AI app, and commands that open windows should be refused");
         Check(Refused(() => Wait(Access.CreateAsync("Another", 1080, 1920, 30))), "Unsaved work should be saved before another project opens");
         Check(Wait(Access.SaveAsync()) == FilePath, "Saving should keep the project where it is");
+        Access.Select([First]);
+        string Said = Access.RunCommand("stabilize");
+        WorkState Early = Wait(Access.WaitAsync(0, CancellationToken.None));
+        WorkState Late = Wait(Access.WaitAsync(50, CancellationToken.None));
+        Check(!Early.CommandsDone && !Early.Done && Late.Done && Late.Status != Said && !Late.Status.EndsWith('\u2026'), $"Waiting should last until a background command has finished, got {Early} then {Late}");
+        Wait(Access.SaveAsync());
         Wait(Access.OpenAsync(FilePath));
         Check(Access.Read().Tracks[0].Clips.Count == 1, "An AI app should be able to open a saved project");
 
@@ -1469,7 +1475,8 @@ public static partial class Program
         File.WriteAllText(Output, "keep me");
         string Exported = Access.Export(Output, "Fastest", false);
         RenderQueue Queue = (RenderQueue)typeof(MainWindow).GetField("Queue", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Window)!;
-        Wait(Queue.WhenIdleAsync());
+        ExportState Finished = Wait(Access.WaitAsync(50, CancellationToken.None)).Exports.Last();
+        Check(Finished is { State: "Done", Finished: true } && Finished.FilePath == Exported && !Queue.HasWork, $"Waiting should last until an export has finished and say where it went, got {Finished}");
         Check(Exported != Output && new FileInfo(Exported).Length > 1000 && File.ReadAllText(Output) == "keep me", "Exporting should finish without replacing a file that was there");
         typeof(MainWindow).GetMethod("ShowLibrary", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, null);
     }
