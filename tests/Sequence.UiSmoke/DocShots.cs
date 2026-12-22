@@ -99,6 +99,30 @@ public static partial class Program
         Save(Crop(Whole, Area(Window, Inspector)), Path.Combine(Folder, "inspector-text.png"));
         Save(Crop(Whole, Area(Window, Timeline)), Path.Combine(Folder, "timeline.png"));
 
+        TimelineClip Punched = Pictures.Clips.First(Clip => Clip.Start < 0.1);
+        Editor.Select([Punched], Punched);
+        foreach ((string Property, double Time, double Value, KeyEasing Easing) in new[]
+        {
+            ("Opacity", 0.0, 0.0, KeyEasing.Smooth), ("Opacity", 0.8, 1.0, KeyEasing.Smooth),
+            ("Zoom", 2.0, 1.0, KeyEasing.EaseOut), ("Zoom", 2.5, 1.5, KeyEasing.Hold), ("Zoom", 5.0, 1.5, KeyEasing.Smooth), ("Zoom", 6.0, 1.0, KeyEasing.Smooth),
+            ("OffsetX", 2.0, 0.0, KeyEasing.EaseOut), ("OffsetX", 2.5, 0.12, KeyEasing.Smooth), ("OffsetX", 6.0, 0.0, KeyEasing.Smooth)
+        })
+        {
+            Punched.Animation.Add(new PropertyKeyframe(Property, Time, Value, Easing));
+        }
+
+        Editor.NotifyAnimation();
+        Editor.PlayheadSeconds = 2.5;
+        Pump(1500);
+        Whole = Snap(Window);
+        Save(Crop(Whole, Area(Window, Inspector)), Path.Combine(Folder, "keyframe-buttons.png"));
+        Save(Crop(Whole, Area(Window, Timeline)), Path.Combine(Folder, "keyframe-rows.png"));
+        GraphEditorWindow Curves = new(Editor) { Owner = Window };
+        Render(Curves, Path.Combine(Folder, "graph-punch-in.png"));
+        Curves.Close();
+        Punched.Animation.Clear();
+        Editor.NotifyAnimation();
+
         ((RadioButton)((FrameworkElement)Pool).FindName("EffectsTab")).IsChecked = true;
         Pump(400);
         Save(Crop(Snap(Window), Area(Window, Pool)), Path.Combine(Folder, "effects-library.png"));
