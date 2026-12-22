@@ -1035,7 +1035,7 @@ public sealed partial class MainViewModel
             {
                 double End = Edit.Left.End;
                 double Highest = Edit.Left.SourceLimit == double.MaxValue || Edit.Left.IsFrozen || Edit.Left.Reverse ? double.MaxValue : (Edit.Left.SourceLimit - Edit.Left.OutPoint) / Edit.Left.Speed;
-                Delta = Math.Clamp(Delta, Config.MinimumClipSeconds - Edit.Left.Duration, Highest);
+                Delta = Math.Clamp(Delta, Math.Min(Config.MinimumClipSeconds - Edit.Left.Duration, Highest), Highest);
                 foreach (TimelineClip Clip in Partners(Edit.Left).Prepend(Edit.Left))
                 {
                     Clip.TrimTail(-Delta);
@@ -1312,7 +1312,8 @@ public sealed partial class MainViewModel
             foreach (TimelineClip Clip in Clips)
             {
                 double End = Clip.End;
-                double Allowed = Math.Clamp(Delta, -(Clip.Duration - Config.MinimumClipSeconds), Clip.Duration - Config.MinimumClipSeconds);
+                double Room = Math.Max(0, Clip.Duration - Config.MinimumClipSeconds);
+                double Allowed = Math.Clamp(Delta, -Room, Room);
                 if (Head)
                 {
                     Clip.TrimHead(-Allowed);

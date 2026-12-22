@@ -37,6 +37,12 @@ public static partial class Program
             return;
         }
 
+        if (Arguments[0] == "--monkey")
+        {
+            RunMonkey(Arguments[1], int.Parse(Arguments[2]), int.Parse(Arguments[3]));
+            return;
+        }
+
         CheckCuts();
         CheckProjectFormat();
         CheckRippleDelete();

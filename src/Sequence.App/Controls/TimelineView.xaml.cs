@@ -686,7 +686,7 @@ public partial class TimelineView : UserControl
                 {
                     Item.Reset();
                     double Lowest = Item.Clip.SourceLimit == double.MaxValue || Item.Clip.IsFrozen ? -Item.Start : Math.Max(-Item.Start, Item.Clip.Reverse ? -(Item.Clip.SourceLimit - Item.OutPoint) / Item.Clip.Speed : -Item.InPoint / Item.Clip.Speed);
-                    Delta = Math.Clamp(Delta, Ripple ? Lowest + 0 : Lowest, Item.Clip.Duration - Config.MinimumClipSeconds);
+                    Delta = Math.Clamp(Delta, Ripple ? Lowest + 0 : Lowest, Math.Max(Lowest, Item.Clip.Duration - Config.MinimumClipSeconds));
                 }
 
                 foreach (DragItem Item in Items)
