@@ -220,17 +220,45 @@ public partial class MainWindow : Window
 
         try
         {
-            await ProjectService.CreateAsync(Project, FilePath);
-            ProjectLibrary.Add(FilePath);
-            ViewModel.LoadProject(Project);
-            ShowEditor();
-            ViewModel.Status = "Import media with Ctrl+I or drag files onto the window";
+            await StartProjectAsync(Project, FilePath);
         }
         catch (Exception Exception)
         {
             ShowError("Couldn't create the project", Exception);
         }
     }
+
+    internal async Task StartProjectAsync(ProjectState Project, string FilePath)
+    {
+        await ProjectService.CreateAsync(Project, FilePath);
+        ProjectLibrary.Add(FilePath);
+        ViewModel.LoadProject(Project);
+        ShowEditor();
+        ViewModel.Status = "Import media with Ctrl+I or drag files onto the window";
+    }
+
+    internal string? OpenProblem(string? FilePath) =>
+        IsEditing && ProjectService.IsDirty(ViewModel.Project) ? "The open project has unsaved changes. Save it first."
+        : FilePath is not null && ProjectService.AutosaveTime(FilePath) is not null ? "That project has autosaved changes from last time, and only the user can choose whether to restore them."
+        : null;
+
+    internal async Task<string> SaveWithoutAskingAsync()
+    {
+        if (ProjectService.CurrentPath is null)
+        {
+            string FilePath = ProjectLibrary.UniquePath(ProjectLibrary.DefaultFolder, ViewModel.Project.ProjectName);
+            await ProjectService.CreateAsync(ViewModel.Project, FilePath);
+            ProjectLibrary.Add(FilePath);
+        }
+        else if (!await SaveProject(false))
+        {
+            throw new IOException("Sequence couldn't save the project.");
+        }
+
+        return ProjectService.CurrentPath!;
+    }
+
+    internal void QueueExport(ProjectState Project, string FilePath, ExportPreset Preset) => Queue.Add(Project, FilePath, Preset, null, ViewModel.Project.ProjectName);
 
     private async Task BrowseProjectAsync()
     {
@@ -379,7 +407,7 @@ public partial class MainWindow : Window
             Queue.Start();
         }
 
-        PluginService.Project = new PluginProjectAccess(ViewModel);
+        PluginService.Project = new PluginProjectAccess(ViewModel, this);
         PluginService.LoadFrom(Path.Combine(AppContext.BaseDirectory, Config.PluginFolderName));
         RefreshPlugins();
 

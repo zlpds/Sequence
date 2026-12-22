@@ -30,6 +30,19 @@ public interface IProjectAccess
 {
     ProjectSnapshot Read();
     void Edit(string Description, Action<IProjectEditor> Changes);
+    IReadOnlyList<EffectInfo> Effects => [];
+    IReadOnlyList<CommandInfo> Commands => [];
+    IReadOnlyList<string> RecentProjects => [];
+    string RunCommand(string CommandId) => throw new NotSupportedException();
+    void Select(IReadOnlyList<string> ClipIds) => throw new NotSupportedException();
+    Task<byte[]> PictureAsync(string? AssetId, IReadOnlyList<double> Times, CancellationToken Cancellation) => throw new NotSupportedException();
+    Task<IReadOnlyList<Moment>> MomentsAsync(string AssetId, double From, double To, int Count, CancellationToken Cancellation) => throw new NotSupportedException();
+    Task<IReadOnlyList<SpokenLine>> TranscribeAsync(IReadOnlyList<string> ClipIds, bool AddCaptions, CancellationToken Cancellation) => throw new NotSupportedException();
+    Task<IReadOnlyList<AssetSnapshot>> ImportAsync(IReadOnlyList<string> FilePaths) => throw new NotSupportedException();
+    Task<string> SaveAsync() => throw new NotSupportedException();
+    Task OpenAsync(string FilePath) => throw new NotSupportedException();
+    Task<string> CreateAsync(string Name, int Width, int Height, double FramesPerSecond) => throw new NotSupportedException();
+    string Export(string? FilePath, string? Preset, bool RangeOnly) => throw new NotSupportedException();
 }
 
 public interface IProjectEditor
@@ -52,6 +65,12 @@ public interface IProjectEditor
     void ClearKeyframes(string ClipId, string Property) => throw new NotSupportedException();
     string AddEffect(string ClipId, string EffectId) => throw new NotSupportedException();
     void SetEffectValue(string ClipId, string EffectInstanceId, string Parameter, double Value) => throw new NotSupportedException();
+    void RemoveEffect(string ClipId, string EffectInstanceId) => throw new NotSupportedException();
+    void RemoveTrack(int TrackIndex) => throw new NotSupportedException();
+    string SplitClip(string ClipId, double Time) => throw new NotSupportedException();
+    void SetClipSetting(string ClipId, string Name, string Value) => throw new NotSupportedException();
+    void SetTrackSetting(int TrackIndex, string Name, string Value) => throw new NotSupportedException();
+    void SetProjectSetting(string Name, string Value) => throw new NotSupportedException();
 }
 
 public sealed record ProjectSnapshot(
@@ -65,9 +84,16 @@ public sealed record ProjectSnapshot(
     double? RangeOut,
     IReadOnlyList<TrackSnapshot> Tracks,
     IReadOnlyList<MarkerSnapshot> Markers,
-    IReadOnlyList<AssetSnapshot> Assets);
+    IReadOnlyList<AssetSnapshot> Assets)
+{
+    public string Status { get; init; } = "";
+    public IReadOnlyList<string> SelectedClipIds { get; init; } = [];
+}
 
-public sealed record TrackSnapshot(int Index, string Name, string Kind, bool Locked, bool Muted, IReadOnlyList<ClipSnapshot> Clips);
+public sealed record TrackSnapshot(int Index, string Name, string Kind, bool Locked, bool Muted, IReadOnlyList<ClipSnapshot> Clips)
+{
+    public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
+}
 
 public sealed record ClipSnapshot(
     string Id,
@@ -83,10 +109,11 @@ public sealed record ClipSnapshot(
     IReadOnlyDictionary<string, double> Properties,
     IReadOnlyList<KeyframeSnapshot> FocusKeyframes)
 {
-    public double Duration => OutPoint - InPoint;
+    public double Duration { get; init; } = OutPoint - InPoint;
     public double End => Start + Duration;
     public IReadOnlyList<PropertyKeySnapshot> Animation { get; init; } = [];
     public IReadOnlyList<EffectSnapshot> Effects { get; init; } = [];
+    public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
 }
 
 public sealed record KeyframeSnapshot(double SourceTime, double X, double Y);
@@ -100,6 +127,14 @@ public sealed record MarkerSnapshot(string Id, double Time, string Name);
 public sealed record AssetSnapshot(string Id, string Name, string FilePath, string Kind, double Duration, bool HasAudio);
 
 public sealed record ClipRequest(int TrackIndex, string AssetId, double Start, double InPoint, double OutPoint, bool WithLinkedAudio = true);
+
+public sealed record EffectInfo(string Id, string Name, string Description, bool IsAudio, IReadOnlyList<EffectParameter> Parameters);
+
+public sealed record CommandInfo(string Id, string Name, string Category);
+
+public sealed record Moment(double Time, string Kind, double Strength);
+
+public sealed record SpokenLine(double Start, double End, string Text);
 
 public interface IMediaImporter
 {

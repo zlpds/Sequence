@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json.Nodes;
 using McpServer;
+using System.Windows.Media.Imaging;
 using Sequence.App.Models;
 using Sequence.App.Services;
 using Sequence.App.ViewModels;
@@ -64,6 +65,13 @@ internal static class McpChecks
         Editor.Undo();
         Check(!Editor.Project.AllClips.Any(), "Edits from an AI app should undo like any other");
 
+        Check(Tools.All(Tool => Tool?["annotations"]?["readOnlyHint"] is not null) && Hello!["result"]?["instructions"]?.GetValue<string>().Contains("view_timeline") == true, "An AI app should be told how to work and which tools only look");
+        await CheckCutAsync(Editor, async (Tool, Arguments) =>
+        {
+            JsonNode Result = (await Call(Tool, Arguments)).Reply!["result"]!;
+            return (Result["isError"]!.GetValue<bool>(), Result["content"]![0]!);
+        });
+
         using (HttpRequestMessage Keyed = new(HttpMethod.Post, $"/mcp/{Server.Token}") { Content = new StringContent("""{"jsonrpc":"2.0","id":9,"method":"ping"}""", Encoding.UTF8, "application/json") })
         using (HttpResponseMessage Answer = await Client.SendAsync(Keyed))
         {
@@ -99,6 +107,87 @@ internal static class McpChecks
         await Host.Commands.Single(Command => Command.Id == "sequence.mcp.token").ExecuteAsync(new Dictionary<string, string>(), CancellationToken.None);
         Check(Server.Token != OldKey && File.ReadAllText(Settings).Contains(Server.Token), "A new key should replace the old one");
     });
+
+    private static async Task CheckCutAsync(MainViewModel Editor, Func<string, string, Task<(bool Failed, JsonNode Content)>> Call)
+    {
+        async Task<string> Do(string Tool, string Arguments)
+        {
+            (bool Failed, JsonNode Content) = await Call(Tool, Arguments);
+            Check(!Failed, $"{Tool} {Arguments} failed: {Content}");
+            return Content["text"]?.GetValue<string>() ?? "";
+        }
+
+        async Task<BitmapFrame> Look(string Tool, string Arguments)
+        {
+            (bool Failed, JsonNode Content) = await Call(Tool, Arguments);
+            Check(!Failed && Content["type"]!.GetValue<string>() == "image", $"{Tool} should answer with a picture, got {Content}");
+            return BitmapFrame.Create(new MemoryStream(Convert.FromBase64String(Content["data"]!.GetValue<string>())), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        }
+
+        string Folder = Path.Combine(Path.GetTempPath(), $"SequenceFight-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Folder);
+        try
+        {
+            string Fight = Path.Combine(Folder, "Fight.mp4");
+            await MediaImportService.RunAsync(FfmpegExportService.FindFfmpeg()!, ["-y", "-f", "lavfi", "-i", "color=c=0x203040:s=640x360:r=30:d=8,drawbox=c=red:t=fill:enable='between(t,5,5.4)'",
+                "-f", "lavfi", "-i", "sine=frequency=300:duration=8,volume='if(between(t,5,5.4),1,0.02)':eval=frame", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", Fight]);
+            MediaAsset Recording = MediaImportService.CreateAssets([Fight]).Single();
+            await Editor.ImportAsync([Recording]);
+
+            JsonArray Moments = JsonNode.Parse(await Do("find_moments", $$"""{"media_id":"{{Recording.Id}}","count":1}"""))!.AsArray();
+            Check(Moments.Count == 2 && Moments.All(Hit => Math.Abs(Hit!["Time"]!.GetValue<double>() - 5) < 0.15), $"The loud red hit at 5 s should stand out in sound and picture, got {Moments.ToJsonString()}");
+            BitmapFrame Wide = await Look("view_media", $$"""{"media_id":"{{Recording.Id}}","frames":9}""");
+            Check(Wide.PixelWidth is > 1000 and <= 1560 && Wide.PixelHeight <= 1560, $"A contact sheet should be big enough to read and small enough to send, got {Wide.PixelWidth}x{Wide.PixelHeight}");
+            Check(Middle(await Look("view_media", $$"""{"media_id":"{{Recording.Id}}","from":5.2,"to":5.2,"frames":1}""")) is { R: > 200, G: < 60 }, "Looking at the moment of the hit should show the hit");
+
+            await Do("set_project", """{"property":"CanvasWidth","value":1080}""");
+            await Do("set_project", """{"property":"CanvasHeight","value":1920}""");
+            string Shot = await Do("add_clip", $$"""{"media_id":"{{Recording.Id}}","track":0,"start":0,"in":4,"out":7}""");
+            Check(await Do("add_track", """{"kind":"Video"}""") == "0", "A new video track should come back as track 0");
+            string Title = await Do("add_text", """{"track":0,"start":0,"duration":3,"text":"SNEAK PEEKS"}""");
+            await Do("set_clip_property", $$"""{"clip_id":"{{Title}}","property":"TextColor","value":"#FFE14D"}""");
+            await Do("set_clip_property", $$"""{"clip_id":"{{Title}}","property":"TextBold","value":true}""");
+            await Do("set_clip_property", $$"""{"clip_id":"{{Shot}}","property":"Fit","value":"fill"}""");
+            await Do("add_keyframe", $$"""{"clip_id":"{{Shot}}","property":"Zoom","time":1,"value":1.4,"easing":"EaseOut"}""");
+            TimelineClip Placed = Editor.Project.AllClips.Single(Clip => Clip.Id.ToString() == Shot);
+            TimelineClip Sound = Editor.Partners(Placed).Single();
+            Check(Placed.Fit == FitMode.Fill && Editor.Project.AllClips.Single(Clip => Clip.Id.ToString() == Title) is { TextColor: "#FFE14D", TextBold: true }, "Any kind of clip setting should be reachable");
+            Check(Middle(await Look("view_timeline", """{"from":2.5,"to":2.5,"frames":1}""")) is { R: > 150, G: > 100, B: < 160 } , "The finished picture should show the yellow title over the footage");
+
+            string Second = await Do("split_clip", $$"""{"clip_id":"{{Shot}}","time":2}""");
+            Check(Placed.End == 2 && Sound.End == 2 && Editor.Partners(Editor.Project.AllClips.Single(Clip => Clip.Id.ToString() == Second)).Single().Start == 2, "Splitting should cut the linked sound too and keep the halves paired");
+            await Do("move_clip", $$"""{"clip_id":"{{Second}}","start":4}""");
+            await Do("trim_clip", $$"""{"clip_id":"{{Shot}}","in":4.5,"out":5.5}""");
+            Check(Sound is { InPoint: 4.5, OutPoint: 5.5 } && Editor.Project.AllClips.Count(Clip => Clip.Start == 4) == 2, "Moving and trimming should keep the sound with its picture");
+            await Do("set_clip_property", $$"""{"clip_id":"{{Shot}}","property":"Speed","value":0.5}""");
+            Check(Placed.Duration == 2 && Sound.Duration == 2, "Slow motion should slow the linked sound");
+            Check((await Do("read_project", "{}")).Contains("\"Speed\":\"0.5\""), "Reading the project should show settings that were changed");
+
+            foreach ((string Name, string Value) in new[] { ("TextColor", "\"yellow\""), ("Zoom", "\"big\""), ("Fit", "\"Stretch\""), ("FilePath", "\"C:/secret.txt\"") })
+            {
+                Check((await Call("set_clip_property", $$"""{"clip_id":"{{Shot}}","property":"{{Name}}","value":{{Value}}}""")).Failed, $"{Name} shouldn't take {Value}");
+            }
+
+            Check((await Call("set_project", """{"property":"FramesPerSecond","value":0}""")).Failed && Editor.Project.FramesPerSecond > 0, "A frame rate of zero should be refused and rolled back");
+            await Do("remove_clip", $$"""{"clip_id":"{{Second}}"}""");
+            await Do("remove_track", """{"track":0}""");
+            Check(!Editor.Project.AllClips.Any(Clip => Clip.Start == 4) && Editor.Project.Tracks.Count(Track => Track.Kind == TrackKind.Video) == 1 && (await Call("remove_track", """{"track":0}""")).Failed, "Removing should take linked sound along, and the last video track should stay");
+        }
+        finally
+        {
+            Directory.Delete(Folder, true);
+        }
+    }
+
+    private static System.Windows.Media.Color Middle(BitmapSource Picture)
+    {
+        FormatConvertedBitmap Plain = new(Picture, System.Windows.Media.PixelFormats.Bgr32, null, 0);
+        byte[] Pixels = new byte[Plain.PixelWidth * Plain.PixelHeight * 4];
+        Plain.CopyPixels(Pixels, Plain.PixelWidth * 4, 0);
+        IEnumerable<int> Band = Enumerable.Range(Plain.PixelWidth / 4, Plain.PixelWidth / 2).Select(X => (Plain.PixelHeight / 2 * Plain.PixelWidth + X) * 4);
+        int Brightest = Band.MaxBy(At => Pixels[At + 2] + Pixels[At + 1]);
+        return System.Windows.Media.Color.FromRgb(Pixels[Brightest + 2], Pixels[Brightest + 1], Pixels[Brightest]);
+    }
 
     public static async Task CheckBuiltInsAsync()
     {

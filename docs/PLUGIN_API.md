@@ -1,6 +1,6 @@
 # Plugin API
 
-Plugins are .NET 10 class libraries that reference `Sequence.PluginSdk`. Plugins already built for .NET 8 keep loading without a rebuild. Sequence loads every DLL in the `plugins` folder next to `Sequence.exe` when it starts. The current API is **1.6**. New to plugins? [PLUGINS.md](PLUGINS.md) walks through a first one. `samples/RoughCutPlugin` is a complete working plugin to start from, and `samples/DuotonePlugin` shows a shader effect.
+Plugins are .NET 10 class libraries that reference `Sequence.PluginSdk`. Plugins already built for .NET 8 keep loading without a rebuild. Sequence loads every DLL in the `plugins` folder next to `Sequence.exe` when it starts. The current API is **1.7**. New to plugins? [PLUGINS.md](PLUGINS.md) walks through a first one. `samples/RoughCutPlugin` is a complete working plugin to start from, and `samples/DuotonePlugin` shows a shader effect.
 
 ## A minimal plugin
 
@@ -156,7 +156,17 @@ public Task<float[]> ProcessAsync(float[] Samples, int SampleRate, int Channels,
 | ChatGPT desktop and Codex | The stdio command, added as an MCP server in the app or in `~/.codex/config.toml` |
 | ChatGPT on the web | Developer mode only reaches public HTTPS servers, so it needs a tunnel such as `cloudflared tunnel --url http://127.0.0.1:47420`. The key goes in the address, `https://<tunnel>/mcp/<key>`, because those connectors can't send headers |
 
-It speaks the streamable HTTP transport, refuses requests without the key and requests from web pages, and offers eleven tools built on the API above: `read_project`, `add_marker`, `add_clip`, `add_text`, `move_clip`, `trim_clip`, `remove_clip`, `set_clip_property`, `add_keyframe`, `set_playhead` and `set_range`. Every edit is an ordinary undo step. Turn it off, or make a new key that disconnects every app, from the Plugins menu. It's deliberately small; copy it as a starting point if you want more tools.
+It speaks the streamable HTTP transport and refuses requests without the key and requests from web pages. It also tells the app how to work: look at the footage, edit, look at the result, and not to ask you for timestamps. Every edit is an ordinary undo step. Turn it off, or make a new key that disconnects every app, from the Plugins menu.
+
+| Tools | What they're for |
+|---|---|
+| `view_media`, `view_timeline` | See the footage, or the finished picture, as a sheet of frames with their times |
+| `find_moments`, `transcribe` | Find hits, cuts and loud moments, and hear what's said |
+| `read_project`, `list_effects`, `list_commands`, `list_projects` | Read the project and what's available |
+| `add_track`, `add_clip`, `add_text`, `move_clip`, `trim_clip`, `split_clip`, `remove_clip`, `remove_track` | Cut. Linked sound follows its picture |
+| `set_clip_property`, `set_track`, `set_project`, `add_keyframe`, `clear_keyframes`, `add_effect`, `set_effect`, `remove_effect` | Change any setting |
+| `add_marker`, `remove_marker`, `set_playhead`, `set_range`, `select_clips`, `run_command` | Run any editor command that doesn't open a window |
+| `import_media`, `new_project`, `open_project`, `save_project`, `export_video` | Files. Exporting never replaces a file, and a project with unsaved changes has to be saved before another opens |
 
 ## Reading and editing the project (API 1.3)
 
@@ -189,7 +199,10 @@ Everything inside one `Edit` call is a single undo step. If the callback throws,
 | `SetRange(in, out)` | Sets or clears the marked range |
 | `SetPlayhead(seconds)` | Moves the playhead |
 | `AddKeyframe(id, property, time, value, easing)`, `ClearKeyframes(id, property)` | Keyframes on any numeric property, in clip time. Easing is `Smooth`, `Linear`, `Hold`, `Bezier`, `EaseIn`, `EaseOut`, `Overshoot`, `Elastic` or `Bounce` (API 1.4; the last five since Sequence 0.10) |
-| `AddEffect(id, effectId)`, `SetEffectValue(id, instanceId, parameter, value)` | Adds a built-in or plugin effect and returns its instance ID, then sets its parameters (API 1.4) |
+| `AddEffect(id, effectId)`, `SetEffectValue(id, instanceId, parameter, value)` | Adds a built-in or plugin effect and returns its instance ID, then then sets its parameters (API 1.4) |
+| `RemoveEffect(id, instanceId)`, `RemoveTrack(index)` | Take an effect or a whole track away (API 1.7) |
+| `SplitClip(id, time)` | Splits a clip and its linked partners, and returns the second half's ID (API 1.7) |
+| `SetClipSetting(id, name, value)`, `SetTrackSetting(index, name, value)`, `SetProjectSetting(name, value)` | Sets any setting from text, such as `"Fill"`, `"true"`, `"#FFE14D"` or `"1.5"` (API 1.7) |
 
 Track indexes follow the snapshot's `Tracks` list: video tracks first, top layer first, then audio tracks.
 
@@ -223,7 +236,7 @@ Scripts get `Args`, `Print`, `ProjectsIn(folder)`, `Open(path)`, `SaveAsync(proj
 
 ## Compatibility
 
-- Plugins built for API 1.0 to 1.5 still load: every member added since 1.0 has a default or is only used by plugins that ask for it.
+- Plugins built for API 1.0 to 1.6 still load: every member added since 1.0 has a default or is only used by plugins that ask for it.
 - New members are added in minor versions. Removing or changing a member would raise the major version, and plugins that set `MaximumApiVersion` can opt out ahead of time.
 - The UI smoke test loads the sample plugin, a broken DLL and a turned-off plugin on every run, and checks an edit that fails partway leaves the project unchanged.
 
@@ -231,6 +244,7 @@ Scripts get `Args`, `Print`, `ProjectsIn(folder)`, `Open(path)`, `SaveAsync(proj
 
 | API | Added |
 |---|---|
+| 1.7 | Frames, moments, transcripts, commands, selection, import, save, open and export on `IProjectAccess`; splitting, removing tracks and effects, and any clip, track or project setting in edit sessions |
 | 1.6 | `IAudioModel` and `IMaskModel` for your own models |
 | 1.5 | `IAudioEffect` and `IAudioProcessor`; plugins unload when turned off |
 | 1.4 | `IShaderEffect`, keyframes and effects in edit sessions and snapshots |

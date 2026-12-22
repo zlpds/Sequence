@@ -107,12 +107,17 @@ public sealed partial class MainViewModel
         ? $"{Asset.Name}  ·  {Timecode.Short(Asset.MarkIn ?? 0)} – {Timecode.Short(Asset.MarkOut ?? SourceLength)}"
         : "Pick a clip in the media pool";
 
-    private double SourceLength => SourceAsset is { Kind: MediaKind.Image } ? Config.DefaultImageSeconds : SourceAsset?.Duration ?? 0;
+    private double SourceLength => LengthOf(SourceAsset);
 
-    public ProjectState SourceProject()
+    private static double LengthOf(MediaAsset? Asset) => Asset is { Kind: MediaKind.Image } ? Config.DefaultImageSeconds : Asset?.Duration ?? 0;
+
+    public ProjectState SourceProject() => SourceProject(SourceAsset);
+
+    internal ProjectState SourceProject(MediaAsset? Source)
     {
+        double SourceLength = LengthOf(Source);
         ProjectState Preview = new() { CanvasWidth = Project.CanvasWidth, CanvasHeight = Project.CanvasHeight, FramesPerSecond = Project.FramesPerSecond };
-        if (SourceAsset is { } Asset)
+        if (Source is { } Asset)
         {
             Preview.Assets.Add(Asset);
             Track Target = Asset.Kind == MediaKind.Audio ? Preview.Tracks[1] : Preview.Tracks[0];

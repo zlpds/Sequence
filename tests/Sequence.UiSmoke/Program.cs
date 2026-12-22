@@ -72,6 +72,7 @@ public static partial class Program
         {
             CheckReopen(Arguments[3]);
             CheckQuickOpen(Arguments[3], Path.ChangeExtension(Arguments[0], ".quick.png"));
+            CheckAiControl(Window, Arguments[3]);
         }
 
         Window.ShowEditor();
@@ -1423,6 +1424,48 @@ public static partial class Program
             "A project from before format versions should open with everything in it");
         string Resaved = ProjectService.Serialize(Old);
         Check(ProjectService.Serialize(ProjectService.Deserialize(Resaved)) == Resaved, "Saving and reopening an older project should change nothing");
+    }
+
+    private static void CheckAiControl(MainWindow Window, string VideoPath)
+    {
+        PluginProjectAccess Access = new(Window.Editor, Window);
+        static bool Refused(Action Work)
+        {
+            try
+            {
+                Work();
+                return false;
+            }
+            catch (Exception Error) when (Error is ArgumentException or InvalidOperationException)
+            {
+                return true;
+            }
+        }
+
+        Check(Config.CommandsWithWindows.All(Id => Window.Commands.Find(Id) is not null), "Every command kept from AI apps should exist");
+        Check(Refused(() => Access.Edit("Nowhere", Editor => Editor.AddMarker(1, "Lost"))), "An AI app shouldn't edit when no project is open");
+        string FilePath = Wait(Access.CreateAsync("AI cut", 1080, 1920, 30));
+        Check(Window.IsEditing && File.Exists(FilePath), "An AI app should be able to start a project");
+        AssetSnapshot Video = Wait(Access.ImportAsync([VideoPath])).Single();
+        string First = "";
+        Access.Edit("Clip", Editor => First = Editor.AddClip(new ClipRequest(0, Video.Id, 0, 0, 2)));
+        Access.Select([First]);
+        Access.RunCommand("duplicate");
+        Check(Access.Read().Tracks[0].Clips.Count == 2, "An AI app should be able to run editor commands on a selection");
+        Access.RunCommand("undo");
+        Check(Access.Read().Tracks[0].Clips.Count == 1 && Refused(() => Access.RunCommand("export")), "Undo should work from an AI app, and commands that open windows should be refused");
+        Check(Refused(() => Wait(Access.CreateAsync("Another", 1080, 1920, 30))), "Unsaved work should be saved before another project opens");
+        Check(Wait(Access.SaveAsync()) == FilePath, "Saving should keep the project where it is");
+        Wait(Access.OpenAsync(FilePath));
+        Check(Access.Read().Tracks[0].Clips.Count == 1, "An AI app should be able to open a saved project");
+
+        string Output = Path.Combine(Path.GetDirectoryName(FilePath)!, "AI cut.mp4");
+        File.WriteAllText(Output, "keep me");
+        string Exported = Access.Export(Output, "Fastest", false);
+        RenderQueue Queue = (RenderQueue)typeof(MainWindow).GetField("Queue", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Window)!;
+        Wait(Queue.WhenIdleAsync());
+        Check(Exported != Output && new FileInfo(Exported).Length > 1000 && File.ReadAllText(Output) == "keep me", "Exporting should finish without replacing a file that was there");
+        typeof(MainWindow).GetMethod("ShowLibrary", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, null);
     }
 
     private static void CheckUpdates()

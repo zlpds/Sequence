@@ -7,6 +7,9 @@ public static class Config
     public const string AppName = "Sequence";
     public const string AppUserModelId = "Sequence.Editor";
     public const int FrameWaitSeconds = 30;
+    public const int SheetPixels = 1560;
+    public const int SheetFrames = 36;
+    public const double MomentStepSeconds = 0.1;
     public const string DiscordApplicationId = "1580776294411665602";
     public const string ProjectExtension = ".sequence";
     public const string TemplateExtension = ".sequencetemplate";
@@ -200,6 +203,14 @@ public static class Config
         new("Dutch", "nl"), new("Polish", "pl"), new("Turkish", "tr"), new("Russian", "ru"), new("Ukrainian", "uk"), new("Arabic", "ar"), new("Hindi", "hi"),
         new("Japanese", "ja"), new("Korean", "ko"), new("Chinese", "zh")
     ];
+
+    public static readonly IReadOnlySet<string> CommandsWithWindows = new HashSet<string>
+    {
+        "palette", "shortcuts", "new", "open", "home", "save", "save-as", "import", "relink", "export", "export-range", "export-clip", "render-queue", "project-settings", "settings", "updates",
+        "plugins", "format", "find", "exit", "releases", "report", "setup", "shortcut-sheet", "save-version", "collect", "relink-folder", "versions", "paste-attributes", "full-screen", "mask-object",
+        "import-captions", "import-project", "import-timeline", "export-timeline", "save-project-preset", "run-script", "quick-open", "insert-template", "save-template", "export-captions",
+        "graph-editor", "scopes", "voiceover", "adr", "transcript", "text-to-speech"
+    };
 
     public static readonly IReadOnlyList<double> PauseChoices = [0.5, 0.75, 1, 1.5, 2];
 
