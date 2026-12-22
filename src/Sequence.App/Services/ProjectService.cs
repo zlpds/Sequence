@@ -64,7 +64,7 @@ public sealed class ProjectService
                 }
             }
 
-            File.Move(Target + ".part", Target, true);
+            MoveAsync(Target + ".part", Target).GetAwaiter().GetResult();
         });
     }
 
@@ -228,8 +228,9 @@ public sealed class ProjectService
             FilePath = Dialog.FileName;
         }
 
-        DiscardRecovery();
+        string? Previous = CurrentPath;
         await CreateAsync(Project, FilePath);
+        DiscardRecovery(Previous);
         DiscardRecovery();
         return FilePath;
     }
@@ -252,9 +253,9 @@ public sealed class ProjectService
         string State = FromAutosave ? await File.ReadAllTextAsync(RecoveryFor(FilePath)) : Saved;
         ProjectState Project = Deserialize(State);
         ArchiveService.ResolvePaths(Project, FilePath);
-        CurrentPath = FilePath;
         ProjectState SavedProject = Deserialize(Saved);
         ArchiveService.ResolvePaths(SavedProject, FilePath);
+        CurrentPath = FilePath;
         LastSavedState = FromAutosave ? Snapshot(SavedProject) : Snapshot(Project);
         LastRecoveryState = FromAutosave ? State : null;
         return Project;
@@ -484,13 +485,30 @@ public sealed class ProjectService
         try
         {
             await File.WriteAllTextAsync(TemporaryPath, Contents);
-            File.Move(TemporaryPath, FilePath, true);
+            await MoveAsync(TemporaryPath, FilePath);
         }
         finally
         {
             if (File.Exists(TemporaryPath))
             {
                 File.Delete(TemporaryPath);
+            }
+        }
+    }
+
+    // Antivirus and sync clients hold a just-written file open for a moment, so a replace is retried for about a second.
+    private static async Task MoveAsync(string From, string To)
+    {
+        for (int Attempt = 1; ; Attempt++)
+        {
+            try
+            {
+                File.Move(From, To, true);
+                return;
+            }
+            catch (Exception Error) when (Attempt < 10 && Error is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(100);
             }
         }
     }

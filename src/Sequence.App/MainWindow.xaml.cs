@@ -443,9 +443,17 @@ public partial class MainWindow : Window
         {
             if (await ProjectService.SaveAsync(ViewModel.Project, SaveAs) is { } FilePath)
             {
-                await ProjectService.SaveHistoryAsync(ViewModel.Project, ViewModel.UndoHistory, ViewModel.RedoHistory);
                 ProjectLibrary.Add(FilePath);
                 ViewModel.Status = $"Saved {Path.GetFileName(FilePath)}";
+                try
+                {
+                    await ProjectService.SaveHistoryAsync(ViewModel.Project, ViewModel.UndoHistory, ViewModel.RedoHistory);
+                }
+                catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
+                {
+                    ViewModel.Status = $"Saved {Path.GetFileName(FilePath)}, but not its undo history: {Error.Message}";
+                }
+
                 return true;
             }
         }
