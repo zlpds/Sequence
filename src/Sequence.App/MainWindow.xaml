@@ -52,6 +52,8 @@
                             Click="CheckUpdatesClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <TextBlock Text="{Binding Source={x:Static services:UpdateService.CurrentVersionText}, StringFormat=v{0}, Mode=OneTime}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="2,0,10,0"
                                ToolTip="The version of Sequence you're running" />
+                    <Button x:Name="OutdatedButton" Visibility="Collapsed" Style="{StaticResource AccentButton}" FontSize="11" MinHeight="0" Height="22" Padding="8,0" Margin="0,0,10,0"
+                            ToolTip="A newer version of Sequence is out. Click to see what's new and update" Click="CheckUpdatesClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                     <Menu x:Name="EditorMenu" Visibility="Collapsed" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <MenuItem Header="_File" SubmenuOpened="FileMenuOpened">
                             <MenuItem Tag="new" Header="New project…" Click="NewClick" />

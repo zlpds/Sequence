@@ -23,7 +23,12 @@ public static class Config
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/zlpds/Sequence/releases/latest";
     public const string UpdateInstallerName = "SequenceSetup.exe";
     public const string UpdateFolderPrefix = "SequenceUpdate-";
+    public const string UpdateLockName = "SequenceUpdating";
+    public const string UpdateWindowTitle = "Updating Sequence";
+    public const string UpdatedFlag = "--updated";
+    public const int InstallerStartSeconds = 90;
     public const int UpdateTimeoutSeconds = 15;
+    public const int UpdateCheckMinutes = 5;
     public const int UpdateNoteLines = 12;
     public static readonly string DataFolder = Environment.GetEnvironmentVariable("SEQUENCE_DATA_FOLDER") is { Length: > 0 } Override ? Override : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } Local ? Local : Path.GetTempPath(), AppName);

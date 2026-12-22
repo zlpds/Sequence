@@ -31,6 +31,13 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs Event)
     {
+        if (UpdateService.Installing && !Event.Args.Contains(Config.UpdatedFlag))
+        {
+            UpdateService.ShowInstaller();
+            Shutdown();
+            return;
+        }
+
         if (McpBridge.IsRequested(Event.Args))
         {
             Shutdown(McpBridge.Run());

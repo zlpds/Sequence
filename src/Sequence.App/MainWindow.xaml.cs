@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     internal readonly PlaybackEngine Engine;
     private readonly DispatcherTimer AutosaveTimer;
     private readonly DispatcherTimer PresenceTimer;
+    private readonly DispatcherTimer UpdateTimer = new() { Interval = TimeSpan.FromMinutes(Config.UpdateCheckMinutes) };
     private readonly DiscordPresence Presence = new(Config.DiscordApplicationId);
     private CancellationTokenSource? ExportCancellation;
     private ViewerDrag Drag;
@@ -80,6 +81,7 @@ public partial class MainWindow : Window
         {
             AutosaveTimer.Stop();
             PresenceTimer.Stop();
+            UpdateTimer.Stop();
             Presence.Dispose();
             Voiceover?.Stop();
             Engine.Dispose();
@@ -416,10 +418,35 @@ public partial class MainWindow : Window
         ShowLibrary();
         await OpenArgumentsAsync(Environment.GetCommandLineArgs().Skip(1));
 
-        if (ShowInTaskbar && UpdateService.CheckAutomatically)
+        if (ShowInTaskbar)
         {
-            await CheckForUpdatesAsync(false);
+            UpdateTimer.Tick += async (_, _) => await LookForUpdateAsync();
+            UpdateTimer.Start();
+            await LookForUpdateAsync();
         }
+    }
+
+    private async Task LookForUpdateAsync()
+    {
+        if (!UpdateService.CheckAutomatically || CheckingForUpdates)
+        {
+            return;
+        }
+
+        try
+        {
+            ShowOutdated(await UpdateService.GetLatestAsync());
+        }
+        catch (Exception Error) when (Error is HttpRequestException or TaskCanceledException or InvalidDataException or System.Text.Json.JsonException)
+        {
+        }
+    }
+
+    internal void ShowOutdated(UpdateRelease Release)
+    {
+        bool Outdated = UpdateService.IsNewer(Release.Tag, UpdateService.CurrentVersion) && !UpdateService.IsSkipped(Release);
+        OutdatedButton.Content = $"Outdated · get v{Release.Version}";
+        OutdatedButton.Visibility = Outdated ? Visibility.Visible : Visibility.Collapsed;
     }
 
     internal async void Bring(string[] Arguments)
@@ -707,7 +734,7 @@ public partial class MainWindow : Window
 
     private void ThemeClick(object Sender, RoutedEventArgs Event) => ThemeService.Apply((string)((FrameworkElement)Sender).Tag);
 
-    private async void CheckUpdatesClick(object Sender, RoutedEventArgs Event) => await CheckForUpdatesAsync(true);
+    private async void CheckUpdatesClick(object Sender, RoutedEventArgs Event) => await CheckForUpdatesAsync();
 
     private void AutomaticUpdatesClick(object Sender, RoutedEventArgs Event)
     {
@@ -727,7 +754,7 @@ public partial class MainWindow : Window
     private void ReportClick(object Sender, RoutedEventArgs Event) =>
         CrashWindow.Open(this, CrashReporter.Latest(), "Report a crash or problem", "This sends the most recent error Sequence logged. Describe what went wrong below.");
 
-    private async Task CheckForUpdatesAsync(bool Manual)
+    private async Task CheckForUpdatesAsync()
     {
         if (CheckingForUpdates)
         {
@@ -735,28 +762,15 @@ public partial class MainWindow : Window
         }
 
         CheckingForUpdates = true;
-        bool ShowErrors = Manual;
         try
         {
-            if (Manual)
-            {
-                ViewModel.Status = "Checking for updates…";
-            }
-
+            ViewModel.Status = "Checking for updates…";
             UpdateRelease Release = await UpdateService.GetLatestAsync();
+            ShowOutdated(Release);
             if (!UpdateService.IsNewer(Release.Tag, UpdateService.CurrentVersion))
             {
-                if (Manual)
-                {
-                    ViewModel.Status = $"Sequence {UpdateService.CurrentVersionText} is up to date";
-                    PromptWindow.Ask(this, "Sequence is up to date", $"You're running the latest version, {UpdateService.CurrentVersionText}.", "Done", null, null);
-                }
-
-                return;
-            }
-
-            if (!Manual && UpdateService.IsSkipped(Release))
-            {
+                ViewModel.Status = $"Sequence {UpdateService.CurrentVersionText} is up to date";
+                PromptWindow.Ask(this, "Sequence is up to date", $"You're running the latest version, {UpdateService.CurrentVersionText}.", "Done", null, null);
                 return;
             }
 
@@ -773,6 +787,7 @@ public partial class MainWindow : Window
             if (Choice == PromptChoice.Secondary)
             {
                 UpdateService.Skip(Release.Tag);
+                ShowOutdated(Release);
                 ViewModel.Status = $"Skipped Sequence {Release.Version}";
                 return;
             }
@@ -783,7 +798,6 @@ public partial class MainWindow : Window
                 return;
             }
 
-            ShowErrors = true;
             if (!CanInstall)
             {
                 OpenUrl(Release.PageUrl.ToString());
@@ -818,20 +832,28 @@ public partial class MainWindow : Window
                 return;
             }
 
-            UpdateService.InstallAndRestart(InstallerPath);
+            IsEnabled = false;
+            try
+            {
+                await UpdateService.StartInstallerAsync(InstallerPath);
+            }
+            catch
+            {
+                IsEnabled = true;
+                Updating.Close();
+                throw;
+            }
+
             CloseConfirmed = true;
             Close();
         }
         catch (Exception Exception) when (Exception is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception)
         {
             ViewModel.Status = "Couldn't finish the update";
-            if (ShowErrors)
+            PromptChoice Choice = PromptWindow.Ask(this, "Couldn't finish the update", "Sequence couldn't reach GitHub, verify the installer, or open it. You can download the release from GitHub instead.", "Open releases", null, "Close");
+            if (Choice == PromptChoice.Primary)
             {
-                PromptChoice Choice = PromptWindow.Ask(this, "Couldn't finish the update", "Sequence couldn't reach GitHub, verify the installer, or open it. You can download the release from GitHub instead.", "Open releases", null, "Close");
-                if (Choice == PromptChoice.Primary)
-                {
-                    OpenUrl(Config.ReleasesUrl);
-                }
+                OpenUrl(Config.ReleasesUrl);
             }
         }
         finally
@@ -1186,7 +1208,7 @@ public partial class MainWindow : Window
             Make("render-queue", "Render queue", "File", () => RenderQueueClick(this, None), [], Anywhere: true),
             Make("project-settings", "Project settings", "File", () => ShowProjectSettings(false), []),
             Make("settings", "Settings", "General", ShowSettings, ["Ctrl+,"], Anywhere: true),
-            Make("updates", "Check for updates", "Help", () => _ = CheckForUpdatesAsync(true), ["Ctrl+U"], Anywhere: true),
+            Make("updates", "Check for updates", "Help", () => _ = CheckForUpdatesAsync(), ["Ctrl+U"], Anywhere: true),
             Make("plugins", "Manage plugins", "Plugins", () => ManagePluginsClick(this, None), [], Anywhere: true),
             Make("undo", "Undo", "Edit", ViewModel.Undo, ["Ctrl+Z"]),
             Make("redo", "Redo", "Edit", ViewModel.Redo, ["Ctrl+Shift+Z", "Ctrl+Y"]),

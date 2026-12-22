@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -82,20 +83,54 @@ public sealed class UpdateService
         return InstallerPath;
     }
 
-    public static void InstallAndRestart(string InstallerPath)
+    public static bool Installing
+    {
+        get
+        {
+            if (!Mutex.TryOpenExisting(Config.UpdateLockName, out Mutex? Lock))
+            {
+                return false;
+            }
+
+            Lock.Dispose();
+            return true;
+        }
+    }
+
+    public static async Task StartInstallerAsync(string InstallerPath)
     {
         string AppFolder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-        string Script = $"Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; "
-            + $"Start-Process -Wait -FilePath {Quote(InstallerPath)} -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL','/UPDATE',{Quote($"/COMPONENTS={new BuiltIns(AppFolder).Components}")},{Quote($"/DIR=\"{AppFolder}\"")}; "
-            + $"Start-Process -FilePath {Quote(Environment.ProcessPath!)}";
-        ProcessStartInfo Helper = new("powershell.exe") { CreateNoWindow = true, UseShellExecute = false };
-        foreach (string Argument in new[] { "-NoProfile", "-NonInteractive", "-Command", Script })
+        ProcessStartInfo Start = new(InstallerPath) { UseShellExecute = false };
+        foreach (string Argument in new[]
         {
-            Helper.ArgumentList.Add(Argument);
+            "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL", "/FORCECLOSEAPPLICATIONS", "/UPDATE",
+            $"/WAITPID={Environment.ProcessId}", $"/COMPONENTS={new BuiltIns(AppFolder).Components}", $"/DIR={AppFolder}"
+        })
+        {
+            Start.ArgumentList.Add(Argument);
         }
 
-        Process.Start(Helper);
+        // Windows virus-scans the whole installer before the call returns.
+        using Process Setup = await Task.Run(() => Process.Start(Start)) ?? throw new IOException("The installer didn't start.");
+        Stopwatch Waited = Stopwatch.StartNew();
+        while (!Installing)
+        {
+            if (Setup.HasExited)
+            {
+                throw new IOException("The installer closed before it could install anything.");
+            }
+
+            if (Waited.Elapsed.TotalSeconds > Config.InstallerStartSeconds)
+            {
+                Setup.Kill(true);
+                throw new IOException("The installer didn't open.");
+            }
+
+            await Task.Delay(50);
+        }
     }
+
+    public static void ShowInstaller() => SetForegroundWindow(FindWindow("TWizardForm", Config.UpdateWindowTitle));
 
     public static void DeleteDownloads()
     {
@@ -172,8 +207,6 @@ public sealed class UpdateService
         return System.Version.TryParse(Numeric, out Version);
     }
 
-    private static string Quote(string Value) => $"'{Value.Replace("'", "''")}'";
-
     private static Version ReadCurrentVersion()
     {
         string Value = Assembly.GetExecutingAssembly()
@@ -209,4 +242,10 @@ public sealed class UpdateService
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(Preferences));
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindow(string ClassName, string Title);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(nint Window);
 }

@@ -27,7 +27,7 @@ public partial class UpdateWindow : Window
     {
         Bar.IsIndeterminate = true;
         CancelButton.IsEnabled = false;
-        Detail.Text = "Sequence will close now. The installer shows its own progress, and Sequence opens again when it's done.";
+        Detail.Text = "Starting the installer. Sequence closes, updates and opens again by itself.";
     }
 
     private void Show(double Fraction)

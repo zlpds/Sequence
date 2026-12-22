@@ -89,6 +89,7 @@ Name: "speech"; Description: "Speech to text, for transcripts, captions and cutt
 Name: "desktop"; Description: "Desktop shortcut"; Types: custom
 
 [InstallDelete]
+Type: files; Name: "{app}\{#AppExeName}"
 Type: files; Name: "{app}\*.dll"
 Type: filesandordirs; Name: "{app}\plugins\McpServer"; Components: not mcp
 Type: files; Name: "{app}\Models\rnnoise-sh.rnnn"; Components: not voice
@@ -99,9 +100,11 @@ Type: filesandordirs; Name: "{app}\Models"
 Type: filesandordirs; Name: "{app}\extras"
 
 [Files]
-Source: "..\builds\Sequence\*"; Excludes: "\plugins\McpServer\*,\Models\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
+Source: "..\builds\Sequence\*"; Excludes: "\{#AppExeName},\plugins\McpServer\*,\Models\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
 Source: "..\builds\Sequence\plugins\McpServer\*"; DestDir: "{app}\plugins\McpServer"; Flags: ignoreversion; Components: mcp
 Source: "..\builds\Sequence\Models\*"; DestDir: "{app}\Models"; Flags: ignoreversion; Components: voice
+; Last, so nothing can open Sequence while its files are half replaced.
+Source: "..\builds\Sequence\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion; Components: main
 
 [Icons]
 Name: "{group}\Sequence"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelId}"; Comment: "Edit video and audio"
@@ -177,6 +180,13 @@ var
   Heading, Detail: TNewStaticText;
   Groove, Fill: TBitmapImage;
   SpeechMissed: Boolean;
+
+function OpenProcess(Access: LongWord; Inherit: Boolean; Id: LongWord): THandle;
+external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: LongWord): LongWord;
+external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+external 'CloseHandle@kernel32.dll stdcall';
 
 function DataFolder: String;
 begin
@@ -287,7 +297,9 @@ procedure LookLikeTheUpdater;
 var
   Index: Integer;
 begin
+  WizardForm.Caption := 'Updating Sequence';
   WizardForm.BorderStyle := bsNone;
+  WizardForm.FormStyle := fsStayOnTop;
   WizardForm.Color := Panel;
   WizardForm.ClientWidth := ScaleX(420);
   WizardForm.ClientHeight := ScaleY(128);
@@ -310,6 +322,46 @@ begin
     LookLikeTheUpdater
 end;
 
+procedure HideButtons;
+begin
+  WizardForm.CancelButton.Visible := False;
+  WizardForm.NextButton.Visible := False;
+  WizardForm.BackButton.Visible := False;
+  WizardForm.OuterNotebook.Visible := False;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Closing: THandle;
+  Tries: Integer;
+begin
+  Result := '';
+  if not Updating then
+    Exit;
+  HideButtons;
+  WizardForm.Show;
+  WizardForm.Refresh;
+  CreateMutex('SequenceUpdating');
+  Closing := OpenProcess($00100000, False, StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0));
+  if Closing = 0 then
+    Exit;
+  for Tries := 1 to 600 do
+  begin
+    if WaitForSingleObject(Closing, 50) = 0 then
+      Break;
+    WizardForm.Refresh;
+  end;
+  CloseHandle(Closing);
+end;
+
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if Asked('/WAITPID=') then
+    Exec(ExpandConstant('{param:DIR}\{#AppExeName}'), '--updated', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := Updating and (PageID <> wpInstalling);
@@ -326,12 +378,7 @@ begin
   if CurPageID = wpSelectComponents then
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
   if Updating and (CurPageID = wpInstalling) then
-  begin
-    WizardForm.CancelButton.Visible := False;
-    WizardForm.NextButton.Visible := False;
-    WizardForm.BackButton.Visible := False;
-    WizardForm.OuterNotebook.Visible := False;
-  end;
+    HideButtons;
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);

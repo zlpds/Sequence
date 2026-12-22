@@ -62,6 +62,12 @@ public static partial class Program
         Pump(300);
         CheckCommands(Window);
         CheckDiscord();
+        UpdateRelease Newer = new("v99.0.0", new Version(99, 0, 0), "", "", new Uri(Config.ReleasesUrl), null);
+        Window.ShowOutdated(Newer);
+        Render(Window, Path.ChangeExtension(Arguments[0], ".outdated.png"));
+        Check(Window.OutdatedButton is { IsVisible: true, Content: "Outdated · get v99.0.0" }, "An older version should say so next to its version number");
+        Window.ShowOutdated(Newer with { Tag = "v0.0.1" });
+        Check(!Window.OutdatedButton.IsVisible, "The latest version shouldn't say it's outdated");
         if (Window.Commands.Find("settings") is not { Anywhere: true, CanRun: null })
         {
             throw new InvalidOperationException("Settings should open from the projects screen");
@@ -1489,6 +1495,12 @@ public static partial class Program
         UpdateRelease Release = UpdateService.ParseRelease(Json);
         Check(UpdateService.CurrentVersion > new Version(0, 0, 0), "The app version should come from the shared build version");
         Check(UpdateService.IsNewer(Release.Tag, UpdateService.CurrentVersion) && !UpdateService.IsNewer("v0.0.1", UpdateService.CurrentVersion), "Update versions should compare numerically");
+        Check(!UpdateService.Installing, "Sequence should open when nothing is being installed");
+        using (new Mutex(false, Config.UpdateLockName))
+        {
+            Check(UpdateService.Installing, "Sequence should know when its installer is running");
+        }
+
         Check(Release.Installer is { Size: 1024, Digest: not null }, "GitHub release assets should include the installer digest");
 
         List<System.Windows.Documents.Inline> Notes = PromptWindow.Format("**Full Changelog**: https://github.com/zlpds/Sequence/compare/v0.2.0...v0.3.0 and [notes](https://example.com)");
