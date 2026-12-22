@@ -9,6 +9,7 @@ internal static class ProjectChecks
     {
         await History(Folder, Video);
         await Archive(Folder, Video, Music);
+        await LockedSave(Folder);
         while (MediaImportService.Probing)
         {
             await Task.Delay(50);
@@ -43,6 +44,16 @@ internal static class ProjectChecks
         Worker.SetApartmentState(ApartmentState.STA);
         Worker.Start();
         return Done.Task;
+    }
+
+    private static async Task LockedSave(string Folder)
+    {
+        string FilePath = Path.Combine(Folder, "locked.sequence");
+        File.WriteAllText(FilePath, "old");
+        FileStream Holder = new(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        _ = Task.Delay(300).ContinueWith(_ => Holder.Dispose());
+        await ProjectService.WriteAtomicAsync(FilePath, "new");
+        Check(File.ReadAllText(FilePath) == "new", "Saving should wait out a sync client holding the project open for a moment");
     }
 
     private static async Task History(string Folder, MediaAsset Video)
