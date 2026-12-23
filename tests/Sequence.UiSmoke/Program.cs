@@ -176,6 +176,7 @@ public static partial class Program
             Render(new BusEffectsWindow(Editor, Bus.Effects, Bus.Name), Path.ChangeExtension(Arguments[0], ".bus.png"));
             Pump(300);
             Render(Window, Path.ChangeExtension(Arguments[0], ".mixer.png"));
+            CheckLeavingBox(Window, Editor);
             CheckTimelineTools(Window, Editor, Arguments[0]);
             CheckProTools(Window, Editor, Arguments[0]);
         }
@@ -549,6 +550,25 @@ public static partial class Program
         Call(Overlay, "DragTo", Centre + (Box[0] - Centre) * Factor);
         Call(Overlay, "Release");
         Pump(200);
+    }
+
+    private static void CheckLeavingBox(MainWindow Window, MainViewModel Editor)
+    {
+        TimelineClip Video = Editor.Project.AllClips.First(Clip => Clip.Kind == MediaKind.Video);
+        Editor.Select([Video], Video);
+        Pump(300);
+        double Before = Video.Zoom;
+        TextBox Box = Visuals(Window).OfType<TextBox>().First(Item => Item is { Tag: "Zoom", IsVisible: true });
+        System.Windows.Input.Keyboard.Focus(Box);
+        Check(Box.IsKeyboardFocused, "The zoom box should take the keyboard");
+        Box.Text = "1.7";
+        Visuals(Window).OfType<Sequence.App.Controls.TimelineView>().First().RaiseEvent(
+            new MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseDownEvent });
+        Editor.EndGesture();
+        Check(System.Windows.Input.Keyboard.FocusedElement is not TextBox && !Box.IsFocused, "Clicking the timeline should leave the text box");
+        Check(Math.Abs(Video.Zoom - 1.7) < 1e-6, $"Clicking the timeline should keep the typed zoom, got {Video.Zoom}");
+        Editor.Undo();
+        Check(Editor.Project.AllClips.First(Clip => Clip.Id == Video.Id).Zoom == Before, "One undo should take back the typed zoom");
     }
 
     private static void CheckTimelineTools(MainWindow Window, MainViewModel Editor, string Shot)

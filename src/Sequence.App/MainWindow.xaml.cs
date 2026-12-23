@@ -93,7 +93,12 @@ public partial class MainWindow : Window
         };
         SourceInitialized += (_, _) => MaximizedBounds.Attach(this);
         StateChanged += (_, _) => MaximizeButton.Content = WindowState == WindowState.Maximized ? "" : "";
-        PreviewMouseLeftButtonDown += (_, _) => ViewModel.BeginGesture();
+        PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            LeaveClickedOffBox();
+            ViewModel.BeginGesture();
+        };
+        PreviewMouseRightButtonDown += (_, _) => LeaveClickedOffBox();
         AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => ViewModel.EndGesture()), true);
         AddHandler(Keyboard.PreviewLostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, Event) =>
         {
@@ -1140,14 +1145,27 @@ public partial class MainWindow : Window
         }
     }
 
+    private void LeaveBox()
+    {
+        Keyboard.ClearFocus();
+        FocusManager.SetFocusedElement(this, this);
+    }
+
+    private void LeaveClickedOffBox()
+    {
+        if (Keyboard.FocusedElement is TextBox { IsMouseOver: false })
+        {
+            LeaveBox();
+        }
+    }
+
     private void WindowPreviewKeyDown(object Sender, KeyEventArgs Event)
     {
         if (Keyboard.FocusedElement is TextBox)
         {
             if (Event.Key == Key.Escape || (Event.Key == Key.Enter && Keyboard.FocusedElement is TextBox { AcceptsReturn: false }))
             {
-                Keyboard.ClearFocus();
-                FocusManager.SetFocusedElement(this, this);
+                LeaveBox();
                 Event.Handled = true;
             }
             else
