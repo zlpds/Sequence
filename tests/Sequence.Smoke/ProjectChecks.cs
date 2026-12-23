@@ -10,11 +10,16 @@ internal static class ProjectChecks
         await History(Folder, Video);
         await Archive(Folder, Video, Music);
         await LockedSave(Folder);
+        await Probed();
+    });
+
+    private static async Task Probed()
+    {
         while (MediaImportService.Probing)
         {
             await Task.Delay(50);
         }
-    });
+    }
 
     internal static Task OnUi(Func<Task> Work)
     {
@@ -117,6 +122,7 @@ internal static class ProjectChecks
         string Elsewhere = Path.Combine(Folder, "other computer");
         ZipFile.ExtractToDirectory(Zip, Elsewhere);
         string Moved = Video.FilePath + ".away";
+        await Probed();
         File.Move(Video.FilePath, Moved);
         try
         {

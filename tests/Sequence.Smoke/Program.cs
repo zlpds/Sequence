@@ -257,6 +257,11 @@ try
     await AudioChecks.RunAsync(FfmpegPath, TestPath);
     Console.WriteLine($"Smoke test passed: {new FileInfo(OutputPath).Length:N0} bytes, {Output.Width}x{Output.Height}, {Output.Duration:0.00}s, smart copy {SmartExportTime.Elapsed.TotalSeconds:0.00}s, {Exporter.ActiveEncoderName} {ExportTime.Elapsed.TotalSeconds:0.00}s");
 }
+catch (Exception Error)
+{
+    Console.Error.WriteLine(Error);
+    throw;
+}
 finally
 {
     Directory.Delete(TestPath, true);
