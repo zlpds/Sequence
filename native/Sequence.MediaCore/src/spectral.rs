@@ -330,9 +330,10 @@ impl Loudness {
     }
 }
 
-const STRETCH_FRAME: usize = 1024;
-const STRETCH_HOP: usize = 256;
-const SEARCH: i64 = 192;
+const STRETCH_FRAME: usize = 2048;
+const STRETCH_HOP: usize = 1024;
+const SEARCH: i64 = 768;
+const COARSE: usize = 8;
 
 pub struct Stretcher {
     channels: usize,
@@ -375,23 +376,44 @@ impl Stretcher {
         }
     }
 
-    fn similarity(source: &[f32], frames: usize, channels: usize, a: i64, b: i64) -> f64 {
-        let mut total = 0.0;
-        let mut index = 0;
-        while index < STRETCH_FRAME - STRETCH_HOP {
-            for channel in 0..channels {
-                total += Self::sample(source, frames, channels, a + index as i64, channel) * Self::sample(source, frames, channels, b + index as i64, channel);
+    fn reduced(source: &[f32], frames: usize, channels: usize, start: i64, length: usize, step: usize) -> Vec<f64> {
+        (0..length * channels)
+            .map(|slot| {
+                let first = start + (slot / channels * step) as i64;
+                (first..first + step as i64).map(|frame| Self::sample(source, frames, channels, frame, slot % channels)).sum()
+            })
+            .collect()
+    }
+
+    fn closest(source: &[f32], frames: usize, channels: usize, natural: i64, center: i64, reach: i64, step: usize) -> i64 {
+        let length = (STRETCH_FRAME - STRETCH_HOP) / step;
+        let steps = reach as usize / step;
+        let target = Self::reduced(source, frames, channels, natural, length, step);
+        let region = Self::reduced(source, frames, channels, center - (steps * step) as i64, length + steps * 2, step);
+        let score = |shift: usize| {
+            let (mut matched, mut energy) = (0.0, 1e-9);
+            for (value, wanted) in region[shift * channels..(shift + length) * channels].iter().zip(&target) {
+                matched += value * wanted;
+                energy += value * value;
             }
-            index += 4;
+            matched / f64::sqrt(energy)
+        };
+        let (mut best, mut most) = (steps, score(steps));
+        for shift in 0..=steps * 2 {
+            let value = score(shift);
+            if value > most {
+                (best, most) = (shift, value);
+            }
         }
-        total
+        center + (best as i64 - steps as i64) * step as i64
     }
 
     pub fn render(&mut self, source: &[f32], frames: usize, rate: f64, output: &mut [f32]) {
         let channels = self.channels;
         let wanted = output.len();
         if !self.started && self.skip > 0 {
-            self.position -= Self::LATENCY as f64 * rate;
+            let middle = (STRETCH_FRAME / 2) as f64;
+            self.position -= middle + (Self::LATENCY as f64 - middle) * rate;
         }
 
         while self.ready.len() < wanted {
@@ -400,24 +422,13 @@ impl Stretcher {
                 nominal
             } else {
                 let natural = self.previous as i64 + STRETCH_HOP as i64;
-                let mut best = nominal;
-                let mut score = f64::MIN;
-                let mut offset = -SEARCH;
-                while offset <= SEARCH {
-                    let candidate = nominal + offset;
-                    let value = Self::similarity(source, frames, channels, candidate, natural);
-                    if value > score {
-                        score = value;
-                        best = candidate;
-                    }
-                    offset += 4;
-                }
-                best
+                let rough = Self::closest(source, frames, channels, natural, nominal, SEARCH, COARSE);
+                Self::closest(source, frames, channels, natural, rough, COARSE as i64, 1)
             };
 
             for index in 0..STRETCH_FRAME {
                 for channel in 0..channels {
-                    self.accumulator[index * channels + channel] += Self::sample(source, frames, channels, chosen + index as i64, channel) * self.window[index] * 0.5;
+                    self.accumulator[index * channels + channel] += Self::sample(source, frames, channels, chosen + index as i64, channel) * self.window[index];
                 }
             }
 

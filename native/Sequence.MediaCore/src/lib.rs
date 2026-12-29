@@ -339,6 +339,24 @@ mod tests {
     }
 
     #[test]
+    fn stretching_holds_the_level() {
+        for frequency in [50.0, 60.0, 80.0, 440.0, 3000.0] {
+            let mut source = sine(frequency, 0.5, 48000.0, 6.0, 2);
+            source.iter_mut().skip(1).step_by(2).for_each(|value| *value = -*value);
+            for rate in [0.5, 0.9, 1.25, 2.0, 3.0] {
+                let mut stretcher = Stretcher::new(2);
+                stretcher.reset(0.0);
+                let mut output = vec![0f32; 48000 * 3];
+                stretcher.render(&source, source.len() / 2, rate, &mut output);
+                for part in output[9600..].chunks_exact(4800) {
+                    let level = (part.iter().map(|value| (*value as f64).powi(2)).sum::<f64>() / part.len() as f64).sqrt() / 0.125f64.sqrt();
+                    assert!((level - 1.0).abs() < 0.1, "{frequency} Hz at {rate}x plays at {level:.2} of its level");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn noise_reduction_quietens_hiss() {
         let mut seed = 12345u64;
         let mut noise = || {
