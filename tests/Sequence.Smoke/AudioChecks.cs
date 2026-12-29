@@ -90,6 +90,7 @@ internal static class AudioChecks
         Backwards.Reverse = true;
         float[] Reversed = Render(Scene(Backwards), 0, 2);
         Check(Crossings(Reversed[..(Rate / 2 * 2)]) > Crossings(Reversed[(Rate * 3 / 2 * 2)..]) * 1.5, "A reversed sweep should start high and fall");
+        CheckSpeedWhilePlaying(Backwards.Asset!);
         CheckPlayer(Single);
         CheckPlugins(Tone);
         CheckProcessor(Tone);
@@ -278,6 +279,32 @@ internal static class AudioChecks
             {
             }
         }
+    }
+
+    private static void CheckSpeedWhilePlaying(MediaAsset Sweep)
+    {
+        TimelineClip Playing = Clip(Sweep, 0, 0, 2);
+        Playing.Speed = 1.5;
+        using AudioMixer Mixer = new(Scene(Playing));
+        const int Block = 480;
+        float[] Buffer = new float[Block * 2];
+        List<float> After = [];
+        for (int Index = 0; Index < 100; Index++)
+        {
+            if (Index == 80)
+            {
+                Playing.Speed = 0.75;
+            }
+
+            Mixer.Render(Index * Block / (double)Rate, Buffer, Block);
+            if (Index >= 80)
+            {
+                After.AddRange(Buffer);
+            }
+        }
+
+        double Pitch = Crossings([.. After]) / 2.0 / 0.2;
+        Check(Math.Abs(Pitch - 740) < 60, $"Changing the speed while playing should move the sound to its new place, expected about 740 Hz and got {Pitch:0}");
     }
 
     private static void CheckCompoundSpeed(MediaAsset Tone)

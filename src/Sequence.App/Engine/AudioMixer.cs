@@ -16,6 +16,7 @@ internal sealed class AudioMixer : IDisposable
         public nint Chain;
         public nint Stretch;
         public double Expected = double.NaN;
+        public double StretchedTo;
         public double Step;
         public float[] Scratch = [];
         public long Touched;
@@ -500,7 +501,7 @@ internal sealed class AudioMixer : IDisposable
                 Fresh = true;
             }
 
-            if (Fresh)
+            if (Fresh || Math.Abs(SourceFirst - Voice.StretchedTo) > Config.StretchResyncSeconds)
             {
                 MediaCore.StretchReset(Voice.Stretch, SourceFirst * Rate);
             }
@@ -509,6 +510,8 @@ internal sealed class AudioMixer : IDisposable
             {
                 MediaCore.StretchRender(Voice.Stretch, Source.Samples, (ulong)Source.Frames, Channels, Speed, Output, (uint)Frames);
             }
+
+            Voice.StretchedTo = SourceFirst + Frames * Speed / Rate;
         }
         else if (Step == 1 && Math.Abs(Speed - 1) < 1e-9)
         {

@@ -66,6 +66,7 @@ public static class Config
     public const double DuckAttackSeconds = 0.04;
     public const double DuckReleaseSeconds = 0.45;
     public const double DuckHoldSeconds = 0.25;
+    public const double StretchResyncSeconds = 0.01;
     public const string VoiceModelFile = "rnnoise-sh.rnnn";
     public const string LevelerFilter = "speechnorm=e=12.5:r=0.0001:l=1";
     public const double SceneThreshold = 10;
